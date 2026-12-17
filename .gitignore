@@ -221,4 +221,8 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
-开发规范.md
+
+# Local CMake and Visual Studio settings
+CMakeUserPresets.json
+cmake-build-*/
+.vs/

@@ -1,0 +1,3 @@
+[submodule "libuipc"]
+	path = Source/CPP/ThirdParty/libuipc
+	url = https://github.com/spiriMirror/libuipc.git
