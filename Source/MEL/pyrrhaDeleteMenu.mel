@@ -1,0 +1,4 @@
+global proc pyrrhaDeleteMenu()
+{
+    python("from pyrrha_physics import menu; menu.remove()");
+}

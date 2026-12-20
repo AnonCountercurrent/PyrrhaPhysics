@@ -1,0 +1,75 @@
+#pragma once
+
+#include <maya/MPxNode.h>
+#include <maya/MTypeId.h>
+
+namespace pyrrha::maya
+{
+// Development IDs for disposable scenes. Obtain an assigned block before distribution.
+struct Solver final : MPxNode
+{
+    inline static const MTypeId id{0x0007a510};
+    inline static constexpr auto name = "pyrSolver";
+    inline static MObject start, end, substeps, gravity, preconditioner;
+    static void* create() { return new Solver; }
+    static MStatus initialize();
+};
+
+struct Cloth final : MPxNode
+{
+    inline static const MTypeId id{0x0007a511};
+    inline static constexpr auto name = "pyrCloth";
+    inline static MObject solver, input, matrix, material, requiresMaterial;
+    inline static MObject followStrength, followWeights, followTopology, selfContact;
+    inline static MObject restFrame, restTopology, fixed, noFixed, density, thickness, stretch, shear, bending;
+    static void* create() { return new Cloth; }
+    static MStatus initialize();
+};
+
+struct Constraint final : MPxNode
+{
+    inline static const MTypeId id{0x0007a515};
+    inline static constexpr auto name = "pyrConstraint";
+    inline static MObject cloth, ownerId, kind, bindFrame, topology, weights, strength;
+    inline static MObject target, targetId, bindInverse, bindPositions;
+    enum Kind : short { Pin, Attach, Grab };
+    static void* create() { return new Constraint; }
+    static MStatus initialize();
+};
+
+struct Material final : MPxNode
+{
+    inline static const MTypeId id{0x0007a514};
+    inline static constexpr auto name = "pyrMaterial";
+    inline static MObject density, stretch, shear, bending;
+    static void* create() { return new Material; }
+    static MStatus initialize();
+};
+
+struct ColliderNode final : MPxNode
+{
+    inline static const MTypeId id{0x0007a513};
+    inline static constexpr auto name = "pyrCollider";
+    inline static MObject solver, input, matrix, radius, strength, enabled, friction;
+    static void* create() { return new ColliderNode; }
+    static MStatus initialize();
+};
+
+struct Cache final : MPxNode
+{
+    inline static const MTypeId id{0x0007a512};
+    inline static constexpr auto name = "pyrCache";
+    inline static MObject cloth, resultShape, input, time, inverse, path, identity, checksum, group, enabled, output, status;
+    static void* create() { return new Cache; }
+    static MStatus initialize();
+    MStatus compute(const MPlug& plug, MDataBlock& data) override;
+};
+
+void* createClothCommand();
+void* createColliderCommand();
+void* attachCommand();
+void* attachLayersCommand();
+void* detachLayersCommand();
+MStatus startWorkspaceWatch();
+void stopWorkspaceWatch();
+}

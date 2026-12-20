@@ -1,0 +1,196 @@
+"""Short-lived views of the current scene. Node attributes own all editable values."""
+import json
+import re
+from pathlib import Path
+
+from maya import cmds
+
+
+_active_id = None
+
+
+def garments():
+    return sorted(cmds.ls(type="pyrCloth", long=True) or [])
+
+
+def choose(node):
+    global _active_id
+    if not node or not cmds.objExists(node) or cmds.nodeType(node) != "pyrCloth":
+        raise RuntimeError("请选择一件布料。")
+    _active_id = cmds.ls(node, uuid=True)[0]
+    return node
+
+
+def current():
+    garments_in_scene = garments()
+    if len(garments_in_scene) == 1:
+        return garments_in_scene[0]
+    if _active_id:
+        names = cmds.ls(_active_id, long=True) or []
+        if len(names) == 1 and names[0] in garments_in_scene:
+            return names[0]
+    return None
+
+
+def material_for(cloth):
+    if not cloth:
+        return None
+    src = cmds.connectionInfo(cloth + ".material", sourceFromDestination=True) or ""
+    if not src.endswith(".message"):
+        return None
+    node = src.rsplit(".", 1)[0]
+    return node if cmds.nodeType(node) == "pyrMaterial" else None
+
+
+def constraints(cloth):
+    if not cloth:
+        return []
+    links = cmds.listConnections(cloth + ".message", type="pyrConstraint",
+                                 source=False, destination=True, plugs=True) or []
+    return sorted(plug.split(".")[0] for plug in links if plug.endswith(".cloth"))
+
+
+def target_for(constraint):
+    if not constraint:
+        return None
+    found = cmds.listConnections(constraint + ".targetMatrix", source=True,
+                                 destination=False, shapes=True) or []
+    if len(found) == 1 and cmds.objectType(found[0], isAType="transform"):
+        return cmds.ls(found[0], long=True)[0]
+    return None
+
+
+def cache_for(cloth):
+    if not cloth:
+        return None
+    matches = cmds.listConnections(cloth + ".message", source=False, destination=True, type="pyrCache") or []
+    return matches[0] if len(matches) == 1 else None
+
+
+def validate(physics=False):
+    target = current()
+    mode = {"physics": True} if physics else {}
+    if target:
+        mode["cloth"] = target
+    return validation_info(cmds.pyrValidate(**mode))
+
+
+def validation_info(values):
+    identity, vertices, triangles, topology, start, end, fps, cloth, source, result = values
+    return dict(clothId=identity, vertices=int(vertices), triangles=int(triangles),
+                topologyHash=topology, start=int(start), end=int(end), fps=float(fps),
+                cloth=cloth, source=source, result=result)
+
+
+def first(kind):
+    found = cmds.ls(type=kind, long=True) or []
+    return found[0] if len(found) == 1 else None
+
+
+def colliders(active_only=False):
+    nodes = cmds.ls(type="pyrCollider", long=True) or []
+    if active_only:
+        nodes = [node for node in nodes if cmds.getAttr(node + ".enabled")]
+    return sorted(nodes, key=lambda node: cmds.ls(node, uuid=True)[0])
+
+
+def guidance(message):
+    for condition, action in (
+        ("Show the simulation output", "请先显示解算输出网格，并关闭模板显示。"),
+        ("Select vertices on this cloth", "退出绘制，先选这件布料上的顶点，再启用选区。"),
+        ("Mesh topology or weights changed", "绘制期间输入已改变，请检查拓扑和权重图后重试。"),
+        ("Choose an editable, unlocked", "请使用可编辑的本地布料并解锁权重属性。"),
+        ("Binding preview changed", "布面、权重、缓存或控制器发生变化，请重新检查。"),
+        ("valid cached frame", "请选择有效的缓存帧，或切回输入动画。"),
+        ("Cache output differs", "当前布面与磁盘缓存不符，请先核对回放。"),
+        ("Mounted cache identity", "当前缓存与布料不符，请重新核对版本。"),
+        ("Missing constraint target", "在约束页选中对应约束，选择控制器后点「使用当前选择」。"),
+        ("Target changed", "在约束页重新拾取目标，更新绑定偏移。"),
+        ("Select fixed vertices", "回到起始帧，在配置页绑定静止帧。"),
+        ("provide soft targets", "无硬固定点，请设置跟随权重或创建约束。"),
+        ("Set the input follow weights", "请先在约束页选择跟随输入，为布料顶点设置权重。"),
+        ("Follow topology changed", "点序已变动，请在约束页清空跟随图并重新设置。"),
+        ("Constraint topology changed", "点序已变动，请重建对应约束。"),
+        ("singular transform", "检查目标和上级变换的缩放，避免零缩放。"),
+        ("material. Assign", "请在材质页重新指定物理材质。"),
+        ("Triangle indices changed", "请检查该帧是否改变了三角索引或点序。"),
+    ):
+        if condition in message:
+            return action + "\n" + message
+    return message
+
+
+def contact_error(message, names):
+    from .diagnostics import problem
+    return problem(message,names).text
+
+
+def project():
+    return Path(cmds.workspace(query=True, rootDirectory=True))
+
+
+def read_json(path):
+    if path.stat().st_size > 128 * 1024 * 1024:
+        raise ValueError("Manifest too large")
+    with path.open(encoding="utf-8") as stream:
+        doc = json.load(stream)
+    if not isinstance(doc, dict):
+        raise ValueError("Expected a JSON object")
+    return doc
+
+
+def result_summary(path, cloth_id):
+    return summary_entry(path, cloth_id)[0]
+
+
+def summary_entry(path, cloth_id):
+    doc = read_json(path)
+    schema = doc.get("schemaVersion")
+    if schema == 7 and doc.get("clothId") == cloth_id:
+        from . import layer_result
+        try:
+            entry = layer_result.record(path, cloth_id)
+            return entry.doc, entry
+        except layer_result.ERRORS as exc:
+            raise ValueError("Invalid joint result") from exc
+    if "layers" in doc:
+        raise ValueError("Unexpected layer data")
+    return validate_summary(path, doc, cloth_id, schema), None
+
+
+def validate_summary(path, doc, cloth_id, schema):
+    backend = "diagnostic.offset" if schema == 1 else ("uipc.cuda" if schema in (2, 3, 4, 5, 6) else None)
+    if schema in (5, 6):
+        fields = doc["physics"]["solver"]
+        if not isinstance(fields, dict) or (schema == 6 and fields.get("femPreconditioner") != "mas"):
+            raise ValueError("Invalid solver metadata")
+        if schema == 5 and "femPreconditioner" in fields:
+            raise ValueError("Unexpected solver metadata")
+    if (not backend or doc.get("backend") != backend or doc.get("clothId") != cloth_id
+            or doc.get("jobId") != path.parent.name):
+        raise ValueError("Different result identity")
+    start, end, count = doc["startFrame"], doc["endFrame"], doc["vertexCount"]
+    frames = end - start + 1
+    if frames <= 0 or count < 3:
+        raise ValueError("Invalid cache dimensions")
+    expected = dict(path="output/positions.bin", type="float32", shape=[frames, count, 3],
+                    bytes=frames * count * 12)
+    if doc["positions"] != expected:
+        raise ValueError("Invalid cache descriptor")
+    if (path.parent / expected["path"]).stat().st_size != expected["bytes"]:
+        raise ValueError("Incomplete output")
+    return doc
+
+
+def change_range(start, end):
+    solver = first("pyrSolver")
+    if not solver:
+        return
+    cmds.undoInfo(openChunk=True, chunkName="Pyrrha frame range")
+    try:
+        for field, value in (("startFrame", start), ("endFrame", end)):
+            address = solver + "." + field
+            if cmds.getAttr(address) != value:
+                cmds.setAttr(address, value)
+    finally:
+        cmds.undoInfo(closeChunk=True)

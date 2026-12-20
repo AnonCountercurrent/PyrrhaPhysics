@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'">
+<title>肩袖接缝对照 · Pyrrha Physics</title>
+<style>
+:root{--ink:#f3f5f4;--dim:#a9b5bc;--line:#364149;--mint:#8ce2c8;--amber:#ffca85;--base:#0f1418}
+*{box-sizing:border-box}
+body{background:var(--base);color:var(--ink);margin:0;font:14px/1.55 "Segoe UI","Microsoft YaHei UI",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1480px;margin:auto;padding:16px clamp(12px,3vw,60px) 36px}
+header,.row,.bar,.legend,.labels{display:flex;align-items:center;flex-wrap:wrap;gap:9px}
+header,.bar,.labels{justify-content:space-between}
+header{padding-bottom:13px;border-bottom:1px solid var(--line)}
+.brand{font:600 11px system-ui;color:var(--mint);letter-spacing:.18em}
+h1,h2,p{margin:0}h1{font-size:clamp(20px,2.4vw,26px);line-height:1.5;font-weight:600}
+h2{font-size:15px;font-weight:600}
+p,small,label,footer{color:var(--dim)}
+a{color:var(--mint);text-underline-offset:4px}
+button,select{border:1px solid #41505b;background:#1b242b;color:inherit;border-radius:6px;padding:6px 10px;font:inherit;cursor:pointer;min-height:36px}
+button:hover,select:hover{border-color:var(--mint)}
+button[aria-pressed="true"]{color:#0d3026;background:var(--mint);border-color:var(--mint);font-weight:600}
+select{margin-left:3px}input{accent-color:var(--mint)}
+:focus-visible{outline:2px solid var(--amber);outline-offset:4px}
+.bar{margin:12px 0}
+#frames{display:flex;gap:5px;flex-wrap:wrap}#frames button{min-width:36px}
+#stage{position:relative;isolation:isolate;background:#090c10;overflow:hidden;border-radius:9px;aspect-ratio:1585/700;width:100%;--cut:42%}
+#stage img,#stage svg,#slot{position:absolute;inset:0;width:100%;height:100%;display:block}
+#stage img{object-fit:fill;user-select:none}
+#slot img:first-child{clip-path:inset(0 calc(100% - var(--cut)) 0 0);z-index:1}
+#stage svg{z-index:2;pointer-events:none}
+#stage[data-state=busy] #slot{opacity:.3}
+#stage[data-state=error] #slot,#stage:not([data-state=ready]) svg,#stage:not([data-state=ready]) #divider{visibility:hidden}
+#mark{stroke:#ffbc6a;stroke-width:2;stroke-dasharray:8 6;vector-effect:non-scaling-stroke}
+#pin{fill:transparent;stroke:var(--amber);stroke-width:2;vector-effect:non-scaling-stroke}
+#divider{position:absolute;left:var(--cut);top:0;height:100%;width:2px;background:#fff9;pointer-events:none;z-index:3}
+#divider:after{content:"‹ ›";position:absolute;top:50%;left:1px;transform:translate(-50%,-50%);padding:4px 7px;background:#12191de0;border:1px solid #fffc;white-space:pre;border-radius:30px;color:white;font-size:18px}
+#split{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:ew-resize;z-index:4;margin:0}
+#stage:focus-within{outline:2px solid var(--mint);outline-offset:3px}
+#message{position:absolute;top:44%;width:100%;text-align:center;color:var(--ink);z-index:3}
+.labels{margin-top:6px}
+.labels a{font-size:13px}
+#outcome{margin:9px 0;color:var(--mint)}
+#outcome.regression{color:var(--amber)}
+@media(max-width:580px){.labels small{order:1;width:100%;text-align:center}.labels{gap:4px}}
+.legend{margin-top:14px;justify-content:space-between}
+#detail{margin:16px 0;display:grid;grid-template-columns:minmax(0,1.4fr) minmax(230px,1fr);gap:26px}
+table{width:100%;border-collapse:collapse;text-align:right}
+th,td{font-weight:400;padding:7px 4px;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}
+thead{color:var(--dim);font-size:13px}
+tr.current{color:var(--mint)}
+#comment{margin:8px 0 4px;color:var(--ink)}
+footer{padding-top:12px;border-top:1px solid var(--line);font-size:13px}
+@media(max-width:840px){#detail{grid-template-columns:1fr;gap:16px}.bar,.legend{gap:10px}#stage{aspect-ratio:1.42}#slot,#stage svg{width:159.5%;left:-29.75%}#slot{--cut:50%}#frames button{padding:4px 7px}td,th{font-size:12px;padding:6px 2px}select{padding:4px}button{padding:5px 8px}}
+</style>
+</head>
+<body>
+<main>
+<header><div><div class="brand">PYRRHA PHYSICS　/　MAYA 2022</div><h1>肩袖接缝对照</h1></div><p id="stamp"></p></header>
+<div class="bar">
+<div class="row">
+<label>位置 <select id="camera"><option value="arm">肩袖接缝</option><option value="corner">缝边转角</option></select></label>
+<label>方向光 <select id="light"><option value="east">从右照射</option><option value="west">从左照射</option></select></label>
+</div>
+<div id="frames" aria-label="选取帧"></div>
+</div>
+<div class="bar"><div class="row"><label>左图 <select id="a"></select></label><label>右图 <select id="b"></select></label>
+<button id="swap" type="button">交换</button></div>
+<div class="row"><label><input id="overlay" type="checkbox"> 标出接缝与测点</label>
+<button type="button" id="reset">回到第 35 帧</button></div></div>
+<div id="stage" data-state="busy"><div id="slot"></div>
+<svg id="where" viewBox="0 0 1585 700" aria-hidden="true"><line id="mark"/><circle id="pin" r="13"/></svg>
+<div id="divider"></div><div id="message" role="status"></div>
+<input type="range" id="split" min="0" max="100" value="42" aria-label="拖动以比较两幅图">
+</div>
+<div class="labels"><a id="left" target="_blank" rel="noopener"></a><small>拖动分隔线　·　点击图名看原图</small><a id="right" target="_blank" rel="noopener"></a></div>
+<section id="detail"><div>
+<div class="legend"><h2>同一帧的屏幕读数</h2><small>RGB 平均差，范围 0–255</small></div>
+<table><thead><tr><th>视口图</th><th>跨缝变化</th><th>缝边对高模</th><th>全图对高模</th></tr></thead><tbody id="readings"></tbody></table>
+</div>
+<div><div class="legend"><h2 id="edge"></h2></div><p id="comment"></p><p id="outcome"></p>
+<p>“跨缝变化”取低模缝两侧各 1 屏幕像素的差值。缝边范围为两侧各 1.25 毫米，和高模的对照限于同屏可见的重叠区域。投影位置可能受几何偏差影响。</p></div>
+</section>
+<footer>原图与补样图使用同一静态副本、灯光和手动文件节点。实际序列使用场景里的动画节点，切线可能有微小差异。橙线和圆圈是低模边及测点的投影。可按左右键换帧。　<a id="metrics">原始读数</a>　<a id="capture">拍摄记录</a></footer>
+</main>
+<script>
+"use strict";
+const doc=__DATA__;
+const get=id=>document.getElementById(id);
+const labels=new Map([["old","原扩边"],["new","切缝补样"],["high","高模"],["sequence","实际序列"],["repeat","再次载入"]]);
+const stage=get("stage");
+let frame=35, ready, serial=0;
+get("metrics").href="../"+doc.scores+"/scores.json";
+get("capture").href="../"+doc.source+"/measure.json";
+for(const box of ["a","b"]) for(const [k,v] of labels) get(box).add(new Option(v,k));
+get("a").value="old";get("b").value="new";
+for(const n of doc.frames) {
+ const b=document.createElement("button"); b.textContent=n;
+ b.onclick=()=>{frame=n;show()};get("frames").appendChild(b);
+}
+function split(){
+ const x=Number(get("split").value);
+ stage.style.setProperty("--cut",x+"%");
+ const w=stage.clientWidth/get("slot").clientWidth;
+ get("slot").style.setProperty("--cut",(50+(x-50)*w)+"%");
+}
+function image(name,mode) {
+ const source="../../images/"+doc.source+"/"+name+"-"+mode+".png";
+ const im=new Image();im.alt=labels.get(mode);
+ im.draggable=false;
+ return new Promise((resolve,reject)=>{
+  im.onload=()=>{
+   if(im.naturalWidth===doc.width && im.naturalHeight===doc.height) resolve(im);
+   else reject(new Error(source));
+  };
+  im.onerror=()=>reject(new Error(source));
+  im.src=source;
+ });
+}
+function row(node,items,on) {
+ const tr=node.insertRow();
+ tr.classList.toggle("current",on);
+ items.forEach(v=>tr.insertCell().textContent=v);
+}
+const fmt=v=>Number(v.mean).toFixed(2);
+async function render(){
+ const version=++serial;
+ const x=doc.rows.find(r=>r.frame===frame&&r.camera===get("camera").value&&r.light===get("light").value);
+ const keys=[get("a").value,get("b").value];
+ stage.dataset.state="busy"; get("detail").style.visibility="hidden"; get("message").textContent="正在加载两张原图…";
+ for(const name of ["left","right"]){get(name).removeAttribute("href"); get(name).textContent=""}
+ try {
+  const shots=await Promise.all(keys.map(k=>image(x.key,k)));
+  if(version!==serial) return;
+  get("slot").replaceChildren(...shots);
+  get("stamp").textContent="第 "+frame+" 帧　/　图号 "+String(frame-23).padStart(4,"0")+"　·　正交视图 55 mm";
+  [...get("frames").children].forEach(b=>b.setAttribute("aria-pressed",Number(b.textContent)===frame));
+  const [[x1,y1],[cx,cy],[x2,y2]]=x.pixels;
+  get("where").setAttribute("viewBox",[0,0,doc.width,doc.height].join(" "));
+  for(const [k,v] of Object.entries({x1,y1,x2,y2})) get("mark").setAttribute(k,v);
+  for(const [k,v] of Object.entries({cx,cy})) get("pin").setAttribute(k,v);
+  const entries=get("readings");entries.replaceChildren();
+  for(const [k,name] of labels) row(entries,[name,fmt(x.across[k]),k==="high"?"—":fmt(x.band[k]),k==="high"?"—":fmt(x.whole[k])],keys.includes(k));
+  ["left","right"].forEach((name,i)=>{
+   get(name).href=shots[i].src;
+   get(name).textContent=(i?"右图　":"左图　")+labels.get(keys[i])+" ↗";
+  });
+  get("edge").textContent=(x.camera==="arm"?"肩袖接缝　592–622":"缝边转角　622–652");
+  get("comment").textContent="原扩边与补样的跨缝变化分别为 "+fmt(x.across.old)+" 和 "+fmt(x.across.new)+"。再次载入补样图后，"+(x.repeated.changed?"有 "+x.repeated.changed+" 个像素出现差异。":"像素完全一致。");
+  const delta=x.band.new.mean-x.band.old.mean;
+  get("outcome").classList.toggle("regression",delta>0);
+  get("outcome").textContent="此处缝边对高模的误差"+(delta>0?"上升 ":"下降 ")+Math.abs(delta).toFixed(2)+"。共 "+doc.all.band.pairs+" 组，其中 "+doc.all.band.lower+" 组下降、"+doc.all.band.higher+" 组上升。";
+  get("detail").style.visibility="visible";stage.dataset.state="ready";stage.dataset.frame=String(frame);
+  get("message").textContent="";split();
+ } catch(error){
+  if(version!==serial)return;
+  stage.dataset.state="error";
+  get("stamp").textContent="第 "+frame+" 帧缺图";get("message").textContent="未能读取图像，请保留 Test 工程的目录结构。";
+ }
+}
+function show(){ready=render()}
+get("where").style.visibility="hidden";
+get("overlay").onchange=()=>get("where").style.visibility=get("overlay").checked?"visible":"hidden";
+get("swap").onclick=()=>{[get("a").value,get("b").value]=[get("b").value,get("a").value];show()};
+get("split").oninput=split;
+get("reset").onclick=()=>{
+ get("camera").value="arm";get("light").value="east";
+ get("a").value="old";get("b").value="new";
+ get("split").value=42;get("overlay").checked=false;get("overlay").onchange();
+ frame=35;show();
+};
+for(const k of ["a","b","camera","light"])get(k).onchange=show;
+window.addEventListener("resize",split);
+window.addEventListener("keydown",e=>{
+ if(e.altKey||e.ctrlKey||e.metaKey||["INPUT","SELECT"].includes(e.target.tagName))return;
+ const i=e.key==="ArrowLeft"?-1:e.key==="ArrowRight"?1:0;
+ if(i){e.preventDefault();frame=doc.frames[(doc.frames.indexOf(frame)+i+doc.frames.length)%doc.frames.length];show()}
+});
+show();
+</script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+global proc AEpyrSolverTemplate(string $nodeName)
+{
+    editorTemplate -beginScrollLayout;
+    editorTemplate -beginLayout "Frame Range" -collapse 0;
+    editorTemplate -addControl "startFrame";
+    editorTemplate -addControl "endFrame";
+    editorTemplate -endLayout;
+    editorTemplate -beginLayout "Simulation" -collapse 0;
+    editorTemplate -label "Substeps per Frame" -addControl "substeps";
+    editorTemplate -label "FEM Preconditioner" -addControl "femPreconditioner";
+    editorTemplate -label "Gravity Y (m/s^2)" -addControl "gravityY";
+    editorTemplate -endLayout;
+    AEdependNodeTemplate $nodeName;
+    editorTemplate -addExtraControls;
+    editorTemplate -endScrollLayout;
+}

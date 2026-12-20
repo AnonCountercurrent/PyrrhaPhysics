@@ -1,0 +1,75 @@
+#include "simulate.h"
+
+#include <algorithm>
+#include <cmath>
+#include <fstream>
+#include <iomanip>
+#include <iostream>
+#include <stdexcept>
+
+using namespace pyrrha;
+
+namespace
+{
+physics::Sheet swatch(int width, int depth)
+{
+    physics::Sheet sheet;
+    for(int z = 0; z < depth; ++z)
+        for(int x = 0; x < width; ++x)
+        {
+            sheet.rest.insert(sheet.rest.end(), {static_cast<float>(0.02 * x), 0.3f,
+                                                 static_cast<float>(0.02 * z)});
+            if(z == 0 || x == 0) continue;
+            const auto corner = static_cast<std::uint32_t>(z * width + x);
+            const auto left = corner - 1, back = corner - width;
+            sheet.triangles.insert(sheet.triangles.end(), {back - 1, left, back, corner, back, left});
+        }
+    sheet.fixed = {0, static_cast<std::uint32_t>(width - 1)};
+    return sheet;
+}
+}
+
+int wmain(int argc, wchar_t** argv)
+{
+    if(argc != 3) return 1;
+    try
+    {
+        const auto modules = fs::absolute(argv[1]);
+        const auto root = fs::absolute(argv[2]);
+        if(!fs::create_directories(root)) throw std::runtime_error("Use a new probe directory");
+        constexpr int width = 17, depth = 21, steps = 36;
+        const auto sheet = swatch(width, depth);
+        std::ofstream positions(root / "points.bin", std::ios::binary);
+        positions.exceptions(std::ios::failbit | std::ios::badbit);
+        auto file = std::ofstream(root / "steps.csv");
+        file.exceptions(std::ios::failbit | std::ios::badbit);
+        file << "step,iterations,seconds,fixed_error_m,center_drop_m,free_drop_m\n";
+        double drop = 0, maxError = 0;
+        int completed = 0;
+        physics::simulate(modules, root / "engine", sheet, 1.0 / 120, steps,
+            [&](const physics::Step& step, const Positions& points) {
+                for(auto vertex : sheet.fixed)
+                    for(unsigned axis = 0; axis < 3; ++axis)
+                    {
+                        auto i = vertex * 3 + axis;
+                        maxError = std::max(maxError, std::abs(double(points[i]) - sheet.rest[i]));
+                    }
+                auto displacement = [&](int row) {
+                    auto y = 3 * (row * width + width / 2) + 1;
+                    return sheet.rest.at(y) - points.at(y);
+                };
+                drop = displacement(depth-1);
+                file << step.index << ',' << step.iterations << ',' << std::setprecision(10)
+                     << step.seconds << ',' << maxError << ',' << displacement(depth/2)
+                     << ',' << drop << std::endl;
+                positions.write(reinterpret_cast<const char*>(points.data()), points.size()*sizeof(float));
+                completed = step.index;
+            });
+        if(completed != steps || drop < 0.01 || maxError > 1e-6)
+            throw std::runtime_error("Physical acceptance failed. Inspect steps.csv.");
+        std::cout << "CUDA sheet accepted: steps=" << completed << " fixed_error_m=" << maxError
+                  << " free_drop_m=" << drop << '\n';
+        return 0;
+    }
+    catch(const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
+}

@@ -12,6 +12,10 @@ def _module_root():
 def load_plugin():
     plugin = _module_root() / "plug-ins" / "PyrrhaMaya.mll"
     cmds.loadPlugin(str(plugin), quiet=True)
+    if not cmds.about(batch=True):
+        from . import menu
+        if not cmds.menu(menu.MENU, exists=True):
+            menu.install()
 
 
 def worker_path():

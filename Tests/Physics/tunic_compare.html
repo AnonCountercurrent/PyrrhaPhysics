@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>两件上衣 · 下摆抓取对照</title>
+<style>
+:root{color-scheme:dark;--paper:#111719;--line:#354145;--muted:#adbbbd;--light:#edf5f4;--green:#67dece;--gold:#ffb34f;--red:#ff9175;--ink:#20292d}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--light);font:15px/1.6 "Microsoft YaHei UI","PingFang SC",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1370px;margin:auto;padding:22px clamp(12px,3.6vw,54px) 40px}
+h1,h2,p,figure{margin:0}h1{font-size:clamp(24px,2.3vw,36px);font-weight:670;letter-spacing:.02em;line-height:1.45}h2{font-size:19px}p{color:var(--muted)}
+small{font-size:13px;color:var(--muted)}
+.flex,.cluster,.top{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.top{justify-content:space-between;margin:0 0 15px}
+.brand{font:600 12px/1.5 "Segoe UI",sans-serif;color:var(--green);letter-spacing:.19em}
+.subtitle{font-size:14px;margin-top:4px}
+.bar{display:flex;align-items:center;gap:4px;background:#0a1012;border:1px solid var(--line);padding:4px;border-radius:10px}
+button,select,input{font:inherit;color:inherit;cursor:pointer;accent-color:var(--green)}
+button,select{padding:7px 13px;border:1px solid transparent;border-radius:7px;background:#283338;font-size:14px;white-space:nowrap}
+button:hover,select:hover{background:#3a494d}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.bar button{background:none;color:var(--muted);padding:6px 13px}
+button[aria-pressed=true],button[aria-pressed=true]:hover{background:#294340;color:#9bf9e7}
+button:disabled{opacity:.4;cursor:default}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.viewer{background:#252b30;border:1px solid var(--line);overflow:hidden;position:relative;border-radius:12px}
+.info{background:#1a2326;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:8px;padding:11px 16px}
+.status{color:var(--green);font-size:14px}.alert{color:var(--red)}
+.pic{width:100%;display:block;aspect-ratio:1.55;object-fit:cover;object-position:center}
+body[data-view=hem] .pic{aspect-ratio:1.65}
+.values{display:flex;justify-content:space-between;gap:4px;align-items:baseline;background:#1a2326;padding:10px 16px;border-top:1px solid var(--line);font-size:14px;flex-wrap:wrap}
+i{display:inline-block;background:var(--green);width:9px;height:9px;border-radius:50%;margin-right:6px}.gold{background:var(--gold)}.tan{background:#cb977b}
+nav{padding:15px 0 20px}
+#play{background:var(--green);color:#0d2121;font-weight:700;min-width:77px}
+#frame{font:600 19px "Consolas",monospace;color:var(--light);min-width:76px;text-align:center}
+input[type=range]{flex:1 1 250px;min-width:90px;height:28px;margin:0}
+#events{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:10px}
+#events button{background:none;color:var(--muted);border:1px solid var(--line);font-size:13px;line-height:1.3;padding:5px 10px}
+#events button:hover,#events button.on{background:#29393d;color:var(--light);border-color:#729395}
+#phase{color:var(--green);font-size:14px;margin-left:auto}
+.summary{border-top:1px solid var(--line);padding:18px 0}
+.heading{justify-content:space-between;gap:10px;margin-bottom:10px}
+.note{padding:12px 16px;border-left:2px solid var(--green);background:#1b2a2b;color:#d5e8e3;line-height:1.85}
+svg{width:100%;display:block}
+.plot{background:#1a2326;border-radius:10px;cursor:crosshair;touch-action:pan-y;margin-top:13px}
+.profile{display:none;border-block:1px solid var(--line)}
+.profile svg{max-height:390px}
+body[data-view=cut] .profile{display:block}
+body[data-view=cut] .pic{display:none}
+[hidden]{display:none!important}
+#planes{font-size:13px;gap:15px;margin-bottom:12px;justify-content:flex-end}
+table{width:100%;border-collapse:collapse;text-align:right;margin:12px 0}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+th:first-child,td:first-child{text-align:left}th{color:var(--muted);font-weight:400}tr.strong{color:var(--green)}
+details{border-block:1px solid var(--line);padding:13px 0}summary{font-size:17px;font-weight:600;cursor:pointer}
+footer{margin-top:16px;font-size:13px;color:var(--muted)}a{color:var(--green)}
+@media(max-width:860px){.cluster{gap:6px}.values{font-size:13px;flex-direction:column}.pic{aspect-ratio:1.08}.status{font-size:13px}.info{padding:9px 12px}.summary h2,h2{font-size:16px}}
+@media(max-width:600px){main{padding-top:12px}.top{margin-bottom:10px}.cluster{width:100%;justify-content:space-between}.bar button{padding:5px 7px;font-size:13px}.pair{gap:6px}.info{align-items:flex-start;flex-direction:column;padding:8px;gap:0}.values{font-size:12px;padding:6px 8px}.pic{aspect-ratio:.75}body[data-view=hem] .pic{aspect-ratio:1.25}#frame{min-width:56px;font-size:17px}nav .flex{gap:5px}input[type=range]{order:-1;flex:1 1 100%}#phase{margin-left:4px}.note{font-size:14px;padding:10px}.summary{padding:12px 0}.subtitle{font-size:13px}#planes{justify-content:flex-start}.plot{height:130px}.table{overflow:auto}}
+</style>
+<main>
+<header class="top">
+ <div><div class="brand">PYRRHA PHYSICS &nbsp; / &nbsp; MAYA 2022</div>
+ <h1>双层上衣 · 抓取与回落</h1>
+ <p class="subtitle">只抓外衣，观察内衣怎么动。两个视口共用相机、时间和输入动画。</p></div>
+ <div class="cluster">
+  <div class="bar" id="action" aria-label="动作"><button data-key="Lift">抓外衣</button><button data-key="Free">不抓取</button></div>
+  <div class="bar" id="view" aria-label="视角"><button data-key="front">全景</button><button data-key="hem">下摆</button><button data-key="cut">剖面</button></div>
+ </div>
+</header>
+<div id="planes" class="flex" hidden><span><i class="tan"></i>躯干</span><span><i></i>外衣</span><span><i class="gold"></i>内衣</span>
+<label>世界 X <select id="plane"><option>12</option><option>77</option><option selected>122</option></select> mm</label>
+<span>右方为身体前方，网格间隔 50 mm</span></div>
+<div class="pair" id="views">
+ <section class="viewer"><div class="info"><h2>联合解算</h2><span class="status"></span></div>
+  <img class="pic" alt="两件在同一次模拟中接触"><div class="profile"></div><div class="values"></div></section>
+ <section class="viewer"><div class="info"><h2>分开解算</h2><span class="status"></span></div>
+  <img class="pic" alt="两份独立结果叠放"><div class="profile"></div><div class="values"></div></section>
+</div>
+<nav aria-label="回放">
+<div class="flex"><button id="play">▶ 播放</button>
+<button id="prev" aria-label="上一帧">−1</button><output id="frame">F065</output><button id="next" aria-label="下一帧">+1</button>
+<input id="seek" type="range" min="0" max="120" value="65" aria-label="同步帧">
+<select id="speed" aria-label="播放速度"><option value="7.5">0.25 ×</option><option value="15" selected>0.5 ×</option><option value="30">1 ×</option></select>
+</div>
+<div id="events"><span id="phase"></span></div>
+</nav>
+<p id="error" role="alert" hidden></p>
+<section class="summary">
+<div class="flex heading"><h2 id="title">层间最近距离</h2>
+<div class="bar" id="chart"><button data-key="gap">层间距</button><button data-key="inner">内衣位移</button><button data-key="outer">外衣位移</button></div></div>
+<div id="note" class="note"></div>
+<div class="plot" id="plot" aria-label="点击曲线定位帧"></div>
+<p class="subtitle" id="caption"></p>
+</section>
+<details id="grab"><summary>抓取区的 9 个顶点</summary>
+<p>权重取自外衣抓取通道。偏差为顶点到抓取目标的三维距离，保持段取第 60 至 80 帧的整帧最大值。两组共用联合下垂后第 20 帧的绑定。</p>
+<div class="table"><table><thead><tr><th>外衣顶点</th><th>权重</th><th>联合 F20</th><th>分开 F20</th><th>联合保持</th><th>分开保持</th></tr></thead><tbody id="tracks"></tbody></table></div>
+<p>单位为毫米。顶点 42 和 43 是抓取中心，两者的权重为 1。边缘的微小权重允许较大偏离。</p>
+</details>
+<footer>30 fps · 0 至 120 帧 · 每帧 6 子步 · 布厚 1 mm · MAS · 外衣 822 点 · 内衣 946 点<br>
+视口由 Maya 2022 逐帧录制。剖面根据缓存网格与固定竖直平面的交线绘制，只显示身体前侧局部。打开的衣边和褶皱会造成线段中断或折返。层间距使用整张网格。未对两个采样时刻之间的连续路径作保证。<br>
+空格播放或暂停，左右方向键逐帧查看。<a href="sources.json">查看来源与摘要</a></footer>
+</main>
+<script>
+const data=__DATA__
+const by=id=>document.getElementById(id)
+const modes={action:'Lift',view:'front',chart:'gap'}
+const query=new URLSearchParams(location.search)
+let t=Math.max(0,Math.min(120,parseInt(query.get('frame')??65)||0))
+let playing=false,last=0,serial=0
+const cards=[...document.querySelectorAll('.viewer')]
+const index=n=>String(n).padStart(3,'0')
+const delta=(v,n)=>v.yMm[n]-v.yMm[20]
+const format=x=>(x>0?'+':'')+x.toFixed(1)
+const events=[[0,'起始'],[2,'首次相交'],[20,'绑定'],[25,'抓紧'],[60,'抬起'],[80,'保持结束'],[85,'松手'],[95,'回落'],[120,'末帧']]
+const sequence=()=>[modes.action,modes.action+'Separate'].map(key=>data.versions[key])
+function section(row){
+ const mesh=row.sections[by('plane').value]
+ let svg='<svg viewBox="-10 -1200 300 480" role="img" aria-label="躯干前侧的两件布料剖面">'
+ for(let d=0;d<=250;d+=50)svg+='<path d="M'+d+' -1200v480" stroke="#3e474b" stroke-width=".6"/>'
+ for(let d=750;d<1200;d+=50)svg+='<path d="M-10 -'+d+'h300" stroke="#3e474b" stroke-width=".6"/>'
+ for(const [id,c] of [['body','#cb977b'],['inner','#ffb34f'],['outer','#67dece']]){
+  const path=mesh[id][t].map(([a,b,x,y])=>'M'+a+' '+(-b)+'L'+x+' '+(-y)).join('')
+  svg+='<path d="'+path+'" fill="none" stroke="'+c+'" stroke-linecap="round" stroke-width="2.3"/>'
+ }
+ return svg+'</svg>'
+}
+function series(row){
+ if(modes.chart==='gap')return row.minGap
+ const h=row[modes.chart]
+ return h.yMm.map((_,i)=>delta(h,i))
+}
+function graph(){
+ const gap=modes.chart==='gap'
+ const [joint,solo]=sequence()
+ const a=series(joint), b=series(solo)
+ const w=Math.max(275,by('plot').clientWidth)
+ const h=w<575?130:166
+ const tick=gap?1:(modes.action==='Free'?5:modes.chart==='inner'?20:50)
+ const lo=gap?0:Math.floor(Math.min(0,...a,...b)/tick)*tick
+ const hi=Math.ceil(Math.max(1,...a,...b)/tick)*tick
+ const x=i=>40+(w-67)*i/120,y=v=>h-27-(h-44)*(v-lo)/(hi-lo)
+ let svg='<svg viewBox="0 0 '+w+' '+h+'" font-size="12" font-family="Consolas, monospace" fill="#b2c1c5">'
+ const line=(x0,y0,x1,y1,color,pattern='')=>'<path d="M'+x0+' '+y0+'L'+x1+' '+y1+'" stroke="'+color+'" '+pattern+'/>'
+ const label=(x,y,s,side='middle')=>'<text x="'+x+'" y="'+y+'" text-anchor="'+side+'">'+s+'</text>'
+ for(let v=lo;v<=hi;v+=tick){
+   svg+=line(40,y(v),w-27,y(v),'#3a4649')+label(31,y(v)+4,v,'end')
+ }
+ for(let i=0;i<=120;i+=w<400?30:20){
+   svg+=label(x(i),h-7,i)
+ }
+ if(gap)svg+=line(40,y(1),w-27,y(1),'#ffdb96','stroke-dasharray="5 5"')
+ for(const [values,color] of [[a,'#67dece'],[b,'#ff9175']]){
+   svg+='<polyline points="'+values.map((v,i)=>x(i)+','+y(v)).join(' ')+'" fill="none" style="stroke:'+color+';stroke-width:2"/>'
+   svg+='<circle cx="'+x(t)+'" cy="'+y(values[t])+'" r="4.6" fill="'+color+'" stroke="#1a2326"/>'
+ }
+ svg+=line(x(t),11,x(t),h-24,'#dde4e2','stroke-dasharray="2 3"')
+ by('plot').innerHTML=svg+'</svg>'
+}
+function plotText(){
+ const [a,b]=sequence(), min=a.minimum, ctl=b.violation
+ const gap=modes.chart==='gap', inner=modes.chart==='inner'
+ const title=gap?'全衣最近距离':(inner?'内衣 · 46 号点':'外衣 · 42 号点')+'的竖直位移'
+ by('title').textContent=title+'  /  mm'
+ by('note').textContent=gap?
+   '联合解算的最小层间距为 '+min.gapMm.toFixed(5)+' mm，出现在第 '+min.step+' 步（F'+min.frame.toFixed(3)+'）。分开解算从 F'+ctl.firstIntersection+' 开始相交，共 '+ctl.intersections+' 个整帧。':
+   '从 F20 到 F60，联合解算的'+(inner?'内':'外')+'衣测点移动 '+format(a[modes.chart].liftMm)+' mm，分开解算移动 '+format(b[modes.chart].liftMm)+' mm。'+
+   (inner?'内衣只在领口有跟随权重。':'42 号点是外衣两个满权重抓取点之一。')
+ by('caption').innerHTML='<i></i>联合解算　<i style="background:var(--red)"></i>分开解算　'+
+   (gap?'黄虚线为布厚。图中两条曲线都使用整帧读数，解算器另有 721 个层间采样。':'高度以各自 F20 为零点，向上为正。')+' 点击图中任意位置跳到对应帧。'
+}
+function values(){
+ by('frame').textContent='F'+index(t)
+ by('phase').textContent=modes.action==='Free'?'全程抓取强度为零':
+    t<=20?'接近下摆':t<25?'逐渐抓紧':t<60?'抬起外衣':t<=80?'保持':t<85?'逐渐减力':'已经松手'
+ for(const b of by('events').querySelectorAll('button'))b.classList.toggle('on',Number(b.value)===t)
+ sequence().forEach((v,i)=>{
+   const node=cards[i], s=node.querySelector('.status'), d=v.minGap[t]
+   s.classList.toggle('alert',d<.999)
+   s.textContent=d<1e-7?'两件相交 · 0 mm':'最近 '+d.toFixed(3)+' mm'
+   node.querySelector('.values').innerHTML=['outer','inner'].map((tag,j)=>
+     '<span><i class="'+(j?'gold':'')+'"></i>'+(j?'内衣':'外衣')+'下摆 '+format(delta(v[tag],t))+' mm</span>').join('')
+   node.querySelector('.values').title='两个测点相对各自第 20 帧的高度变化'
+   if(modes.view==='cut')node.querySelector('.profile').innerHTML=section(v)
+ })
+ graph()
+}
+function pause(){
+ playing=false
+ by('play').textContent='▶ 播放'
+}
+async function show(n){
+ const request=++serial
+ const next=Math.max(0,Math.min(120,n))
+ const angle=modes.view
+ by('seek').value=next
+ by('error').hidden=true
+ if(angle!=='cut'){
+  const path=[modes.action,modes.action+'Separate'].map(key=>'frames/'+key+'-'+angle+'-'+index(next)+'.png')
+  try{
+   const loaded=await Promise.all(path.map(async file=>{
+    const image=new Image()
+    image.src=file
+    await image.decode()
+    return image
+   }))
+   if(request!==serial)return
+   loaded.forEach((im,i)=>{
+    const old=cards[i].querySelector('.pic')
+    im.className='pic'
+    im.alt=old.alt
+    old.replaceWith(im)
+   })
+  }catch(err){
+   if(request!==serial)return
+   pause()
+   by('error').textContent='图像未读到，请将 frames 目录与本页放在一起。'
+   by('error').hidden=false
+   by('seek').value=t
+   return
+  }
+ }
+ if(request!==serial)return
+ document.body.dataset.view=angle
+ t=next
+ values()
+}
+async function play(now){
+ if(!playing)return
+ const step=1000/Number(by('speed').value)
+ if(now-last>=step){
+   last=Math.max(last+step,now-step)
+   await show(t===120?0:t+1)
+ }
+ if(playing)requestAnimationFrame(play)
+}
+function toggle(){
+ if(playing)return pause()
+ playing=true
+ last=performance.now()
+ by('play').textContent='Ⅱ 暂停'
+ requestAnimationFrame(play)
+}
+function seek(n){
+ pause()
+ show(n)
+}
+function configure(){
+ if(modes.action==='Free'&&modes.view==='hem')modes.view='front'
+ for(const id in modes)for(const b of by(id).children){
+  b.setAttribute('aria-pressed',String(b.dataset.key===modes[id]))
+  b.disabled=b.dataset.key==='hem'&&modes.action==='Free'
+ }
+ by('planes').hidden=modes.view!=='cut'
+ by('grab').hidden=modes.action!=='Lift'
+ for(const b of by('events').querySelectorAll('button'))b.hidden=modes.action==='Free'&&[25,60,80,85,95].includes(+b.value)
+ plotText()
+ seek(t)
+}
+for(const [frame,label] of events){
+ const b=document.createElement('button')
+ b.value=frame
+ b.textContent=label+' '+frame
+ b.onclick=()=>seek(frame)
+ by('events').insertBefore(b,by('phase'))
+}
+for(const id in modes)for(const b of by(id).children){
+ const value=b.dataset.key
+ if(query.get(id)===value)modes[id]=value
+ b.onclick=()=>{modes[id]=value; configure()}
+}
+by('tracks').innerHTML=data.versions.Lift.vertices.map((v,index)=>{
+ const alt=data.versions.LiftSeparate.vertices[index]
+ return '<tr class="'+(v.weight===1?'strong':'')+'">'+[v.index,v.weight.toFixed(4),v.binding.toFixed(4),alt.binding.toFixed(4),v.hold.toFixed(3),alt.hold.toFixed(3)].map(v=>'<td>'+v+'</td>').join('')+'</tr>'
+}).join('')
+by('seek').oninput=e=>seek(Number(e.target.value))
+by('plane').onchange=()=>seek(t)
+by('prev').onclick=()=>seek(t-1)
+by('next').onclick=()=>seek(t+1)
+by('play').onclick=toggle
+by('plot').onclick=e=>seek(Math.round(120*(e.clientX-by('plot').getBoundingClientRect().left-40)/(by('plot').clientWidth-67)))
+document.addEventListener('keydown',e=>{
+ if(e.target.matches('select,input')||e.altKey||e.metaKey||e.ctrlKey)return
+ if(e.code==='Space'&&!e.target.matches('button')){e.preventDefault();toggle()}
+ if(e.code==='ArrowRight'||e.code==='ArrowLeft'){e.preventDefault();seek(t+(e.code==='ArrowRight'?1:-1))}
+})
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()})
+window.addEventListener('resize',graph)
+configure()
+</script>
+</html>

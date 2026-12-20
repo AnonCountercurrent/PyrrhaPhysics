@@ -1,0 +1,4 @@
+global proc pyrrhaCreateMenu()
+{
+    python("from pyrrha_physics import menu; menu.install()");
+}

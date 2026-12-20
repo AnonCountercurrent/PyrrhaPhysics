@@ -1,0 +1,63 @@
+#pragma once
+
+#include <pyrrha/drive.h>
+#include <pyrrha/job.h>
+
+namespace pyrrha::physics
+{
+struct Environment
+{
+    double gravityY = defaultGravityY;
+    bool selfContact = true;
+    double velocityTolerance = pyrrha::velocityTolerance;
+    double linearTolerance = legacyLinearTolerance;
+    int minimumIterations = 0;
+    Preconditioner preconditioner = Preconditioner::diagonal;
+};
+
+struct Sheet
+{
+    Positions rest;
+    Indices triangles, fixed;
+    double stretch = 100000.0;
+    double shear = 100.0;
+    double bending = 0.00001;
+    double density = 200.0;
+    double radius = 0.0005;
+    double driveFrequency = defaultDriveFrequency; // full-strength angular frequency in rad/s
+};
+
+// A missing target function denotes an ordinary simulated (or fixed) mesh.
+struct Body
+{
+    Sheet mesh;
+    double strength = 1000;
+    std::function<Positions(int)> target;
+    double friction = defaultFriction; // only the fabric-to-body pair
+};
+
+using BodyState = ContactFrame;
+
+struct Step
+{
+    int index;
+    int iterations;
+    double seconds;
+    const std::vector<BodyState>& bodies;
+    const DriveField& goals;
+};
+
+using OnStep = std::function<void(const Step&, const Positions&)>;
+
+struct Runtime
+{
+    double setup = 0;
+    double advance = 0;
+};
+
+// One engine and one world per independent worker job. All positions are in metres.
+Runtime simulate(const fs::path& modules, const fs::path& workspace,
+              const Sheet& sheet, double dt, int steps, const OnStep& onStep,
+              const Checkpoint& cancel = {}, const std::vector<Body>& bodies = {},
+              const Drive& drive = {}, const Environment& environment = {});
+}

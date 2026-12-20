@@ -1,0 +1,700 @@
+"""Event-driven acceptance in a dedicated Maya GUI launched by run_gui.ps1."""
+import json
+import os
+from pathlib import Path
+import sys
+import time
+import traceback
+
+from maya import cmds, mel, OpenMayaUI
+from PySide2 import QtCore, QtWidgets
+import shiboken2
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from fixture import swatch, only, output, height
+
+root = Path(os.environ["PYRRHA_GUI_OUTPUT"])
+start_time = time.monotonic()
+
+
+def log(event):
+    with (root / "steps.log").open("a", encoding="utf-8") as file:
+        file.write("{:6.2f}  {}\n".format(time.monotonic()-start_time, event))
+
+
+def undo_state(label):
+    name = cmds.undoInfo(q=True, undoName=True)
+    log("{} enabled={} empty={} command={!r}".format(
+        label, cmds.undoInfo(q=True, state=True), cmds.undoInfo(q=True, undoQueueEmpty=True), name))
+    return name
+
+
+def screenshot(widget, name):
+    image = widget.grab()
+    assert image.save(str(root / (name + ".png")))
+    log("{} {}x{} dpr={}".format(name, image.width(), image.height(), image.devicePixelRatio()))
+
+
+def trigger(label):
+    from pyrrha_physics import menu
+    for item in cmds.menu(menu.MENU, q=True, itemArray=True) or []:
+        if cmds.menuItem(item, q=True, label=True) == label:
+            full = "MayaWindow|" + menu.MENU + "|" + item.split("|")[-1]
+            pointer = OpenMayaUI.MQtUtil.findMenuItem(full) or OpenMayaUI.MQtUtil.findMenuItem(item)
+            assert pointer, full
+            shiboken2.wrapInstance(int(pointer), QtWidgets.QAction).trigger()
+            return
+    raise AssertionError("No menu action: " + label)
+
+
+def trigger_submenu(parent, label):
+    from pyrrha_physics import menu
+    for item in cmds.menu(menu.MENU, q=True, itemArray=True) or []:
+        if cmds.menuItem(item, q=True, label=True) != parent:
+            continue
+        for child in cmds.menu(item, q=True, itemArray=True) or []:
+            if cmds.menuItem(child, q=True, label=True) == label:
+                pointer = OpenMayaUI.MQtUtil.findMenuItem(child)
+                assert pointer, child
+                shiboken2.wrapInstance(int(pointer), QtWidgets.QAction).trigger()
+                return
+    raise AssertionError("Missing submenu " + label)
+
+
+def steps():
+    import pyrrha_physics
+    sys.excepthook = lambda *error: log("UI error " + "".join(traceback.format_exception(*error)))
+    log("Maya " + cmds.about(version=True))
+    assert cmds.about(version=True).startswith("2022")
+    assert not cmds.file(q=True, sceneName=True)
+    project = root / "GUI Test"
+    project.mkdir()
+    (project / "workspace.mel").write_text('//Maya 2022 Project Definition\n\nworkspace -bw "default";\n')
+    cmds.workspace(project.as_posix(), openWorkspace=True)
+    from maya.api import OpenMaya as om
+    def message(text, kind, unused):
+        if kind in (om.MCommandMessage.kError, om.MCommandMessage.kWarning):
+            log("Maya message: " + text.strip()[:500])
+    callback = om.MCommandMessage.addCommandOutputCallback(message)
+    scale = float(mel.eval("mayaDpiSetting -q -realScaleValue"))
+    log("Maya real UI scale {}".format(scale))
+    assert abs(scale - float(os.environ["PYRRHA_GUI_SCALE"])) < 0.02
+    log("MEL: " + mel.eval("whatIs pyrrhaCreateMenu"))
+    pyrrha_physics.load_plugin()
+    log("immediate menu=" + str(cmds.menu("pyrrhaPhysicsMenu", exists=True)))
+    from pyrrha_physics import manager, menu, tasks
+    yield 500
+    log("module loaded")
+    assert cmds.menu(menu.MENU, exists=True)
+    if os.environ.get("PYRRHA_GUI_SUITE") == "Resolution":
+        from resolution_ui import checks
+        yield from checks(root, log)
+        return
+    if os.environ.get("PYRRHA_GUI_SUITE") == "Cuff":
+        from cuff_preview import checks
+        yield from checks(root,log)
+        return
+    if os.environ.get("PYRRHA_GUI_SUITE") == "SleeveCompare":
+        from sleeve_comparison_ui import checks
+        yield from checks(root,log)
+        return
+    if os.environ.get("PYRRHA_GUI_SUITE") == "SleeveMotion":
+        from sleeve_replay_ui import checks
+        yield from checks(root,log)
+        return
+    if os.environ.get("PYRRHA_GUI_SUITE") == "SleeveShade":
+        from sleeve_shading import checks
+        yield from checks(root,log)
+        return
+    if os.environ.get("PYRRHA_GUI_SUITE") == "SleeveSolve":
+        from sleeve_preview import simulation
+        yield from simulation(root,log)
+        return
+    if os.environ.get("PYRRHA_GUI_SUITE") == "Sleeve":
+        from sleeve_preview import checks
+        yield from checks(root,log)
+        return
+    if os.environ.get("PYRRHA_GUI_SUITE") == "Shading":
+        from shading import checks
+        yield from checks(root, log)
+        return
+    if os.environ.get("PYRRHA_GUI_SUITE") == "Lighting":
+        from lighting import checks
+        yield from checks(root, log)
+        return
+    if os.environ.get("PYRRHA_GUI_SUITE") == "MotionSeam":
+        from motion_seam_ui import checks
+        yield from checks(root, log)
+        return
+    if os.environ.get("PYRRHA_GUI_SUITE") == "MotionFilter":
+        from motion_filter_ui import checks
+        yield from checks(root, log)
+        return
+    if os.environ.get("PYRRHA_GUI_SUITE") in ("MotionShade", "MotionFrames", "MotionNode", "MotionNumber"):
+        from motion_view_ui import checks
+        yield from checks(root, log)
+        return
+    if os.environ.get("PYRRHA_GUI_SUITE") == "Mapped":
+        from mapped_ui import checks
+        yield from checks(root, log)
+        return
+    if os.environ.get("PYRRHA_GUI_SUITE") == "Maps":
+        from map_ui import checks
+        yield from checks(root,log,trigger)
+        return
+    if os.environ.get("PYRRHA_GUI_SUITE") == "Clip":
+        from clip_ui import checks
+        yield from checks(root,log,trigger)
+        return
+    if os.environ.get("PYRRHA_GUI_SUITE") == "PoseFit":
+        from fit_ui import checks
+        yield from checks(root,log,trigger)
+        return
+    if os.environ.get("PYRRHA_GUI_SUITE") == "Atlas":
+        from atlas_ui import checks
+        yield from checks(root,log,trigger)
+        return
+    if os.environ.get("PYRRHA_GUI_SUITE") == "Bake":
+        from bake_ui import checks
+        yield from checks(root,log,trigger)
+        return
+    if os.environ.get("PYRRHA_GUI_SUITE") == "Output":
+        from output_ui import checks
+        yield from checks(root,log,trigger)
+        return
+    if os.environ.get("PYRRHA_GUI_SUITE") == "Unbind":
+        from wrap_remove_ui import checks
+        yield from checks(root, log)
+        return
+    if os.environ.get("PYRRHA_GUI_SUITE") == "WrapPaint":
+        from wrap_paint_ui import checks
+        yield from checks(root, log)
+        return
+    if os.environ.get("PYRRHA_GUI_SUITE") == "Wrap":
+        from wrap_ui import checks
+        yield from checks(root, log, trigger)
+        return
+    if os.environ.get("PYRRHA_GUI_SUITE") == "Environment":
+        from environment_ui import checks
+        yield from checks(root, log)
+        return
+    if os.environ.get("PYRRHA_GUI_SUITE") == "ContactView":
+        from review_ui import checks
+        yield from checks(root, log)
+        return
+    if os.environ.get("PYRRHA_GUI_SUITE") == "Motion":
+        from motion_ui import checks
+        yield from checks(root,log)
+        return
+    if os.environ.get("PYRRHA_GUI_SUITE") == "Gap":
+        from gap_ui import checks
+        yield from checks(root,log)
+        return
+    if os.environ.get("PYRRHA_GUI_SUITE") == "PressureLift":
+        from lift_ui import checks
+        yield from checks(root,log)
+        return
+    if os.environ.get("PYRRHA_GUI_SUITE") == "Failure":
+        from failure_ui import checks
+        yield from checks(root,log)
+        return
+    if os.environ.get("PYRRHA_GUI_SUITE") == "Report":
+        from report_ui import checks
+        yield from checks(root,log)
+        return
+    if os.environ.get("PYRRHA_GUI_SUITE") == "Hem":
+        from hem_preview import preview
+        yield from preview(root, log)
+        return
+    if os.environ.get("PYRRHA_GUI_SUITE") == "BrushScale":
+        from paint_ui import large_stroke
+        yield from large_stroke(root, log)
+        return
+    if os.environ.get("PYRRHA_GUI_SUITE") == "Paint":
+        from paint_ui import experiment
+        yield from experiment(root, log)
+        return
+    if os.environ.get("PYRRHA_GUI_SUITE") == "NativePaint":
+        from native_paint import experiment
+        yield from experiment(root, log)
+        return
+    if os.environ.get("PYRRHA_GUI_SUITE") == "Tunic":
+        from tunic_ui import checks
+        yield from checks(root, log)
+        return
+    if os.environ.get("PYRRHA_GUI_SUITE") in ("CacheCompare", "StageCheck"):
+        from compare_ui import checks
+        yield from checks(root, log, screenshot)
+        return
+    if os.environ.get("PYRRHA_GUI_SUITE") == "PairFailure":
+        from layer_failure_ui import checks
+        yield from checks(root, log, screenshot)
+        return
+    if os.environ.get("PYRRHA_GUI_SUITE") == "LayerStart":
+        from layer_start_ui import checks
+        yield from checks(root, log, screenshot)
+        return
+    if os.environ.get("PYRRHA_GUI_SUITE") == "Layers":
+        from layer_ui import checks
+        yield from checks(root, log, screenshot)
+        return
+    if os.environ.get("PYRRHA_GUI_SUITE") == "Rebind":
+        from rebind_ui import checks
+        yield from checks(root,log)
+        return
+    if os.environ.get("PYRRHA_GUI_SUITE") == "Constraints":
+        yield from constraint_steps(project)
+        return
+    transform, source = swatch()
+    trigger("Create Cloth")
+    cloth = only("pyrCloth")
+    solver = only("pyrSolver")
+    trigger("Physics Manager")
+    yield 700
+    view = manager._view
+    assert view and view.isVisible()
+    trigger("Physics Manager")
+    assert manager._view is view
+    screenshot(view, "01-setup")
+    for role in ("Cloth", "Material", "Cache", "Solver"):
+        view.edit_item(view.tree_items[role], 0)
+        yield 350
+        assert cmds.ls(sl=True) == [view.nodes[role]]
+        log("AE " + role)
+    log("playback frame before=" + str(cmds.getAttr(solver + ".endFrame")))
+    for value in (9, 11, 7):
+        command = "Set solver end {}".format(value)
+        cmds.undoInfo(openChunk=True, chunkName=command)
+        try:
+            cmds.setAttr(solver + ".endFrame", value)
+        finally:
+            cmds.undoInfo(closeChunk=True)
+        assert undo_state("attribute edit") == command
+        yield 550
+        assert view.end.value() == value
+        assert undo_state("after refresh") == command
+        cmds.undo()
+        yield 550
+        assert cmds.getAttr(solver + ".endFrame") == 3 and view.end.value() == 3
+        cmds.redo()
+        yield 550
+        assert cmds.getAttr(solver + ".endFrame") == value and view.end.value() == value
+        assert undo_state("after redo") == command
+        cmds.undo()
+        yield 550
+        assert cmds.getAttr(solver + ".endFrame") == 3 and view.end.value() == 3
+    view.tabs.setCurrentIndex(view.SIMULATION)
+    view.end.setValue(4)
+    view.end.editingFinished.emit()
+    assert cmds.getAttr(solver + ".endFrame") == 4
+    assert undo_state("after manager edit") == "Pyrrha frame range"
+    cmds.undo()
+    yield 900
+    log("Undo result: node={} view={} undo={}".format(cmds.getAttr(solver + ".endFrame"), view.end.value(), cmds.undoInfo(q=True, undoName=True)))
+    assert view.end.value() == 3
+    view.check_button.click()
+    screenshot(view, "02-simulation")
+    assert "3 帧" in view.check_label.text()
+    controller = tasks.instance()
+    view.run_button.click()
+    assert controller.active
+    screenshot(view, "03-progress")
+    view.cancel.click()
+    assert controller.phase == "cancelled"
+    view.run_button.click()
+    assert controller.active
+    manager.close()
+    yield 150
+    trigger("Physics Manager")
+    yield 350
+    view = manager._view
+    assert view.controller is controller
+    while controller.active:
+        yield 50
+    assert controller.phase == "complete", controller.message
+    log("job complete across close/reopen")
+    assert not cmds.getAttr(only("pyrCache") + ".enabled")
+    view.tabs.setCurrentIndex(view.CACHE)
+    yield 300
+    panel = view.versions
+    assert panel.items.count() == 1 and panel.mount.isEnabled(), panel.info.text()
+    panel.mount.click()
+    yield 500
+    result = output()
+    for frame, expected in ((3, 32), (1, 10), (2, 24), (2, 24)):
+        assert abs(height(result, frame) - expected) < 0.0001
+    panel.source.click()
+    log("toggle input: enabled={} status={} y={}".format(cmds.getAttr(only("pyrCache")+".enabled"), cmds.getAttr(only("pyrCache")+".outStatus"), height(result, 2)))
+    assert abs(height(result, 2) - 23) < 0.0001
+    panel.cache.click()
+    assert abs(height(result, 2) - 24) < 0.0001
+    panel.check.click()
+    while controller.active:
+        yield 40
+    yield 450
+    assert "已核对" in panel.items.item(0).text(), panel.items.item(0).text()
+    screenshot(view, "04-cache")
+    cmds.setKeyframe(transform + ".translateY", time=2, value=40)
+    yield 650
+    assert "待核对" in panel.items.item(0).text(), panel.items.item(0).text()
+    panel.check.click()
+    while controller.active:
+        yield 40
+    yield 450
+    assert "已过期" in panel.items.item(0).text(), panel.items.item(0).text()
+    screenshot(view, "05-stale")
+    assert abs(height(result, 2) - 24) < 0.0001
+    log("version comparison OK")
+    view.setFixedWidth(255)
+    view.setFixedHeight(630)
+    view.tabs.setCurrentIndex(view.SIMULATION)
+    yield 550
+    screenshot(view, "06-narrow")
+    assert view.run_button.isVisible() and view.run_button.width() > 80
+    view.run_button.click()
+    assert view.cancel.isVisible() and view.cancel.isEnabled()
+    screenshot(view, "07-narrow-cancel")
+    view.cancel.click()
+    manager.close()
+    path = (project / "interactive.ma").as_posix()
+    cmds.file(rename=path)
+    cmds.file(save=True, type="mayaAscii")
+    cmds.file(new=True, force=True)
+    cmds.file(path, open=True, force=True)
+    assert abs(height(output(), 2) - 24) < 0.0001
+    assert len(list((project / "cache/pyrrha").glob("*/job.json"))) == 1
+    log("interactive scene reload OK")
+    if os.environ.get("PYRRHA_GUI_PHYSICS") == "1":
+        yield from physical_steps(project)
+        yield from constraint_steps(project)
+    yield from garment_steps()
+    yield 250
+
+
+def garment_steps():
+    from garments import add_second
+    from pyrrha_physics import manager, scene
+    first, source = swatch()
+    trigger("Create Cloth")
+    a = only("pyrCloth")
+    trigger("Physics Manager")
+    yield 450
+    view = manager._view
+    second, b = add_second()
+    yield 650
+    assert view.cloth_box.isVisible() and view.nodes["Cloth"] == b
+    assert view.cloth_box.count() == 2
+    assert cmds.ls(sl=True) == [second]
+    index = view.cloth_box.findData(a)
+    assert index >= 0
+    view.cloth_box.setCurrentIndex(index)
+    view.cloth_box.activated[int].emit(index)
+    yield 500
+    assert scene.current() == a and view.nodes["Cache"] == scene.cache_for(a)
+    assert cmds.ls(sl=True) == [second]
+    cmds.select(first)
+    yield 400
+    cmds.select(second)
+    yield 550
+    assert scene.current() == b and view.nodes["Cache"] == scene.cache_for(b)
+    screenshot(view, "14-two-garments")
+    log("Cloth combo and selection target the correct caches")
+    view.tabs.setCurrentIndex(view.MATERIALS)
+    view.setFixedWidth(300)
+    view.setFixedHeight(725)
+    yield 600
+    panel = view.materials
+    material = scene.material_for(a)
+    panel.list.setCurrentText(material)
+    assert panel.apply.isEnabled()
+    panel.apply.click()
+    yield 450
+    assert scene.material_for(b) == material and "2 件" in panel.usage.text(), panel.notice.text()
+    screenshot(view, "15-shared")
+    panel.separate.click()
+    yield 480
+    assert scene.material_for(b) != material and "1 件" in panel.usage.text()
+    cmds.undo()
+    yield 550
+    assert scene.material_for(b) == material and "2 件" in panel.usage.text()
+    cmds.redo()
+    yield 550
+    panel.preset.setCurrentIndex(1)
+    panel.create.click()
+    yield 500
+    custom = scene.material_for(b)
+    assert custom != material and cmds.getAttr(custom + ".arealDensity") == 95
+    panel.edit.click()
+    yield 500
+    assert cmds.ls(sl=True) == [custom]
+    assert "95" in panel.info.text()
+    screenshot(view, "16-isolated")
+    log("Shared and independent material assignment, undo, redo and preset OK")
+    manager.close()
+    yield 300
+
+
+def physical_steps(project):
+    from physical import prepare
+    from pyrrha_physics import manager, tasks
+    prepare(bind=False)
+    trigger("Physics Manager")
+    yield 600
+    view = manager._view
+    controller = tasks.instance()
+    while controller.probe.process.state() != QtCore.QProcess.NotRunning:
+        yield 100
+    assert controller.probe.device, controller.probe.issue
+    log("GPU " + controller.probe.device)
+    view.tabs.setCurrentIndex(0)
+    assert view.bind.isVisible() and view.bind.isEnabled()
+    view.bind.click()
+    yield 500
+    assert view.mode.currentIndex() == 1 and view.run_button.text() == "解算"
+    assert view.substeps.value() == 4
+    view.substeps.setValue(5)
+    view.substeps.editingFinished.emit()
+    assert cmds.getAttr(only("pyrSolver") + ".substeps") == 5
+    cmds.undo()
+    yield 550
+    assert view.substeps.value() == 4
+    view.check_button.click()
+    assert "357 点" in view.check_label.text()
+    view.setFixedWidth(300)
+    view.setFixedHeight(700)
+    yield 350
+    screenshot(view, "08-physics")
+    view.run_button.click()
+    assert controller.active and controller.physics
+    while controller.phase == "capture":
+        yield 40
+    screenshot(view, "09-solving")
+    while controller.active:
+        yield 50
+    assert controller.phase == "complete", controller.message
+    assert not cmds.getAttr(only("pyrCache") + ".enabled")
+    view.tabs.setCurrentIndex(view.CACHE)
+    yield 350
+    panel = view.versions
+    assert panel.items.count() == 1 and "解算" in panel.items.item(0).text()
+    panel.mount.click()
+    yield 400
+    end = height(output(), 10, 348)
+    assert end < 29.0 and abs(height(output(), 10, 16) - 30) < 1e-4
+    panel.check.click()
+    while controller.active:
+        yield 40
+    yield 500
+    assert "已核对" in panel.items.item(0).text()
+    screenshot(view, "10-physics-cache")
+    panel.source.click()
+    assert abs(height(output(), 10, 348) - 30) < 1e-4
+    panel.cache.click()
+    assert abs(height(output(), 10, 348) - end) < 1e-4
+    log("Physical playback verified. Free point height {:.6f} cm".format(end))
+    cmds.file(rename=(project / "physical.ma").as_posix())
+    cmds.file(save=True, type="mayaAscii", force=True)
+    from contact import make_tray
+    view.tabs.setCurrentIndex(0)
+    tray = make_tray()
+    view.add_collider.click()
+    yield 550
+    assert len(cmds.ls(type="pyrCollider")) == 1
+    assert view.nodes["碰撞 1"] == only("pyrCollider")
+    screenshot(view, "11-collider")
+    view.edit_item(view.tree_items["碰撞 1"], 0)
+    yield 600
+    assert cmds.ls(sl=True) == [only("pyrCollider")]
+    view.tabs.setCurrentIndex(view.SIMULATION)
+    view.end.setValue(17)
+    view.end.editingFinished.emit()
+    view.check_button.click()
+    assert "1 个碰撞体" in view.check_label.text()
+    yield 250
+    screenshot(view, "12-contact-check")
+    view.run_button.click()
+    assert controller.active
+    while controller.active:
+        yield 75
+    assert controller.phase == "complete", controller.message
+    assert abs(height(output(), 10, 348) - end) < 1e-4
+    view.tabs.setCurrentIndex(view.CACHE)
+    yield 400
+    panel.items.setCurrentRow(0)
+    panel.mount.click()
+    yield 550
+    high = height(output(), 12, 348)
+    assert 27.6 < high < 27.7
+    panel.check.click()
+    while controller.active:
+        yield 50
+    yield 400
+    assert "已核对" in panel.items.item(0).text()
+    screenshot(view, "13-contact-cache")
+    log("Contact height {:.6f} cm".format(high))
+    cmds.file(rename=(project / "contact.ma").as_posix())
+    cmds.file(save=True, type="mayaAscii", force=True)
+    cmds.setAttr(tray + ".translateX", 1)
+    yield 600
+    assert "待核对" in panel.items.item(0).text()
+    manager.close()
+    yield 350
+
+
+def constraint_steps(project):
+    from physical import grid
+    from pyrrha_physics import manager, scene, tasks
+    cmds.file(new=True, force=True)
+    cmds.currentUnit(linear="cm", time="ntsc")
+    cmds.playbackOptions(minTime=1, maxTime=8)
+    cmds.currentTime(1)
+    left = cmds.spaceLocator(name="leftWrist")[0]
+    right = cmds.spaceLocator(name="rightWrist")[0]
+    grid(width=7, depth=7)
+    trigger("Create Cloth")
+    cloth = only("pyrCloth")
+    shape = output()
+    trigger("Physics Manager")
+    yield 650
+    view = manager._view
+    view.setFixedWidth(320)
+    view.setFixedHeight(830)
+    task = tasks.instance()
+    while task.probe.process.state() != QtCore.QProcess.NotRunning:
+        yield 100
+    assert task.probe.device
+    view.unpinned.click()
+    yield 400
+    panel = view.constraints
+    assert view.tabs.currentIndex() == view.CONSTRAINTS
+    assert panel.node == cloth and cmds.getAttr(cloth + ".noFixed")
+    cmds.select(shape + ".vtx[0:6]")
+    panel.selected.click()
+    panel.strength.setValue(1)
+    assert cmds.getAttr(cloth + ".followWeights") == [1]*7 + [0]*42
+    assert cmds.getAttr(cloth + ".followStrength") == 1
+    cmds.select(shape + ".vtx[42:43]")
+    trigger_submenu("Create Constraint", "Grab")
+    yield 500
+    a = only("pyrConstraint")
+    assert panel.node == a and panel.pick.isVisible()
+    assert not view.validate() and "使用当前选择" in view.check_label.text()
+    screenshot(view, "17-pick-target")
+    cmds.select(left)
+    yield 550
+    assert panel.node == a, panel.node
+    panel.pick.click()
+    yield 500
+    assert cmds.ls(sl=True) == [a] and scene.target_for(a) == "|leftWrist"
+    cmds.undo()
+    yield 500
+    assert not scene.target_for(a)
+    cmds.redo()
+    yield 500
+    panel.locate.click()
+    assert cmds.ls(sl=True) == [left]
+    panel.editor.click()
+    yield 500
+    assert cmds.ls(sl=True) == [a]
+    panel.key.click()
+    cmds.currentTime(4)
+    yield 450
+    panel.strength.setValue(0.75)
+    yield 450
+    assert cmds.keyframe(a + ".strength", q=True, keyframeCount=True) == 2
+    assert abs(cmds.getAttr(a + ".strength", time=4) - 0.75) < 1e-6
+    cmds.select(shape + ".vtx[47:48]")
+    panel.kind.setCurrentIndex(panel.kind.findData("attach"))
+    panel.create.click()
+    yield 400
+    b = panel.node
+    assert b != a and b in scene.constraints(cloth), b
+    cmds.select(right)
+    yield 500
+    panel.pick.click()
+    yield 450
+    assert scene.target_for(b) == "|rightWrist"
+    panel.weight.setValue(0.4)
+    cmds.select(shape + ".vtx[47]")
+    panel.selected.click()
+    assert cmds.getAttr(b + ".weights")[-2:] == [0.4, 1.0]
+    cmds.undo()
+    yield 400
+    assert cmds.getAttr(b + ".weights")[-2:] == [1.0, 1.0]
+    cmds.redo()
+    a = cmds.rename(a, "Left_Grab")
+    left = cmds.rename(left, "L_hand")
+    cmds.select(a)
+    yield 600
+    assert panel.node == a and left in panel.binding.text(), panel.binding.text()
+    assert "Left_Grab" in panel.map_label.text()
+    screenshot(view, "18-grab")
+    cmds.currentTime(1)
+    yield 450
+    assert panel.strength.value() == 0
+    view.tabs.setCurrentIndex(view.SIMULATION)
+    assert view.validate(), view.check_label.text()
+    view.run_button.click()
+    assert task.active
+    while task.active:
+        yield 55
+    assert task.phase == "complete", task.message
+    view.tabs.setCurrentIndex(view.CACHE)
+    yield 350
+    view.versions.items.setCurrentRow(0)
+    view.versions.mount.click()
+    yield 450
+    assert cmds.getAttr(only("pyrCache") + ".outStatus") == "cache"
+    view.versions.check.click()
+    while task.active:
+        yield 45
+    yield 500
+    assert "已核对" in view.versions.items.item(0).text()
+    screenshot(view, "19-grab-cache")
+    cmds.setAttr(right + ".translateX", 0.3)
+    yield 550
+    assert "待核对" in view.versions.items.item(0).text()
+    cmds.undo()
+    path = (project / "grab.ma").as_posix()
+    cmds.file(rename=path)
+    cmds.file(save=True, type="mayaAscii", force=True)
+    cmds.file(new=True, force=True)
+    cmds.file(path, open=True, force=True)
+    cmds.select(b)
+    yield 600
+    view.tabs.setCurrentIndex(view.CONSTRAINTS)
+    yield 450
+    assert panel.node == b and "rightWrist" in panel.binding.text()
+    assert cmds.getAttr(b + ".weights")[-2:] == [0.4, 1]
+    assert scene.target_for(a) == "|L_hand"
+    log("Follow, Grab and Attach UI, targets, keying, weights, solve and reopen OK")
+    manager.close()
+    yield 350
+
+
+def advance():
+    try:
+        if time.monotonic() - start_time > 260:
+            raise TimeoutError("GUI acceptance timed out")
+        delay = next(routine)
+    except StopIteration:
+        finish(True, "")
+    except Exception:
+        finish(False, traceback.format_exc())
+    else:
+        QtCore.QTimer.singleShot(delay, advance)
+
+
+def finish(ok, detail):
+    log("PASS" if ok else detail)
+    view = getattr(sys.modules.get("pyrrha_physics.manager"), "_view", None)
+    if not ok and view and shiboken2.isValid(view):
+        screenshot(view, "failure")
+    (root / "result.json").write_text(json.dumps(dict(ok=ok, detail=detail)), encoding="utf-8")
+    QtCore.QTimer.singleShot(250, lambda: cmds.quit(force=True))
+
+
+if os.environ.get("PYRRHA_GUI_TEST") == "isolated" and root.is_dir():
+    routine = steps()
+    from maya import utils
+    utils.executeDeferred(lambda: QtCore.QTimer.singleShot(650, advance))

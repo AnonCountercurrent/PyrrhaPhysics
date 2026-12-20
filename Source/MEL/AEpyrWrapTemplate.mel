@@ -1,0 +1,26 @@
+global proc AEpyrWrapTemplate(string $nodeName)
+{
+    editorTemplate -beginScrollLayout;
+    editorTemplate -beginLayout "Display Mesh" -collapse 0;
+    editorTemplate -addControl "enabled";
+    editorTemplate -addControl "envelope";
+    editorTemplate -addControl "outStatus";
+    editorTemplate -addControl "outContact";
+    editorTemplate -endLayout;
+    editorTemplate -suppress "bindFrame";
+    editorTemplate -suppress "maxDistanceMm";
+    editorTemplate -suppress "ambiguityMm";
+    editorTemplate -suppress "driverMesh";
+    editorTemplate -suppress "driverMatrix";
+    editorTemplate -suppress "driverStatus";
+    editorTemplate -suppress "driverClothId";
+    editorTemplate -suppress "inMesh";
+    editorTemplate -suppress "targetMatrix";
+    editorTemplate -suppress "obstacleMesh";
+    editorTemplate -suppress "obstacleMatrix";
+    editorTemplate -suppress "outMesh";
+    editorTemplate -suppress "outContactReport";
+    AEdependNodeTemplate $nodeName;
+    editorTemplate -addExtraControls;
+    editorTemplate -endScrollLayout;
+}

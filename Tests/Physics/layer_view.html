@@ -1,0 +1,98 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>双层接触试验 · Pyrrha Physics</title>
+<style>
+:root{font:15px/1.55 "Segoe UI","Microsoft YaHei",sans-serif;color:#162e37;background:#f4f6f4;--inner:#007f79;--outer:#cf6029;--muted:#537077}
+*{box-sizing:border-box}
+body{margin:auto;max-width:1420px;padding:28px 4%}
+header,nav,section,article>div,aside{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+header{margin-bottom:22px}
+h1{font-size:clamp(23px,2.5vw,35px);letter-spacing:.02em;margin:2px 0 5px}
+small,p{color:var(--muted);margin:0} small{font-size:13px}
+b{font-weight:600} .brand{font:600 12px "Segoe UI",sans-serif;letter-spacing:.14em;color:var(--inner)}
+button{font:inherit;cursor:pointer;background:white;border:1px solid #b5c7c7;border-radius:7px;color:#162e37;padding:.4em 1em}
+button:hover{background:#e5efea} button[aria-pressed=true],#play{background:#173e46;border-color:#173e46;color:white}
+nav{gap:8px;justify-content:flex-start} meta,script{display:none}
+main{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin:14px 0}
+article,.transport{background:white;border:1px solid #d2dedb;border-radius:13px;padding:18px}
+section{border-top:1px solid #cfddda;padding-top:15px}
+h2{font-size:18px;margin:0}
+.pill{color:var(--inner);background:#dff3eb;border-radius:6px;padding:4px 10px;font-size:13px}
+.pill.bad{background:#ffe9df;color:#9f381b}
+svg{display:block;width:100%;height:auto;font-family:inherit}
+dl{display:flex;justify-content:space-between;gap:12px;margin:0}
+dt{color:var(--muted);font-size:13px}dd{font:600 clamp(17px,2vw,25px)/1.4 "Segoe UI",sans-serif;margin:0;font-variant-numeric:tabular-nums}
+.transport{padding:15px 20px} input{accent-color:#173e46;flex:1;min-width:120px;cursor:pointer}
+output{font-variant-numeric:tabular-nums;font-weight:600;min-width:14em}
+i{display:inline-block;width:22px;height:4px;vertical-align:middle;margin:0 6px 3px 12px;background:var(--outer);border-radius:2px}
+.inner{background:var(--inner)}
+section p{font-size:14px} footer{font-size:13px;color:var(--muted);margin:18px 0 5px;overflow-wrap:anywhere}
+a{color:var(--inner)} .axis{fill:#677e83;font-size:11px}
+@media(max-width:825px){main{grid-template-columns:1fr}body{padding:15px}article{padding:12px}section small{flex:1 1 100%}}
+</style>
+<header><div><div class="brand">PYRRHA PHYSICS　 /　 LAB 139</div>
+<h1>双层布料如何互相传力</h1>
+<p>同一组驱动，切换自接触。两边均使用实算位置，厚度各 1 毫米。</p></div>
+<nav><button id="down" aria-pressed="true">外层下压</button><button id="up" aria-pressed="false">内层上推</button></nav></header>
+<section><small>正中剖面　Z = 0　·　坐标单位 mm</small><div><i></i>外层　49 点 <i class="inner"></i>内层　81 点</div></section>
+<main></main>
+<div class="transport"><aside><button id="play">播放</button>
+<input type="range" id="slider" min="0" max="216" value="120" aria-label="解算步">
+<output></output></aside>
+<svg id="trend" viewBox="0 0 1100 115" aria-label="中心有符号间距随时间变化"></svg>
+<nav><button data-t="0">初始</button><button id="touch">首次相交</button><button data-t="120">压紧</button>
+<button data-t="165">回程</button><button data-t="216">结束</button><small>每秒 180 步　·　以 1/6 速度播放</small></nav></div>
+<footer>曲线表示中心外层高度减内层高度。负值表示中心处层序反转。最近间距计算整片三角面，相交可能发生在剖面以外。关闭自接触只用于实验对照。<br>
+<a href="../__AUDIT__/audit.json">检查全部数据</a>　SHA-256　__SHA__</footer>
+<script>
+"use strict"
+const data=__DATA__, $=s=>document.querySelector(s), idx=$("#slider")
+let up=false, timer=null
+const panel=i=>'<article><div><h2>'+ (i?"关闭接触":"开启接触")+'</h2><span class="pill"></span></div><svg viewBox="0 0 544 303"></svg><dl><div><dt>整片最近间距 mm</dt><dd></dd></div><div><dt>中心高差 mm</dt><dd></dd></div><div><dt>内层中心 Y mm</dt><dd></dd></div></dl></article>'
+$("main").innerHTML=panel(0)+panel(1)
+function line(x,y,a,b,c="#dce6e4",extra=""){
+return '<line x1="'+x+'" x2="'+a+'" y1="'+y+'" y2="'+b+'" stroke="'+c+'" '+extra+'/>'
+}
+const label=(x,y,t)=>'<text class="axis" x="'+x+'" y="'+y+'" text-anchor="middle">'+t+'</text>'
+function path(values,color,width){
+return '<polyline fill="none" stroke="'+color+'" stroke-linejoin="round" stroke-linecap="round" stroke-width="'+width+'" points="'+values.map(p=>p.join(",")).join(" ")+'"/>'
+}
+const X=x=>283+x*5,Y=y=>209-y*5,T=t=>36+4.8*t,H=h=>66-2*h
+let grid=""
+for(let k=-40;k<=40;k+=20)grid+=line(X(k),9,X(k),282,k?"#ecf0ef":"#92a8a5",'stroke-dasharray="4 3"')+label(X(k),298,k)
+for(let k=-10;k<=40;k+=10)grid+=line(34,Y(k),534,Y(k),k?"#e2eae9":"#9eb1b1")+label(16,Y(k)+4,k)
+function center(points){
+let i=points.findIndex(p=>p[0]>=0),a=points[i-1],b=points[i]
+return a[1]-(b[1]-a[1])*a[0]/(b[0]-a[0])
+}
+function render(){
+const t=+idx.value, both=up?[data.up,data.passUp]:[data.press,data.pass]
+$("output").textContent="第 "+t+" / 216 步　"+(t/180).toFixed(3)+" 秒"
+let trend=line(T(0),H(0),T(216),H(0),"#92a8a5")
+for(let i of [24,0,-12])trend+=label(16,H(i)+4,i)
+for(let j=0;j<=216;j+=36)trend+=label(T(j),110,j)
+both.forEach((d,i)=>{
+let card=document.querySelectorAll("article")[i],s=card.querySelector("span"),cross=d.gap[t]<1e-7,rev=d.signed[t]<0
+s.classList.toggle("bad",cross||rev||d.gap[t]<1)
+s.textContent=cross?"发生相交":rev?"中心层序反转":d.gap[t]<1?"厚度不足":d.gap[t]<1.5?"接近接触":"层间分离"
+let body=grid
+for(const key of ["inner","outer"]){
+const pts=d[key][t].map(([x,y])=>[X(x),Y(y)]),color=key==="inner"?"#007f79":"#cf6029"
+body+=path(pts,color,5)+'<circle cx="'+X(0)+'" cy="'+Y(center(d[key][t]))+'" r="3.3" fill="'+color+'" stroke="white"/>'
+}
+card.querySelector("svg").innerHTML=body
+card.querySelectorAll("dd").forEach((item,j)=>{let v=[d.gap[t],d.signed[t],center(d.inner[t])][j];item.textContent=(Math.abs(v)<.0005?0:v).toFixed(3)})
+trend+=path(d.signed.map((x,k)=>[T(k),H(x)]),i?"#b36446":"#007f79",2.3)
+})
+$("#trend").innerHTML=trend+line(T(t),4,T(t),97,"#173e46",'stroke-width="2"')+label(922,12,"中心高差 mm   ·   绿 开启   /   棕 关闭")
+$("#touch").textContent="关闭接触首次相交 · "+both[1].first
+}
+function stop(){clearInterval(timer);timer=null;$("#play").textContent="播放"}
+function go(t){stop();idx.value=t;render()}
+$("#play").onclick=()=>{if(timer)return stop();if(+idx.value===216)idx.value=0;$("#play").textContent="暂停";timer=setInterval(()=>{idx.value=+idx.value+1;render();if(+idx.value>=216)stop()},1000/30)}
+idx.oninput=()=>go(+idx.value)
+document.querySelectorAll("[data-t]").forEach(btn=>btn.onclick=()=>go(btn.dataset.t))
+$("#touch").onclick=()=>go((up?data.passUp:data.pass).first)
+for(let id of ["down","up"])$("#"+id).onclick=()=>{up=id==="up";$("#up").setAttribute("aria-pressed",up);$("#down").setAttribute("aria-pressed",!up);go(idx.value)}
+render()
+</script></html>

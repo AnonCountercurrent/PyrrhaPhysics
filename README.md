@@ -2,9 +2,10 @@
 
 An open-source GPU-accelerated physics simulation framework for high-fidelity cloth animation and offline production workflows.
 
-The current scaffold builds a standalone worker and a loadable Maya 2022
-module. It does not yet simulate cloth. Neither build requires CUDA or a
-checked-out physics backend.
+The Maya 2022 diagnostic pipeline samples animation, runs a standalone
+worker, verifies results and plays back project-relative caches. The
+diagnostic backend applies a known positional offset for validation.
+Both default builds work without CUDA or a physics library.
 
 ## Build on Windows x64
 
@@ -48,18 +49,337 @@ pyrrha_physics.load_plugin()
 print(pyrrha_physics.worker_path())
 ```
 
+Alternatively, use `./Tools/Open-Maya2022.ps1 -Project "<project root>"`.
+It opens an isolated Maya session with the staged module and Manager.
+Add `-Scene "scenes/example.mb"` for a trusted scene in that project.
+Use `-Check` to verify loading in a separate test process and then exit.
+
+### 3. Optional native worker
+
+See [CUDA development build](Docs/CudaDevelopment.md) for the isolated
+C++20 solver, CUDA tests and developer-only staging procedure.
+
+The CPU-only [motion review tool](Docs/Motion.md) measures settling and
+late movement on published caches, including selected output vertices.
+
+### 4. Pose textures
+
+After mounting a physical result, select **Pyrrha > Bake Pose Maps…**.
+The standalone worker build installs [PyrrhaBakeWorker](Docs/PoseBaking.md).
+It inspects and bakes selected physical poses into tangent-space normal maps,
+risk masks and surface deviation measurements for a matching low mesh.
+
+To adjust a direct receiver at one chosen frame, use **单帧拟合…** after
+inspection. The [static pose fitting workflow](Docs/PoseFit.md) checks
+captured targets, self clearance and fit error. Review the largest errors
+and confirm installation for an undoable Maya blend shape. The
+[continuous fit worker](Docs/FitClip.md) can also publish and replay a
+range of independently fitted frames. Its optional checked motion mode
+preserves the integer fits and tests clearance between sampled poses
+against the captured targets and nonadjacent cloth faces. Use
+**连续拟合与预览…** to [fit a frame range, reopen a clip and review it in Maya](Docs/FitClip.md#motion-preview-in-the-manager)
+without replacing the receiver's animation.
+Choose **连续贴图…** to [bake and preview a fitted sequence](Docs/ClipMaps.md#maya-window).
+The material connects to the independent preview and can be undone in one step.
+
+For two or more finished RGB16 maps use **Pyrrha > Normal Atlas…**.
+[Choose the neutral pose](Docs/NormalAtlas.md#maya-window), review
+the layers and export a checked sequence of mixed normal and risk maps.
+The atlas workflow can run with an empty scene in the original project.
+Maya exports number the textures from 0001. The manifest pairs each
+scene frame with its file number. See [timing a file node](Docs/NormalAtlas.md#timing-a-maya-file-node).
+
+## Run the diagnostic
+
+Load the local module as shown above. Select a single editable, non-instanced
+triangle mesh in a Y-up project and use **Pyrrha > Create Cloth**. The
+original animation remains on the intermediate input shape. The result
+shape uses the same transform. **Pyrrha > Physics Manager** exposes scene
+relationships, the solver range and the cache list. The Attribute Editor
+and Manager both edit the same solver node.
+
+1. Open **Simulation**, set an inclusive integer frame range and check the scene.
+2. Run the diagnostic. Maya samples frames in short steps and restores the
+   original time and selection. The standalone worker adds 1 cm to world Y
+   per frame since the start. It never modifies the source mesh.
+3. In **Cache**, explicitly attach the desired version. Switch between the
+   input and cache, or undo the attachment. Moving the time slider never runs
+   the worker. Compare inputs to re-sample the hash without creating a job.
+
+For two garments on one solver, [check their starting separation and run
+a joint simulation](Docs/Layers.md#maya-2022) from the CUDA mode of
+**Simulation**. Attach the resulting pair in **Cache** to review both sides
+of the closest contact.
+
+The scene stores a project-relative path under `cache/pyrrha/<jobId>/`.
+Keep the entire directory together when moving a project. Independent jobs
+publish a final `result.json`. For [joint CUDA results](Docs/Layers.md),
+keep the group and both garment directories together. The shared
+`complete.json` publishes both results. Aborted attempts remain separate.
+`pyrCache.outStatus` reports `cache`, `input`, or a fallback reason.
+Changing identity or triangle order blocks attachment.
+See [physical job settings and compatibility](Docs/PhysicalJobs.md) for
+versioned simulation parameters and replay checks. Missing files and
+invalid frames fall back to the animated input.
+
+**Development build.** The node type IDs are temporary. Use only disposable
+scenes. Obtain assigned Maya IDs before distributing a plug-in or persistent
+assets. Use a project path that Maya itself can open. On some Windows
+configurations Maya 2022 and the OS use different code pages.
+
+## Simulate a cloth
+
+Stage the [optional CUDA worker](Docs/CudaDevelopment.md). After **Create Cloth**
+open the Manager and check that the CUDA probe displays a device. The narrow
+layout uses 配置 (Setup), 材质 (Materials), 约束 (Constraints), 运行 (Simulation) and 缓存 (Cache).
+
+1. Set the range and go to its start frame. Switch playback to the input.
+   The shape at this frame defines the stress-free surface, initially at rest.
+   Use clean, consistently wound non-degenerate triangles.
+2. Select some vertices on the result and bind the rest pose in Setup.
+   These pins stay at constant world positions. Rebind after a topology
+   change. Alternatively choose **绑定静止帧 · 无硬固定点** when supporting
+   the garment with animated targets. The original input remains available
+   for comparison.
+3. Each cloth starts with a new physical material. In Materials you can
+   assign an existing scene node and inspect the affected garments before
+   editing it in the Attribute Editor. **仅此件独立** copies the values and
+   reconnects only this garment in one undoable operation. **另存为** keeps
+   an unused copy. Presets are starting values without measured calibration.
+   Edit full thickness in mm on the cloth. Surface density in g/m²,
+   stretch in Pa, the shear parameter and bending in N·m belong to the
+   material. The solver uses half the full thickness for contact.
+4. Optionally select a separate animated triangle mesh and use **Create
+   Collider**. Leave clearance for the sum of both radii. The worker drives
+   a compliant contact surface toward the target at every substep. It checks
+   tracking and sample distances to the visible mesh. Discrete distance
+   checks cannot certify the space between samples. In Setup, choose a
+   collider to edit the radius in mm or its friction coefficient (default
+   0.35, zero for frictionless contact). Clear 启用 to omit the model
+   from capture without deleting it. 选择模型 selects its input.
+5. Choose 布料解算 · CUDA in Simulation, check, run and explicitly mount
+   the desired output under Cache. Changing bending, thickness or
+   editing shared parameters requires a new solve to see the new motion.
+   Old versions remain available without recalculation. A frame change
+   never updates the stored version.
+
+In Simulation, **重力 Y** sets the common vertical acceleration in m/s²
+(default -9.81, zero for no gravity). Clear **本件自碰撞** only when
+allowing the garment to pass through itself is acceptable. External
+contacts remain enabled. These and the collider settings are static
+for a solve. The preconditioner selector (预条件器) defaults to diagonal.
+Selecting MAS explicitly can reduce solve time on larger meshes at the
+cost of more setup work and potentially different folds. The Cache list
+shows the recorded method for each result. The Cache overlay reports the recorded radius and friction
+even if the live settings change. Older versions still play. An input
+check marks previous solver settings as stale because new captures also
+use a tighter linear solve tolerance. See [physical jobs](Docs/PhysicalJobs.md).
+
+One solver owns the shared range, substep count and colliders. Select a
+garment or use the Manager's selector to submit and inspect a specific cloth.
+Each cloth is currently simulated independently. The physical materials
+have no effect on render shaders.
+
+## Animate constraints
+
+Use the **Constraints** page or **Pyrrha > Create Constraint**. Select
+vertices on the cloth, then choose a type.
+
+- **Pin** starts at strength 1 and holds the points near their world
+  positions at creation. Hard pins from Setup take precedence.
+- **Attach** starts at 1. **Grab** starts at 0. For either, select a
+  non-instanced locator, transform or joint and click **使用当前选择**.
+  The binding uses the target transform at the creation frame, even if
+  you pick it at a different time. Each vertex keeps its own offset.
+  When a valid previous cache is visible, the displayed pose supplies
+  the binding positions.
+- **跟随输入** drives the selected region from the animated input mesh.
+  Fill the selection or the whole garment and set the strength.
+
+Use **K** to key the strength. On an animated strength, editing its value
+in the Manager sets a key at the current frame. Use Maya's Graph Editor
+to shape the curve. A zero strength releases the target and keeps the
+simulated velocity. Static weights and sampled strengths are in [0, 1].
+Their product scales the soft position energy. Multiple targets affecting
+one point contribute additively, so check the individual tracking errors
+in `drives.csv`. The solver samples at each substep. Changes in triangle
+order require rebinding and new weights. Neither brushes nor curve edits
+start a simulation.
+
+### Inspect or update a binding
+
+Choose a Pin, Attach or Grab on **Constraints**. Use **到绑定帧** to go
+to its original frame. Select input animation or mount a suitable cache,
+then click **检查绑定**. Check the source, sample frame and substeps. A
+fractional cache time holds the preceding whole frame. A cache from an
+earlier solve can still be useful if you want that specific pose.
+
+The table reports distances in millimetres from stored world positions
+to the displayed cloth, including the vertex with the largest change.
+RMS uses the painted weights except on the whole-cloth row. The last two
+rows compare the displayed pose with current and proposed targets before
+applying strength. Changes to a controller at bind time can leave an offset
+even after updating the points. Pick the target again only if you want to
+replace its inverse matrix too.
+
+**确认更新布点** replaces all positions in this constraint, including
+zero-weight points that may be painted later. The original binding time,
+target, weights, strength keys and mounted cache are preserved. Maya undo
+and redo restore the two sets of positions. This edit can change folds
+and contact outcomes. Solve a separate version to compare the motion.
+
+For scripts, read the JSON returned by `cmds.pyrRebindConstraint(constraint=node)`.
+After reviewing the measurement, pass its `token` as the `confirm` argument to
+the same command at the same frame. It rechecks the data before editing.
+A stale preview must be inspected again.
+
+## Inspect a result or a failure
+
+The quality selector only changes substeps per frame. Custom values
+are kept and the same attribute is editable in the Attribute Editor.
+After a failed solve, the Manager identifies known failure types and
+offers a jump to the reported time and object while their original
+scene identities are valid. This leaves the previous cache mounted.
+
+Select a physical version in Cache and click **查看解算指标** to read
+its optional contact and drive tables. The view lists maximum tracking
+errors, minimum clearances after subtracting contact radii, coverage
+and release times. These are discrete solver samples. A jump to a
+subframe does not create a new cached frame. Treat the CSV files as
+diagnostic records independent of position-cache verification.
+New physical jobs with colliders include a [contact recording](Docs/ContactRecording.md)
+with integer-frame targets and observed positions.
+
+Use **查看碰撞体** in Cache to inspect the **mounted** version in
+Viewport 2.0. The version label on the button identifies the recording.
+Pick a collider and an integer frame. Magenta shows the animation as
+sampled during the job. Cyan shows the solved surface. Yellow lines
+show the optionally magnified difference from target to solved position.
+Both surfaces and the reported maximum in millimeters keep their true
+scale. In dual mode each edge is split between the two surfaces.
+Use **仅最大值** to isolate the largest vector. Press **Q** to leave.
+Missing or corrupt contact data does not invalidate the cloth result.
+
+## Paint a weight map
+
+Use **Pyrrha > Paint Weights** to pick Follow Input or a specific
+constraint on the active garment. Each entry includes its node name
+and linked target, if any. You can also use **绘制权重** on the
+Constraints page. The tool draws temporary grayscale weights over the
+simulation output in Viewport 2.0. It does not change a mesh color set,
+material or construction history.
+
+- The outer ring indicates radius in centimeters. The inner ring is the
+  full-opacity region. The falloff follows the mesh edges from the hit
+  triangle. Use **仅选中顶点** to restrict edits to vertices selected
+  on this garment before entering the tool.
+- Choose replace, add (with positive or negative values) or smooth.
+  A stroke uses the largest coverage at each vertex. Moving slowly
+  does not repeatedly apply the same dab.
+- Drag to preview, then release to commit one undoable stroke. **Esc**
+  discards the pending stroke. **Q** exits and restores the selection.
+  Switch channels in the Manager. Check the existing cache again after
+  changes. Starting a capture also leaves the tool.
+- Picking is restricted to the simulation output. Isolate the object
+  to avoid obstructions from other scene geometry.
+
+## Wrap a display mesh
+
+Select an independent polygon mesh and bind it to a cloth with
+`cmds.pyrBindWrap(cloth="Jersey_Cloth")`. The result uses the target
+vertex order, UVs, shading groups and animation. Its per-vertex mapping
+is fixed at the solver start. Always check clearance on the final mesh.
+See [Wrap a separate Maya display mesh](Docs/MayaWrap.md) for commands,
+limits and validation.
+
+## Export deformation sequences
+
+Use **Pyrrha > Export Deformation…** or the **Output** page in Physics
+Manager. Export a mounted cloth or display shape with stable polygon and
+UV indexes, sampled triangulation, transforms and an optional bind input.
+Use the [sequence guide](Docs/Sequence.md) for Maya commands, inspection
+rules, the binary layout and the standalone Python reader.
+The [Alembic guide](Docs/Alembic.md) covers conversion and independent
+readback with the Python interpreter that ships with Maya 2022.
+Use `Tools/Preview-Alembic.ps1` to review one or two verified deliveries
+side by side without loading the Pyrrha Maya module.
+
+## Hem-lift acceptance shot
+
+With the native worker installed, run `Tests/Maya/hem_demo.py` via
+Maya 2022 mayapy with `MAYA_MODULE_PATH` set to the staging directory
+and `PYRRHA_TEST_PROJECT` set to a disposable project. It builds a
+procedural skinned jersey, torso and animated palm proxy. By default each run
+creates four binary scenes under `scenes/HemLift_<id>` and a matching
+directory in `data` with the job list and measurements. The standard
+test uses 30 fps, six substeps per frame and a body drive strength
+ratio of 4000. These are scene-specific settings.
+
+Compare the lift and delayed-release scenes at frame 87. The third
+variation changes brush coverage alone. The script checks the common
+targets at all substeps, the motion after release, contact tracking,
+frame checksums and playback in reopened scenes. Run
+`Tests/Maya/run_gui.ps1 -Project "<project root>" -Suite Hem -Demo HemLift_<id>`
+for the corresponding viewport images. Use the same command with
+`-Suite ContactView` on the four-scene demo for display, failure isolation
+and cleanup tests.
+
+For a denser simulation, add `--segments 4 --pair` to the mayapy invocation.
+This divides each edge into four segments in the rest shape (12,462
+vertices with the default profile) and runs the free and lift variants.
+Use `--method mas` to opt in to MAS for all variants of a new demo.
+The original garment vertices retain their IDs. Triangle ancestry,
+interpolated skin and collar weights and independently indexed UVs
+keep the input comparable. The brush is evaluated on each new surface
+after settling. Check the resulting coverage before comparing motion.
+Timing reports include sampled **device-wide** memory when nvidia-smi
+is available.
+
+Run `python Tests/Maya/hem_resolution.py <project> <baseId> <denseId> <new.json>`
+using a separate Python installation with [NumPy](https://numpy.org/).
+The optional analysis compares the independent simulations and also
+measures motion inside a coarse triangle using only the dense solve.
+NumPy is not distributed or loaded into Maya by this project.
+
+## Additional verification
+
+- Worker contract tests use a separate Python 3.7+ interpreter with the
+  standard library. A build with `-DBUILD_TESTING=OFF` does not require it.
+- The optional `ClearanceProbe <job directory> <new.csv> [stride]` executable
+  measures contact distances for saved integer frames with both surface
+  streams present. It checks each returned pair of triangle IDs separately.
+- Maya tests create disposable subprojects. The CTest suites cover the
+  scene graph, sampling, failure handling, async execution and random access.
+- For the opt-in GUI test use a fresh PowerShell process and run
+  `./Tests/Maya/run_gui.ps1 -Project "<test project>" -Scale 1`.
+  This launches and closes its own Maya session. Repeat with `-Scale 1.5`
+  to inspect a scaled display. Use `-Physics -Suite Environment` to test
+  gravity, contact controls and comparison against recorded settings.
+  Add `-Physics` to the full suite to include CUDA and contact
+  playback. Add `-Suite Paint` to run real Viewport 2.0 input, overlay
+  and large-mesh checks. Logs and captures stay in the test project.
+- Run `Tests/Maya/benchmark.py` with Maya 2022 mayapy and the staged module
+  on MAYA_MODULE_PATH. An optional argument names a new JSON file for the
+  report. It measures the 100,000-point diagnostic path including host I/O.
+
 ## Source layout
 
 - `Source/CPP/PyrrhaCore`: host-independent C++ shared by both builds.
 - `Source/CPP/PyrrhaWorker`: standalone executable, built without Maya.
+- `Source/CPP/PyrrhaBake` handles CPU inspection, linear PNG output and batch verification.
+- `Source/CPP/PyrrhaUipc`: optional C++20 adapter for native CUDA simulation.
 - `Source/CPP/PyrrhaMaya`: Maya SDK adapter, built without solver libraries.
 - `Source/Python/pyrrha_physics` and `Source/MEL`: Maya scripts and templates.
 - `Packaging`, `cmake` and `Tests`: module packaging, build rules and checks.
 
 ## Third-party source
 
+[JSON for Modern C++ v3.12.0](https://github.com/nlohmann/json/tree/v3.12.0)
+is included as a single header. Its [MIT license](Source/CPP/ThirdParty/nlohmann/LICENSE.MIT)
+is installed in the module's licenses directory.
+
 [libuipc v1.0.1](https://github.com/spiriMirror/libuipc/tree/v1.0.1) is pinned
-as a Git submodule for future worker integration. To fetch the pinned source:
+as a Git submodule for the optional CUDA worker. To fetch the pinned source:
 
 ```powershell
 git submodule update --init -- Source/CPP/ThirdParty/libuipc

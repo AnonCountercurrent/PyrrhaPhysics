@@ -1,0 +1,820 @@
+#include <pyrrha/job.h>
+#include <pyrrha/resolution.h>
+#include <pyrrha/version.h>
+#include "digest.h"
+#include "motion.h"
+#include "drive_io.h"
+#include "contact_io.h"
+#include "layer_io.h"
+
+#include <nlohmann/json.hpp>
+#include <windows.h>
+
+#include <algorithm>
+#include <cmath>
+#include <fstream>
+#include <limits>
+#include <stdexcept>
+#include <system_error>
+
+namespace pyrrha
+{
+namespace
+{
+using Json = nlohmann::json;
+using Count = std::uint64_t;
+constexpr char trianglesFile[] = "input/triangles.bin";
+constexpr char samplesFile[] = "input/samples.bin";
+constexpr char outputFile[] = "output/positions.bin";
+constexpr Count maxManifestBytes = 128ull << 20;
+
+void require(bool condition, const char* message)
+{
+    if(!condition) throw std::runtime_error(message);
+}
+
+void require(bool condition, const std::string& message)
+{
+    if(!condition) throw std::runtime_error(message);
+}
+
+void checkpoint(const Checkpoint& check)
+{
+    if(check) check();
+}
+
+Count product(Count a, Count b)
+{
+    require(b != 0 && a <= std::numeric_limits<std::int64_t>::max() / b, "Invalid array size");
+    return a * b;
+}
+
+std::string hashField(const Json& doc, const char* key)
+{
+    auto hash = doc.at(key).get<std::string>();
+    require(hash.size() == 64 && hash.find_first_not_of("0123456789abcdef") == std::string::npos,
+            std::string("Invalid SHA-256 for ") + key);
+    return hash;
+}
+
+int integer(const Json& value)
+{
+    require(value.is_number_integer() && (value.is_number_unsigned()
+            ? value.get<Count>() <= std::numeric_limits<int>::max()
+            : value.get<std::int64_t>() >= std::numeric_limits<int>::min()
+              && value.get<std::int64_t>() <= std::numeric_limits<int>::max()), "Expected an int32 field");
+    return value.get<int>();
+}
+
+void checkFile(const fs::path& path, Count size)
+{
+    require(fs::is_regular_file(path) && fs::file_size(path) == size,
+            "Missing or invalid file size: " + path.filename().u8string());
+}
+
+void publish(const fs::path& temp, const fs::path& target, bool replace = false)
+{
+    const DWORD flags = MOVEFILE_WRITE_THROUGH | (replace ? MOVEFILE_REPLACE_EXISTING : 0);
+    for(int attempt = 0; ; ++attempt)
+    {
+        if(MoveFileExW(temp.c_str(), target.c_str(), flags)) return;
+        auto code = GetLastError();
+        if(!replace || attempt >= 5 || (code != ERROR_SHARING_VIOLATION && code != ERROR_ACCESS_DENIED))
+            throw std::system_error(static_cast<int>(code), std::system_category(),
+                                    "Publish " + target.filename().u8string());
+        Sleep(10);
+    }
+}
+
+std::ofstream openBinary(const fs::path& path)
+{
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    require(out.good(), "Cannot create " + path.filename().u8string());
+    out.exceptions(std::ios::badbit | std::ios::failbit);
+    return out;
+}
+
+void writeJson(const fs::path& path, const Json& doc, bool replace = false,
+               const Checkpoint& beforePublish = {})
+{
+    auto temp = path;
+    temp += ".tmp";
+    auto out = openBinary(temp);
+    out << doc.dump(2, ' ', false, Json::error_handler_t::replace) << '\n';
+    out.close();
+    checkpoint(beforePublish);
+    publish(temp, path, replace);
+}
+
+Json readJson(const fs::path& path, std::string* rawHash = nullptr)
+{
+    require(fs::is_regular_file(path), "Missing or oversized manifest");
+    const auto size = fs::file_size(path);
+    require(size <= maxManifestBytes, "Missing or oversized manifest");
+    std::ifstream file(path, std::ios::binary);
+    require(file.good(), "Cannot open manifest");
+    const auto checkDepth = [](int depth, Json::parse_event_t, Json&) {
+        require(depth < 32, "Manifest nesting too deep");
+        return true;
+    };
+    if(!rawHash) return Json::parse(file, checkDepth);
+    // Verify bytes from the very same read that supplied the parser.
+    std::string data(static_cast<size_t>(size), '\0');
+    file.read(data.data(), static_cast<std::streamsize>(size));
+    require(file.good() && file.peek() == std::char_traits<char>::eof() && !file.bad(),
+            "Changed result manifest");
+    Digest hash;
+    hash.update(data.data(), data.size());
+    *rawHash = hash.finish();
+    return Json::parse(data, checkDepth);
+}
+
+Json physicsInfo(const Physics& p)
+{
+    Json settings = {{"restFrame", p.restFrame}, {"initialState", "rest"}, {"initialVelocity", "zero"},
+            {"fixedWorldVertices", p.fixed}, {"substeps", p.substeps}, {"gravityY", p.gravityY},
+            {"material", {{"arealDensity", p.arealDensity}, {"thickness", p.thickness},
+                          {"stretch", p.stretch}, {"shear", p.shear}, {"bending", p.bending}}}};
+    for(const auto& c : p.colliders)
+        settings["colliders"].push_back({{"id", c.id}, {"vertexCount", c.vertices},
+                                          {"faceCount", c.faces}, {"radius", c.radius},
+                                          {"strength", c.strength}, {"topologyHash", c.topologyHash}});
+    if(!p.legacy)
+    {
+        settings["selfContact"] = p.selfContact;
+        settings["solver"] = {{"integrator","bdf1"},
+                              {"linearRelativeTolerance",linearTolerance},
+                              {"velocityTolerance",velocityTolerance}};
+        // Diagonal jobs keep their exact schema 5 solver block and fingerprint.
+        if(p.preconditioner == Preconditioner::mas)
+            settings["solver"]["femPreconditioner"] = "mas";
+        for(std::size_t i = 0; i < p.colliders.size(); ++i)
+            settings["colliders"][i]["friction"] = p.colliders[i].friction;
+    }
+    if(!p.drives.empty())
+    {
+        settings["driveFrequencyRadPerSec"] = defaultDriveFrequency;
+        for(const auto& d : p.drives)
+            settings["drives"].push_back({{"id", d.id}, {"kind", d.kind},
+                                           {"bindFrame", d.bindFrame}, {"pointCount", d.points}});
+    }
+    return settings;
+}
+
+Physics parsePhysics(const Json& block, int version)
+{
+    Physics p;
+    p.legacy = version < 5;
+    if(!p.legacy)
+    {
+        require(block.at("gravityY").is_number() && block.at("selfContact").is_boolean(),
+                "Expected gravityY and a boolean selfContact");
+        p.gravityY = block.at("gravityY").get<double>();
+        p.selfContact = block.at("selfContact").get<bool>();
+        if(version == 6)
+        {
+            require(block.at("solver").at("femPreconditioner") == "mas",
+                    "Schema 6 requires MAS");
+            p.preconditioner = Preconditioner::mas;
+        }
+    }
+    p.restFrame = integer(block.at("restFrame"));
+    p.substeps = integer(block.at("substeps"));
+    const auto& material = block.at("material");
+    p.arealDensity = material.at("arealDensity").get<double>();
+    p.thickness = material.at("thickness").get<double>();
+    p.stretch = material.at("stretch").get<double>();
+    p.shear = material.at("shear").get<double>();
+    p.bending = material.at("bending").get<double>();
+    const auto& fixed = block.at("fixedWorldVertices");
+    require(fixed.is_array(), "Expected fixed vertex indices");
+    for(const auto& id : fixed)
+    {
+        auto vertex = integer(id);
+        require(vertex >= 0, "Negative fixed vertex");
+        p.fixed.push_back(static_cast<std::uint32_t>(vertex));
+    }
+    if(block.contains("colliders"))
+    {
+        const auto& colliders = block.at("colliders");
+        require(colliders.is_array() && colliders.size() <= 128, "Expected at most 128 colliders");
+        for(const auto& item : colliders)
+        {
+            auto& c = p.colliders.emplace_back();
+            c.id = item.at("id").get<std::string>();
+            c.vertices = static_cast<std::uint32_t>(integer(item.at("vertexCount")));
+            c.faces = static_cast<std::uint32_t>(integer(item.at("faceCount")));
+            c.radius = item.at("radius").get<double>();
+            c.strength = item.at("strength").get<double>();
+            if(!p.legacy)
+            {
+                require(item.at("friction").is_number(), "Expected numeric collider friction");
+                c.friction = item.at("friction").get<double>();
+            }
+            c.topologyHash = hashField(item, "topologyHash");
+        }
+    }
+    if(block.contains("drives"))
+    {
+        const auto& drives = block.at("drives");
+        require(drives.is_array() && !drives.empty() && drives.size() <= 256, "Invalid drive channels");
+        for(const auto& item : drives)
+        {
+            auto& d = p.drives.emplace_back();
+            d.id = item.at("id").get<std::string>();
+            d.kind = item.at("kind").get<std::string>();
+            d.bindFrame = item.at("bindFrame").get<double>();
+            d.points = static_cast<std::uint32_t>(integer(item.at("pointCount")));
+        }
+    }
+    require(physicsInfo(p) == block, "Unknown or unsupported physics settings");
+    return p;
+}
+
+int schema(const Spec& s)
+{
+    if(s.physics && !s.physics->legacy)
+        return s.physics->preconditioner == Preconditioner::mas ? 6 : 5;
+    if(s.hasDrives()) return 4;
+    if(s.hasMotion()) return 3;
+    return s.physics ? 2 : 1;
+}
+
+Json common(const Spec& s, const std::string& topology, const std::string& input)
+{
+    Json doc = {{"schemaVersion", schema(s)}, {"jobId", s.jobId}, {"clothId", s.clothId},
+            {"backend", s.backend}, {"toolVersion", version()}, {"startFrame", s.start},
+            {"endFrame", s.end}, {"fps", s.fps}, {"vertexCount", s.vertices},
+            {"space", "world"}, {"units", "m"}, {"upAxis", "Y"}, {"byteOrder", "little"},
+            {"topologyHash", topology}, {"inputHash", input}};
+    if(s.physics) doc["physics"] = physicsInfo(*s.physics);
+    return doc;
+}
+
+Spec parseSpec(const Json& doc, int version)
+{
+    require(version >= 1 && version <= 6, "Unsupported schemaVersion");
+    require(doc.contains("physics") == (version >= 2), "Wrong schema for physics input");
+    require(doc.at("space") == "world" && doc.at("units") == "m" && doc.at("upAxis") == "Y"
+            && doc.at("byteOrder") == "little", "Unsupported coordinate or byte convention");
+    require(doc.at("toolVersion").is_string() && doc.at("fps").is_number(), "Missing version or fps");
+    Spec s;
+    s.jobId = doc.at("jobId").get<std::string>();
+    s.clothId = doc.at("clothId").get<std::string>();
+    s.backend = doc.at("backend").get<std::string>();
+    if(version >= 2) s.physics = parsePhysics(doc.at("physics"), version);
+    require(schema(s) == version, "Wrong schema for physics streams");
+    s.start = integer(doc.at("startFrame"));
+    s.end = integer(doc.at("endFrame"));
+    s.fps = doc.at("fps").get<double>();
+    auto count = integer(doc.at("vertexCount"));
+    require(count > 0, "Invalid vertexCount");
+    s.vertices = static_cast<std::uint32_t>(count);
+    s.validate();
+    return s;
+}
+
+Json arrayInfo(const char* path, const char* type, std::initializer_list<Count> shape, Count bytes)
+{
+    return {{"path", path}, {"type", type}, {"shape", std::vector<Count>(shape)}, {"bytes", bytes}};
+}
+
+Json positionsInfo(const Spec& s, const char* path)
+{
+    return arrayInfo(path, "float32", {s.frames(), s.vertices, 3}, s.bytes());
+}
+
+Json trianglesInfo(Count count)
+{
+    return arrayInfo(trianglesFile, "uint32", {count, 3}, product(count, 12));
+}
+
+Json motionInfo(const Spec& s)
+{
+    return arrayInfo(motionFile, "float32", {s.motionSamples(), s.motionVertices(), 3},
+                     product(product(s.motionSamples(), s.motionVertices()), 12));
+}
+
+Json colliderInfo(const Spec& s)
+{
+    return arrayInfo(colliderFile, "uint32", {s.motionFaces(), 3}, product(s.motionFaces(), 12));
+}
+
+Json driveInfo(const Spec& s)
+{
+    auto n = s.drivePoints();
+    auto steps = s.stepSamples();
+    auto channels = s.physics->drives.size();
+    return {{"indices", arrayInfo(driveIndexFile, "uint32", {n}, product(n, 4))},
+            {"weights", arrayInfo(weightFile, "float32", {n}, product(n, 4))},
+            {"strengths", arrayInfo(strengthFile, "float32", {steps, channels},
+                                    product(product(steps, channels), 4))},
+            {"targets", arrayInfo(targetFile, "float32", {steps, n, 3},
+                                  product(product(steps, n), 12))}};
+}
+
+void validateArray(const Json& value, const Json& expected)
+{
+    require(value == expected && value.at("bytes").is_number_unsigned()
+            && std::all_of(value.at("shape").begin(), value.at("shape").end(),
+                           [](const Json& n) { return n.is_number_unsigned(); }),
+            "Invalid array declaration for " + expected.at("path").get<std::string>());
+}
+
+void validatePoints(const Positions& points, const Spec& s)
+{
+    require(points.size() == 3ull * s.vertices, "Wrong number of coordinates");
+    for(auto v : points) require(std::isfinite(v), "Non-finite vertex coordinate");
+}
+
+void readBytes(std::ifstream& file, void* bytes, Count count)
+{
+    require(static_cast<bool>(file.read(static_cast<char*>(bytes), static_cast<std::streamsize>(count))),
+            "Cannot read complete array");
+}
+
+Positions readFrame(const fs::path& path, const Spec& s, int frame)
+{
+    require(frame >= s.start && frame <= s.end, "Frame outside cache range");
+    const Count index = static_cast<std::int64_t>(frame) - s.start;
+    checkFile(path, s.bytes());
+    std::ifstream file(path, std::ios::binary);
+    file.seekg(static_cast<std::streamoff>(index * s.frameBytes()));
+    Positions points(3ull * s.vertices);
+    readBytes(file, points.data(), s.frameBytes());
+    validatePoints(points, s);
+    return points;
+}
+
+void hashSpec(Digest& digest, const Spec& spec, const std::string& topology)
+{
+    digest.update(spec.backend.c_str(), spec.backend.size() + 1);
+    digest.update(&spec.start, sizeof spec.start);
+    digest.update(&spec.end, sizeof spec.end);
+    digest.update(&spec.fps, sizeof spec.fps);
+    digest.update(topology.data(), topology.size());
+    if(spec.physics)
+    {
+        const auto settings = physicsInfo(*spec.physics).dump();
+        digest.update(settings.c_str(), settings.size() + 1);
+    }
+}
+
+std::string frameHash(const Positions& points)
+{
+    Digest digest;
+    digest.update(points.data(), points.size() * sizeof(float));
+    return digest.finish();
+}
+
+std::string verifyStream(const fs::path& path, const Spec& s, Digest& digest,
+                         const std::vector<std::string>* hashes, const Checkpoint& check)
+{
+    checkFile(path, s.bytes());
+    std::ifstream file(path, std::ios::binary);
+    Positions points(3ull * s.vertices);
+    for(Count i = 0; i < s.frames(); ++i)
+    {
+        checkpoint(check);
+        readBytes(file, points.data(), s.frameBytes());
+        validatePoints(points, s);
+        digest.update(points.data(), s.frameBytes());
+        if(hashes) require(frameHash(points) == hashes->at(i), "Frame checksum mismatch");
+    }
+    return digest.finish();
+}
+}
+
+std::uint64_t Spec::frames() const
+{
+    require(start <= end, "Start frame must not exceed end frame");
+    return static_cast<std::int64_t>(end) - start + 1;
+}
+std::uint64_t Spec::frameBytes() const { return product(vertices, 12); }
+std::uint64_t Spec::bytes() const { return product(frames(), frameBytes()); }
+
+void Physics::validate(int start, std::uint32_t vertices) const
+{
+    require(preconditioner == Preconditioner::diagonal || (!legacy && preconditioner == Preconditioner::mas),
+            "Unsupported FEM preconditioner for this schema");
+    require(std::isfinite(gravityY), "Gravity must be finite.");
+    require(!legacy || (gravityY == defaultGravityY && selfContact),
+            "Legacy settings require default gravity and self contact.");
+    require(restFrame == start, "Bind the resting pose at the solver start frame.");
+    require(substeps > 0 && substeps <= 128, "Substeps must be in the range 1..128");
+    require((!fixed.empty() || !drives.empty()) && fixed.size() < vertices,
+            "Bind some, but not all, vertices or provide soft targets.");
+    require(fixed.empty() || (std::is_sorted(fixed.begin(), fixed.end()) && fixed.back() < vertices
+            && std::adjacent_find(fixed.begin(), fixed.end()) == fixed.end()),
+            "Fixed indices must be unique, ordered and in bounds.");
+    require(drives.size() <= 256, "Too many drive channels");
+    std::string previousDrive;
+    bool follow = false;
+    for(const auto& d : drives)
+    {
+        require(d.id > previousDrive && d.id.size() <= 128 &&
+                d.id.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")
+                    == std::string::npos, "Order drives by valid unique identity");
+        require(d.kind == "follow" || d.kind == "pin" || d.kind == "attach" || d.kind == "grab",
+                "Unknown drive kind");
+        if(d.kind == "follow")
+        {
+            require(!follow, "Only one input follow channel is allowed");
+            follow = true;
+        }
+        require(d.points > 0 && d.points <= vertices && std::isfinite(d.bindFrame),
+                "Expected valid drive point count and binding frame");
+        previousDrive = d.id;
+    }
+    for(auto param : {arealDensity, thickness, stretch, shear, bending})
+        require(std::isfinite(param) && param > 0, "Material values must be positive and finite");
+    require(std::isfinite(arealDensity / thickness), "Invalid material density");
+    require(colliders.size() <= 128, "Too many colliders");
+    std::string previous;
+    for(const auto& c : colliders)
+    {
+        require(c.id > previous && c.id.size() <= 128, "Order colliders by unique identity");
+        require(c.vertices >= 3 && c.vertices <= 10000000 && c.faces > 0 && c.faces <= 30000000,
+                "Invalid collider size");
+        require(c.topologyHash.size() == 64 &&
+                c.topologyHash.find_first_not_of("0123456789abcdef") == std::string::npos,
+                "Invalid collider topology hash");
+        require(std::isfinite(c.radius) && c.radius > 0 && std::isfinite(c.strength) && c.strength > 0,
+                "Collider radius and drive strength must be positive and finite");
+        require(std::isfinite(c.friction) && c.friction >= 0,
+                "Collider friction must be finite and non-negative.");
+        require(!legacy || c.friction == defaultFriction, "Legacy settings require default friction.");
+        previous = c.id;
+    }
+}
+
+void Spec::validate() const
+{
+    static_assert(sizeof(float) == 4 && sizeof(int) == 4 && sizeof(double) == 8);
+    require(!jobId.empty() && jobId.size() <= 128 && !clothId.empty() && clothId.size() <= 128,
+            "Missing or oversized identifiers");
+    if(physics)
+    {
+        require(backend == "uipc.cuda", "Wrong backend for physics input");
+        physics->validate(start, vertices);
+        require(frames() > 1, "Physical simulation requires at least two frames.");
+    }
+    else require(backend == "diagnostic.offset", "Unsupported backend");
+    require(std::isfinite(fps) && fps > 0, "Invalid fps");
+    if(physics)
+    {
+        const double dt = 1.0 / (fps * physics->substeps);
+        require(std::isfinite(dt) && dt > 0, "Invalid simulation timestep");
+        if(hasDrives()) drivePoints();
+    }
+    require(vertices >= 3 && vertices <= 10000000 && frames() <= 1000000, "Unsupported mesh or frame count");
+    bytes();
+    if(hasMotion())
+    {
+        motionVertices();
+        motionFaces();
+        for(auto& collider : physics->colliders)
+            require(collider.id != clothId, "Collider and fabric must be distinct");
+    }
+}
+
+std::string topologyHash(std::uint32_t vertices, const Indices& triangles)
+{
+    require(!triangles.empty() && triangles.size() % 3 == 0 && triangles.size() <= 90000000,
+            "Expected ordered triangle indices");
+    for(std::size_t i = 0; i < triangles.size(); i += 3)
+    {
+        auto a = triangles[i], b = triangles[i+1], c = triangles[i+2];
+        require(a < vertices && b < vertices && c < vertices, "Triangle index out of range");
+        require(a != b && b != c && c != a, "Repeated triangle index");
+    }
+    Digest digest;
+    digest.update(&vertices, sizeof vertices);
+    digest.update(triangles.data(), triangles.size() * sizeof(std::uint32_t));
+    return digest.finish();
+}
+
+struct Capture::State
+{
+    Job job;
+    std::ofstream samples;
+    std::unique_ptr<MotionWriter> motion;
+    std::unique_ptr<DriveWriter> drives;
+    Digest hash;
+    Count count = 0;
+};
+
+Capture::Capture(Spec spec, const Indices& triangles, const std::vector<Indices>& colliders,
+                 DriveMap drives)
+    : state(std::make_unique<State>())
+{
+    spec.validate();
+    auto& job = state->job;
+    job.spec = std::move(spec);
+    job.topologyHash = topologyHash(job.spec.vertices, triangles);
+    job.triangles = triangles;
+    job.colliderTriangles = colliders;
+    if(job.spec.hasMotion()) state->motion = std::make_unique<MotionWriter>(job);
+    else require(colliders.empty(), "Unexpected collider data");
+    job.driveMap = std::move(drives);
+    if(job.spec.hasDrives()) state->drives = std::make_unique<DriveWriter>(job);
+    else require(job.driveMap.vertices.empty() && job.driveMap.weights.empty(), "Unexpected drive map");
+    hashSpec(state->hash, job.spec, job.topologyHash);
+}
+
+Capture::Capture(fs::path directory, Spec spec, const Indices& triangles,
+                 const std::vector<Indices>& colliders, DriveMap drives)
+    : Capture(std::move(spec), triangles, colliders, std::move(drives))
+{
+    auto& job = state->job;
+    job.directory = std::move(directory);
+    require(fs::create_directories(job.directory), "Job directory already exists");
+    fs::create_directory(job.directory / "input");
+    auto file = openBinary(job.directory / trianglesFile);
+    file.write(reinterpret_cast<const char*>(triangles.data()), triangles.size() * sizeof(std::uint32_t));
+    file.close();
+    state->samples = openBinary(job.directory / samplesFile);
+    if(state->motion) state->motion->open(job);
+    if(state->drives) state->drives->open(job);
+}
+
+Capture::~Capture() = default;
+
+void Capture::append(const Positions& points)
+{
+    const auto& s = state->job.spec;
+    require(state->count < s.frames(), "Too many input frames");
+    validatePoints(points, s);
+    if(s.physics && state->count == 0)
+        validateRest(points, state->job.triangles, s.physics->thickness, s.physics->selfContact);
+    if(state->samples.is_open())
+        state->samples.write(reinterpret_cast<const char*>(points.data()), s.frameBytes());
+    state->hash.update(points.data(), s.frameBytes());
+    ++state->count;
+}
+
+void Capture::appendMotion(const Positions& points)
+{
+    require(bool(state->motion), "Job does not use moving geometry");
+    state->motion->append(state->job, points);
+}
+
+void Capture::appendDrives(const DriveSample& sample)
+{
+    require(bool(state->drives), "Job does not use soft targets");
+    state->drives->append(state->job.spec, sample);
+}
+
+Job Capture::finish()
+{
+    auto& job = state->job;
+    const auto& s = job.spec;
+    require(state->count == s.frames(), "Incomplete input");
+    job.inputHash = state->hash.finish();
+    if(state->motion) job.inputHash = state->motion->finish(job, job.inputHash);
+    if(state->drives) job.inputHash = state->drives->finish(job, job.inputHash);
+    if(job.directory.empty()) return std::move(job);
+    state->samples.close();
+    checkFile(job.directory / samplesFile, s.bytes());
+    checkFile(job.directory / trianglesFile, job.triangles.size() * sizeof(std::uint32_t));
+    auto doc = common(s, job.topologyHash, job.inputHash);
+    doc["triangles"] = trianglesInfo(job.triangles.size() / 3);
+    doc["samples"] = positionsInfo(s, samplesFile);
+    if(s.hasMotion())
+    {
+        doc["motion"] = motionInfo(s);
+        doc["colliderTriangles"] = colliderInfo(s);
+    }
+    if(s.hasDrives()) doc["driveStreams"] = driveInfo(s);
+    writeJson(job.directory / "job.json", doc);
+    return std::move(job);
+}
+
+Job loadJob(const fs::path& manifest, const Checkpoint& check)
+{
+    require(manifest.filename() == "job.json", "Expected job.json");
+    auto doc = readJson(manifest);
+    Job job;
+    job.directory = manifest.parent_path();
+    job.spec = parseSpec(doc, integer(doc.at("schemaVersion")));
+    job.inputHash = hashField(doc, "inputHash");
+    job.topologyHash = hashField(doc, "topologyHash");
+    const auto count = integer(doc.at("triangles").at("shape").at(0));
+    require(count > 0 && count <= 30000000, "Unsupported triangle count");
+    validateArray(doc.at("triangles"), trianglesInfo(count));
+    validateArray(doc.at("samples"), positionsInfo(job.spec, samplesFile));
+    require(doc.contains("motion") == job.spec.hasMotion()
+            && doc.contains("colliderTriangles") == job.spec.hasMotion(), "Inconsistent collider streams");
+    if(job.spec.hasMotion())
+    {
+        validateArray(doc.at("motion"), motionInfo(job.spec));
+        validateArray(doc.at("colliderTriangles"), colliderInfo(job.spec));
+    }
+    require(doc.contains("driveStreams") == job.spec.hasDrives(), "Inconsistent drive streams");
+    if(job.spec.hasDrives())
+    {
+        const auto& streams = doc.at("driveStreams");
+        auto expected = driveInfo(job.spec);
+        require(streams.size() == expected.size(), "Unexpected drive streams");
+        for(auto it = expected.begin(); it != expected.end(); ++it)
+            validateArray(streams.at(it.key()), it.value());
+    }
+    checkFile(job.directory / trianglesFile, product(count, 12));
+    std::ifstream file(job.directory / trianglesFile, std::ios::binary);
+    job.triangles.resize(3ull * count);
+    readBytes(file, job.triangles.data(), product(count, 12));
+    require(topologyHash(job.spec.vertices, job.triangles) == job.topologyHash, "Topology checksum mismatch");
+    Digest digest;
+    hashSpec(digest, job.spec, job.topologyHash);
+    auto hash = verifyStream(job.directory / samplesFile, job.spec, digest, nullptr, check);
+    if(job.spec.hasMotion()) hash = verifyMotion(job, hash, check);
+    if(job.spec.hasDrives()) hash = verifyDrives(job, hash, check);
+    require(hash == job.inputHash, "Input checksum mismatch");
+    return job;
+}
+
+Positions inputFrame(const Job& job, int frame)
+{
+    return readFrame(job.directory / samplesFile, job.spec, frame);
+}
+
+struct Output::State
+{
+    Result result;
+    std::unique_ptr<ContactWriter> contacts;
+    std::ofstream file;
+    Digest hash;
+};
+
+Output::Output(const Job& job) : state(std::make_unique<State>())
+{
+    job.spec.validate();
+    auto& result = state->result;
+    result.spec = job.spec;
+    result.directory = job.directory;
+    result.inputHash = job.inputHash;
+    result.topologyHash = job.topologyHash;
+    require(!fs::exists(job.directory / "result.json"), "Already published");
+    require(fs::create_directory(job.directory / "output"), "Output already exists");
+    state->file = openBinary(job.directory / "output/positions.tmp");
+    if(job.spec.hasMotion()) state->contacts = std::make_unique<ContactWriter>(job);
+}
+
+Output::~Output() = default;
+
+void Output::append(const Positions& points, const std::vector<ContactFrame>& bodies)
+{
+    auto& result = state->result;
+    require(result.frameHashes.size() < result.spec.frames(), "Too many output frames");
+    validatePoints(points, result.spec);
+    if(state->contacts) state->contacts->append(bodies);
+    else require(bodies.empty(), "Unexpected contact surfaces");
+    state->file.write(reinterpret_cast<const char*>(points.data()), result.spec.frameBytes());
+    state->hash.update(points.data(), result.spec.frameBytes());
+    result.frameHashes.push_back(frameHash(points));
+}
+
+void Output::finish(const std::string& backendVersion, const Checkpoint& check)
+{
+    seal(backendVersion, check, nullptr);
+}
+
+std::string Output::seal(const std::string& backendVersion, const Checkpoint& check, const LayerVersion* layer)
+{
+    auto& result = state->result;
+    require(result.frameHashes.size() == result.spec.frames(), "Incomplete output");
+    state->file.close();
+    const auto temp = result.directory / "output/positions.tmp";
+    Digest digest;
+    result.outputHash = state->hash.finish();
+    require(verifyStream(temp, result.spec, digest, &result.frameHashes, check) == result.outputHash,
+            "Output verification failed");
+    auto doc = common(result.spec, result.topologyHash, result.inputHash);
+    doc["workerVersion"] = version();
+    doc["backendVersion"] = backendVersion;
+    doc["positions"] = positionsInfo(result.spec, outputFile);
+    doc["outputHash"] = result.outputHash;
+    doc["frameHashes"] = result.frameHashes;
+    if(state->contacts)
+    {
+        state->contacts->finish(result,check);
+        doc["contactSurfaces"] = {{"schemaVersion",1}, {"path",contactFile},
+            {"bytes",contactSize(result.spec)}, {"indexHash",result.contactIndexHash}};
+        checkpoint(check);
+        publish(result.directory/contactTemp, result.directory/contactFile);
+    }
+    checkpoint(check);
+    publish(temp, result.directory / outputFile);
+    checkpoint(check);
+    if(layer) layer_io::attach(doc, *layer);
+    writeJson(result.directory / "result.json", doc, false, check);
+    return layer ? layer_io::checksum(doc) : std::string();
+}
+
+layer_io::Json layer_io::read(const fs::path& file, std::string* rawHash)
+{
+    return readJson(file, rawHash);
+}
+
+void layer_io::publish(const fs::path& file, const Json& doc, const Checkpoint& check)
+{
+    require(!fs::exists(file) && !fs::exists(file.wstring()+L".tmp"), "Layer file already exists");
+    writeJson(file, doc, false, check);
+}
+
+static Result readResult(const fs::path& manifest, bool verifyAll, const Checkpoint& check, Result* sibling)
+{
+    require(manifest.filename() == "result.json", "Expected result.json");
+    std::string rawHash;
+    auto doc = readJson(manifest, &rawHash);
+    if(integer(doc.at("schemaVersion")) == 7)
+    {
+        auto peer = layer_io::verify(manifest, doc, rawHash);
+        auto other = layer_io::decode(peer.path, peer.doc, verifyAll, check);
+        auto result = layer_io::decode(manifest, doc, verifyAll, check);
+        require(result.spec.clothId != other.spec.clothId && result.spec.start == other.spec.start &&
+                result.spec.end == other.spec.end && result.spec.fps == other.spec.fps,
+                "Incompatible layer results");
+        result.layer = peer.info;
+        if(sibling)
+        {
+            other.layer = peer.info;
+            other.layer->peerJob = result.spec.jobId;
+            other.layer->index = 1 - peer.info.index;
+            *sibling = std::move(other);
+        }
+        return result;
+    }
+    require(!sibling, "Expected a jointly simulated result.");
+    require(!doc.contains("layers"), "Unexpected layer metadata");
+    return layer_io::decode(manifest, doc, verifyAll, check);
+}
+
+Result loadResult(const fs::path& manifest, bool verifyAll, const Checkpoint& check)
+{
+    return readResult(manifest, verifyAll, check, nullptr);
+}
+
+std::array<Result,2> loadLayerResults(const fs::path& manifest, const Checkpoint& check)
+{
+    std::array<Result,2> pair;
+    pair[0] = readResult(manifest, true, check, &pair[1]);
+    return pair;
+}
+
+Result layer_io::decode(const fs::path& manifest, const Json& doc, bool verifyAll, const Checkpoint& check)
+{
+    Result r;
+    r.directory = manifest.parent_path();
+    if(integer(doc.at("schemaVersion")) == 7)
+    {
+        const int embedded = integer(doc.at("layers").at("memberSchema"));
+        require(embedded == 5 || embedded == 6, "Invalid member schema");
+        r.spec = parseSpec(doc, embedded);
+    }
+    else r.spec = parseSpec(doc, integer(doc.at("schemaVersion")));
+    require(doc.at("workerVersion").is_string() && doc.at("backendVersion").is_string(),
+            "Missing worker or backend version");
+    r.topologyHash = hashField(doc, "topologyHash");
+    r.inputHash = hashField(doc, "inputHash");
+    r.outputHash = hashField(doc, "outputHash");
+    validateArray(doc.at("positions"), positionsInfo(r.spec, outputFile));
+    checkFile(r.directory / outputFile, r.spec.bytes());
+    const auto& hashes = doc.at("frameHashes");
+    require(hashes.is_array() && hashes.size() == r.spec.frames(), "Wrong frame count");
+    r.frameHashes = hashes.get<std::vector<std::string>>();
+    // Contact recordings are optional and checked on explicit inspection.
+    // A bad recording cannot prevent access to an intact cloth result.
+    if(r.spec.hasMotion() && doc.contains("contactSurfaces"))
+    {
+        const auto& c = doc.at("contactSurfaces");
+        if(c.is_object() && c.contains("schemaVersion") && c.at("schemaVersion") == 1 &&
+           c.contains("path") && c.at("path") == contactFile &&
+           c.contains("bytes") && c.at("bytes") == contactSize(r.spec) &&
+           c.contains("indexHash") && c.at("indexHash").is_string())
+            r.contactIndexHash = c.at("indexHash").get<std::string>();
+    }
+    if(verifyAll)
+    {
+        Digest digest;
+        require(verifyStream(r.directory / outputFile, r.spec, digest, &r.frameHashes, check)
+                == r.outputHash, "Output checksum mismatch");
+    }
+    return r;
+}
+
+Positions outputFrame(const Result& result, int frame)
+{
+    auto points = readFrame(result.directory / outputFile, result.spec, frame);
+    const auto index = static_cast<std::int64_t>(frame) - result.spec.start;
+    require(frameHash(points) == result.frameHashes.at(index), "Frame checksum mismatch");
+    return points;
+}
+
+void writeStatus(const fs::path& directory, const std::string& phase, Count completed,
+                 Count total, const std::string& message)
+{
+    writeJson(directory / "status.json", {{"phase", phase}, {"completed", completed},
+                {"total", total}, {"message", message}}, true);
+}
+}

@@ -1,0 +1,56 @@
+#pragma once
+
+#include "input.h"
+#include "mesh_utils.h"
+
+#include <maya/MDGModifier.h>
+#include <maya/MDoubleArray.h>
+#include <maya/MMatrix.h>
+#include <maya/MPointArray.h>
+#include <maya/MPlug.h>
+
+namespace pyrrha::maya
+{
+struct Channel
+{
+    MObject node, cloth, weights, topology;
+    bool display = false;
+    bool followsInput() const { return node == cloth; }
+};
+
+struct Binding
+{
+    MObject node, target, strength;
+    Indices indices;
+    MPointArray offsets;
+};
+
+struct WeightSurface
+{
+    std::uint32_t count = 0;
+    std::string hash;
+    Indices triangles, start; // first flat triangle per polygon, with end sentinel
+};
+
+Channel weightChannel(const MObject& node); // simulation inputs only
+Channel editableChannel(const MObject& node);
+Network weightMeshes(const Channel& channel);
+WeightSurface weightSurface(const Channel& channel, const Network& n);
+MDoubleArray readWeights(const Channel& channel, const std::string& topology, unsigned count);
+void storeWeights(MDGModifier& edit, const Channel& channel, const std::string& hash,
+                  const MDoubleArray& values);
+MPlug targetSource(const MObject& node);
+MMatrix constraintTarget(DriveChannel& info, Binding& binding);
+MObject displayedPositions(const Network& n, unsigned count, const Indices& triangles);
+std::vector<Binding> readDrives(Spec& spec, const Network& n, const Indices& topology, DriveMap& map);
+DriveSample sampleDrives(const std::vector<Binding>& bindings, const Positions& inputs);
+
+MSyntax createConstraintSyntax();
+void* createConstraintCommand();
+MSyntax rebindConstraintSyntax();
+void* rebindConstraintCommand();
+MSyntax pickTargetSyntax();
+void* pickTargetCommand();
+MSyntax setWeightsSyntax();
+void* setWeightsCommand();
+}

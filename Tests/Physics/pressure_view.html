@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'">
+<title>前臂压衣 · Pyrrha Physics</title>
+<style>
+:root{--text:#162b31;--soft:#51656a;--faint:#dbe4e2;--ok:#006958;--fail:#a54325;--blue:#3463b2;--gold:#986612;--paper:#f3f6f5}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--text);font:14px/1.55 "Segoe UI","Microsoft YaHei UI",sans-serif;font-variant-numeric:tabular-nums}
+main{margin:auto;max-width:1390px;padding:26px clamp(13px,3.5vw,62px) 40px}
+header,.bar,.labels,.line,.keys,.navigate,footer{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+header,.bar,.labels,footer{justify-content:space-between}
+header{border-bottom:1px solid #c6d2ce;padding-bottom:18px;margin-bottom:14px}
+header b{letter-spacing:.16em;color:var(--ok);font:600 11px system-ui}
+h1,h2,p{margin:0}h1{font-size:clamp(24px,3vw,32px);font-weight:630;letter-spacing:.02em}
+h2{font-size:17px;font-weight:620}p,small,label,.soft,footer{color:var(--soft)}
+button,select{cursor:pointer;background:white;border:1px solid #bdccc9;border-radius:6px;color:var(--text);padding:7px 11px;font:inherit}
+button:hover,select:hover{border-color:var(--ok)}
+select{max-width:100%;margin-left:4px}
+:focus-visible{outline:3px solid #148b76;outline-offset:2px}
+button[aria-pressed=true]{background:#143f41;color:white;border-color:#143f41}
+.bar{margin-bottom:18px}
+.grid{display:grid;grid-template-columns:minmax(325px,1fr) minmax(430px,2.15fr);gap:18px;align-items:start}
+section{background:white;border:1px solid var(--faint);border-radius:10px;padding:18px;min-width:0}
+section>.labels{margin-bottom:7px}small{font-size:12px}
+table{border-collapse:separate;border-spacing:4px 5px;width:calc(100% + 8px);margin:8px -4px;font-size:13px}
+th{font-weight:500;color:var(--soft)}th:first-child{text-align:left}
+td{text-align:center;padding:0}td button{width:100%;padding:5px;border:2px solid transparent;font-size:15px;font-weight:600;line-height:1.4}
+td button span{display:block;font-size:11px;font-weight:500}
+td button[aria-pressed=true]{outline:2px solid #17363c;outline-offset:-1px}
+td button.pass,td button.pass[aria-pressed=true]{color:var(--ok);background:#e3f4ed;border-color:transparent}
+td button.fail,td button.fail[aria-pressed=true]{color:var(--fail);background:#fff0e8;border-color:transparent}
+td button:hover{box-shadow:inset 0 0 0 2px #718b86}
+#legend{font-size:13px;margin-top:10px}
+#badge{font-weight:620;padding:4px 9px;border-radius:5px}
+#badge.good{background:#e3f4ed;color:var(--ok)}#badge.bad{background:#fff0e8;color:var(--fail)}
+#judgment{margin-bottom:14px;min-height:1.55em}
+.values{display:grid;grid-template-columns:repeat(3,1fr);border-block:1px solid var(--faint);margin:12px 0;padding:11px 0;gap:8px}
+.values span{display:block;font-size:13px;color:var(--soft)}
+.values strong{font-size:clamp(20px,2.1vw,26px);font-weight:620;letter-spacing:-.02em}
+.values div+div{border-left:1px solid var(--faint);padding-left:14px}
+.visible{color:var(--ok)}.proxy{color:var(--blue)}.track{color:var(--gold)}
+.keys{margin-top:15px;gap:14px;font-size:13px}
+.keys span:before{display:inline-block;content:"";width:15px;height:3px;background:currentColor;vertical-align:middle;margin-right:5px}
+#plot{display:block;width:100%;height:235px;touch-action:pan-y;cursor:crosshair;user-select:none}
+.navigate{justify-content:space-between;margin:4px 0 8px}
+.navigate button{font-size:13px;padding:4px 8px}
+input{width:100%;accent-color:#125b55;cursor:pointer;margin:6px 0}
+#sample{margin-top:8px;font-size:13px;line-height:1.9}
+#explain{padding:10px 12px;background:#f4f7f6;font-size:13px;border-radius:7px}
+footer{border-top:1px solid #c6d2ce;margin-top:20px;padding-top:15px;font-size:13px}
+footer p{max-width:780px}a{color:var(--ok);text-underline-offset:3px}
+@media(max-width:880px){.grid{grid-template-columns:1fr}section{padding:14px}header{gap:4px}main{padding-top:13px}.bar{gap:12px}}
+@media(max-width:500px){#gaps{gap:5px}button,select{font-size:13px;padding:6px 9px}select{margin:3px 0}.values div+div{padding-left:7px}.values span{font-size:11px}#plot{height:206px}.keys{gap:9px;font-size:12px}#sample{line-height:1.7}.line{gap:6px}.values strong{font-size:19px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div><b>PYRRHA PHYSICS　 /　 MAYA 2022</b><h1>前臂压衣实验</h1></div>
+<p id="count"></p>
+</header>
+<div class="bar">
+<label>动作与网格 <select id="profile"></select></label>
+<div class="line" id="gaps"><span class="soft">目标间隙</span></div>
+</div>
+<div class="grid">
+<section>
+<h2>驱动强度与子步</h2>
+<p id="summary"></p>
+<table id="matrix" aria-label="切换实测解算记录"></table>
+<p id="legend">格内为布到可见前臂的最小余量，单位为毫米。点选查看对应记录。横线表示未运行。</p>
+</section>
+<section>
+<div class="labels"><h2 id="selected"></h2><span id="badge"></span></div>
+<p id="judgment"></p>
+<div class="values">
+<div><span>可见最小余量</span><strong id="a" class="visible"></strong></div>
+<div><span>代理最小余量</span><strong id="b" class="proxy"></strong></div>
+<div><span>峰值偏移</span><strong id="c" class="track"></strong></div>
+</div>
+<div class="labels">
+<div class="keys"><span class="visible">可见余量</span><span class="proxy">代理余量</span><span class="track">跟随偏移</span></div>
+<small>纵轴 mm　横轴 帧</small>
+</div>
+<svg id="plot" role="img" aria-label="前臂每个已解算子步的余量与偏移"></svg>
+<div class="navigate">
+<strong id="cursor"></strong><div class="line"><button id="worst">最小余量</button><button id="limit">最大偏移</button><button id="full">查看全段</button></div>
+</div>
+<input id="seek" type="range" min="1" step="1" aria-label="选择已记录子步">
+<div id="sample" class="line"></div>
+<p id="explain"></p>
+</section>
+</div>
+<footer><p>全布厚 1 mm，碰撞半径各 0.5 mm。余量等于布到相应表面的最近距离减去 1 mm。偏移为同一时刻前臂代理相对动画目标的最大顶点距离。停止后不延长曲线，负余量表示厚度不足。</p>
+<div class="line"><a id="raw" target="_blank" rel="noopener">接触记录</a><a id="input" target="_blank" rel="noopener">场景回执</a><a id="gridfile" target="_blank" rel="noopener">交叉表</a></div>
+</footer>
+</main>
+<script>
+"use strict";
+const data=__DATA__;
+const get=id=>document.getElementById(id);
+const unique=a=>[...new Set(a)];
+const sorted=a=>unique(a).sort((x,y)=>x-y);
+const signature=r=>r.vertices+"-"+r.phases.join("-");
+const profiles=unique(data.rows.map(signature));
+const mm=x=>x.toFixed(4);
+const frame=x=>Number(x.toFixed(3)).toString();
+const number=x=>x.toLocaleString("en-US");
+const set=(k,v)=>get(k).textContent=v;
+const buttons=(parent,v,selected,run)=>{
+ const b=document.createElement("button");b.type="button";b.textContent=v;
+ b.setAttribute("aria-pressed",selected);b.onclick=run;parent.appendChild(b);return b
+};
+let choice=data.rows.find(r=>r.gapMm===2.25&&r.strength===256000&&r.substeps===6)||data.rows[0];
+let all=false,index=1,range;
+const series=()=>data.rows.filter(r=>signature(r)===get("profile").value);
+set("count",data.rows.length+" 次实算　·　30 fps　·　0 至 120 帧　·　MAS");
+get("gridfile").href="../"+data.source+"/grid.json";
+for(const k of profiles){
+ const r=data.rows.find(x=>signature(x)===k);
+ const p=r.phases;
+ get("profile").add(new Option(number(r.vertices)+" 点　/　"+p[0]+"–"+p[1]+" 帧压入",k))
+}
+get("profile").value=signature(choice);
+function pick(r){
+ choice=r;
+ index=r.stats.contacts.Forearm.visible.step;
+ get("profile").value=signature(r);
+ display()
+}
+function retain(rows){
+ const r=rows.find(v=>v.strength===choice.strength&&v.substeps===choice.substeps)||
+ rows.find(v=>v.strength===choice.strength)||rows[0];
+ pick(r)
+}
+get("profile").onchange=()=>{
+ const a=series(),q=a.filter(r=>r.gapMm===choice.gapMm);
+ retain(q.length?q:a)
+};
+function display(){
+ const group=series(), r=choice;
+ const box=get("gaps");box.replaceChildren(box.firstElementChild);
+ for(const gap of sorted(group.map(q=>q.gapMm)).reverse()){
+  buttons(box,gap+" mm",gap===r.gapMm,()=>retain(group.filter(x=>x.gapMm===gap)))
+ }
+ const rows=group.filter(q=>q.gapMm===r.gapMm);
+ set("summary",rows.filter(q=>q.verified).length+" / "+rows.length+" 组通过，点选任意记录");
+ const sub=sorted(rows.map(q=>q.substeps)),m=get("matrix");
+ m.replaceChildren();
+ const head=m.createTHead().insertRow();
+ for(const v of ["驱动强度",...sub.map(n=>n+" 子步")]){
+  const th=document.createElement("th");th.textContent=v;th.scope="col";head.appendChild(th)
+ }
+ const body=m.createTBody();
+ for(const d of sorted(rows.map(q=>q.strength))){
+  const tr=body.insertRow(),th=document.createElement("th");
+  th.textContent=number(d);th.scope="row";tr.appendChild(th);
+  for(const n of sub){
+   const cell=tr.insertCell(),q=rows.find(x=>x.strength===d&&x.substeps===n);
+   if(!q){cell.textContent="—";continue}
+   const b=buttons(cell,mm(q.stats.contacts.Forearm.visible.mm),q===r,()=>pick(q));
+   b.className=q.verified?"pass":"fail";
+   const label=document.createElement("span");
+   label.textContent=q.verified?"通过":"停在 "+frame(q.failure.frame)+" 帧";b.appendChild(label);
+  }
+ }
+ const arm=r.stats.contacts.Forearm;
+ set("selected","驱动强度 "+number(r.strength)+"　/　"+r.substeps+" 子步");
+ set("badge",r.verified?"通过全部 121 帧":"第 "+frame(r.failure.frame)+" 帧停止");
+ get("badge").className=r.verified?"good":"bad";
+ const cause={spacing:"布与目标或代理的间距不足",tracking:"代理跟随偏移超限",solver:"数值求解未通过"};
+ set("judgment",r.verified?"已重开核对全部 "+r.frames+" 帧，回放最大分量差 "+r.playbackMm.toFixed(6)+" mm。":
+  cause[r.failure.reason]+"。首错时中心目标间距 "+mm(r.failure.gapMm)+" mm，未发布缓存。");
+ for(const [k,name] of [["a","visible"],["b","proxy"],["c","tracking"]])set(k,mm(arm[name].mm));
+ set("explain","采集与解算 "+r.captureAndRunSeconds.toFixed(2)+" 秒，通过检查的子步共 "+r.stats.steps+" 个，迭代峰值 "+r.stats.maxIterations+"。曲线只显示 −0.25 至 0.65 mm 的部分。灰色虚线为 0.5 mm 偏移限值，拖动滑块可查原值。");
+ get("raw").href="../../cache/pyrrha/"+r.job+"/contact.csv";
+ get("input").href="../"+r.source+"/pressure.json";
+ get("seek").max=r.curve.length;
+ plot()
+}
+const svg=get("plot");
+function add(tag,attrs,value,target=svg){
+ const el=document.createElementNS("http://www.w3.org/2000/svg",tag);
+ for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);
+ if(value!==undefined)el.textContent=value;
+ target.appendChild(el);return el
+}
+function plot(){
+ const r=choice, W=svg.clientWidth,H=svg.clientHeight;
+ const w=W-57,h=H-42,lo=all?0:r.phases[1]-6,hi=all?120:r.phases[1]+4;
+ if(w<=0)return;
+ range=[lo,hi];
+ const x=t=>39+w*(t-lo)/(hi-lo), y=v=>12+h*(.65-v)/.9;
+ svg.replaceChildren();
+ svg.setAttribute("viewBox",[0,0,W,H].join(" "));
+ const sp=add("defs",{}),mask=add("clipPath",{id:"mask"},undefined,sp);
+ add("rect",{x:39,y:12,width:w,height:h},undefined,mask);
+ add("rect",{x:39,y:y(0),width:w,height:y(-.25)-y(0),fill:"#fff3ec"});
+ for(const v of [-.2,0,.25,.5]){
+  add("line",{x1:39,y1:y(v),x2:w+39,y2:y(v),stroke:v===0?"#875446":"#d3dddd","stroke-dasharray":v===.5?"5,3":"none"});
+  add("text",{x:32,y:y(v)+4,"text-anchor":"end",fill:"#52676a","font-size":11},v);
+ }
+ for(let t=lo;t<=hi;t+=all?(W>470?15:30):2){
+  add("line",{x1:x(t),y1:12,x2:x(t),y2:h+12,stroke:"#e9eeee"});
+  add("text",{x:x(t),y:H-9,"text-anchor":"middle",fill:"#52676a","font-size":11},t);
+ }
+ const group=add("g",{"clip-path":"url(#mask)"});
+ for(const [i,color] of ["#006958","#3463b2","#986612"].entries()){
+  const pts=[];
+  for(let s=Math.max(1,lo*r.substeps);s<=Math.min(r.curve.length,hi*r.substeps);s++){
+   pts.push(x(s/r.substeps).toFixed(2)+","+y(r.curve[s-1][i]).toFixed(2))
+  }
+  add("polyline",{points:pts.join(" "),stroke:color,fill:"none","stroke-width":2,"stroke-linejoin":"round"},undefined,group);
+ }
+ if(r.failure){
+  const t=x(r.failure.frame);
+  if(t>=39&&t<=39+w){
+   add("line",{x1:t,y1:10,x2:t,y2:h+12,stroke:"#a54325","stroke-dasharray":"4,4"});
+   add("text",{x:t+4,y:18,fill:"#a54325","font-size":11},"停止")
+  }
+ }
+ add("g",{id:"guide"});
+ set("full",all?"压入特写":"查看全段");
+ get("full").setAttribute("aria-pressed",String(all));
+ cursor()
+}
+function cursor(){
+ const r=choice,n=r.substeps, [lo,hi]=range;
+ const t=index/n, v=r.curve[index-1];
+ get("seek").value=index;
+ const k=Math.floor(t),u=t-k,d=r.target[k]*(1-u)+r.target[Math.min(120,k+1)]*u;
+ set("cursor","第 "+frame(t)+" 帧　·　步 "+index);
+ const samples=get("sample");samples.replaceChildren();
+ for(const [i,label] of ["可见","代理","偏移","预定间隙"].entries()){
+  const span=document.createElement("span");
+  span.textContent=label+" "+mm(i===3?d:v[i])+" mm";
+  span.className=["visible","proxy","track","soft"][i];samples.appendChild(span)
+ }
+ const g=get("guide");g.replaceChildren();
+ if(t<lo||t>hi)return;
+ const w=svg.clientWidth-57,h=svg.clientHeight-42;
+ const x=39+w*(t-lo)/(hi-lo);
+ add("line",{x1:x,x2:x,y1:12,y2:h+12,stroke:"#1a3138","stroke-opacity":.6},undefined,g);
+ for(const [i,c] of ["#006958","#3463b2","#986612"].entries())if(v[i]>=-.25&&v[i]<=.65){
+  add("circle",{cx:x,cy:12+h*(.65-v[i])/.9,r:4,fill:c,stroke:"#fff","stroke-width":1.5},undefined,g)
+ }
+}
+function locate(step){
+ index=Math.max(1,Math.min(step,choice.curve.length));
+ const t=index/choice.substeps;
+ if(t<range[0]||t>range[1]){all=true;plot()}else cursor()
+}
+get("worst").onclick=()=>locate(choice.stats.contacts.Forearm.visible.step);
+get("limit").onclick=()=>locate(choice.stats.contacts.Forearm.tracking.step);
+get("seek").oninput=()=>locate(+get("seek").value);
+get("full").onclick=()=>{
+ all=!all;
+ if(!all)index=choice.stats.contacts.Forearm.visible.step;
+ plot()
+};
+function aim(e){
+ const p=svg.getBoundingClientRect();
+ const t=range[0]+(range[1]-range[0])*(e.clientX-p.left-39)/(p.width-57);
+ locate(Math.round(Math.max(range[0],Math.min(range[1],t))*choice.substeps))
+}
+svg.onpointerdown=e=>{svg.setPointerCapture(e.pointerId);aim(e)};
+svg.onpointermove=e=>{if(svg.hasPointerCapture(e.pointerId))aim(e)};
+window.addEventListener("resize",plot);
+pick(choice);
+</script>
+</body>
+</html>

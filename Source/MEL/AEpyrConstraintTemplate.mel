@@ -1,0 +1,16 @@
+global proc AEpyrConstraintTemplate(string $nodeName)
+{
+    editorTemplate -beginScrollLayout;
+    editorTemplate -beginLayout "Constraint" -collapse 0;
+    editorTemplate -addControl "cloth";
+    editorTemplate -addControl "constraintType";
+    editorTemplate -addControl "bindFrame";
+    editorTemplate -label "Strength" -addControl "strength";
+    editorTemplate -endLayout;
+    editorTemplate -dimControl $nodeName "constraintType" 1;
+    editorTemplate -dimControl $nodeName "bindFrame" 1;
+    editorTemplate -suppress "targetMatrix";
+    AEdependNodeTemplate $nodeName;
+    editorTemplate -addExtraControls;
+    editorTemplate -endScrollLayout;
+}

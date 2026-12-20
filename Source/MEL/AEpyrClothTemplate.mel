@@ -1,0 +1,21 @@
+global proc AEpyrClothTemplate(string $nodeName)
+{
+    editorTemplate -beginScrollLayout;
+    editorTemplate -beginLayout "Scene" -collapse 0;
+    editorTemplate -addControl "solver";
+    editorTemplate -addControl "inMesh";
+    editorTemplate -addControl "inputMatrix";
+    editorTemplate -endLayout;
+    editorTemplate -beginLayout "Shell" -collapse 0;
+    editorTemplate -label "Physical Material" -addControl "material";
+    editorTemplate -label "Full Thickness (mm)" -addControl "thicknessMm";
+    editorTemplate -label "Self Contact" -addControl "selfContact";
+    editorTemplate -endLayout;
+    editorTemplate -beginLayout "Animation" -collapse 0;
+    editorTemplate -label "Follow Strength" -addControl "followStrength";
+    editorTemplate -endLayout;
+    editorTemplate -suppress "restFrame";
+    AEdependNodeTemplate $nodeName;
+    editorTemplate -addExtraControls;
+    editorTemplate -endScrollLayout;
+}

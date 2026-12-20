@@ -18,6 +18,11 @@ def check_module(root, version):
         cmds.workspace(workspace.as_posix(), openWorkspace=True)
         assert Path(cmds.workspace(query=True, rootDirectory=True)) == workspace
 
+    # Batch Maya loads only part of the UI. Check all installed modules
+    # against this interpreter even when no window is open.
+    for script in (root / "scripts").rglob("*.py"):
+        compile(script.read_bytes(), str(script), "exec")
+
     # Maya adds module scripts to sys.path during standalone initialization.
     package = importlib.import_module("pyrrha_physics")
     assert Path(package.__file__).resolve().parent == root / "scripts" / "pyrrha_physics"

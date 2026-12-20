@@ -1,0 +1,183 @@
+#include "constraints.h"
+#include "nodes.h"
+#include "scene.h"
+
+#include <maya/MFnPointArrayData.h>
+#include <maya/MItDependencyGraph.h>
+#include <maya/MItDependencyNodes.h>
+#include <maya/MUuid.h>
+
+#include <cmath>
+#include <map>
+
+namespace pyrrha::maya
+{
+namespace
+{
+double strength(const Binding& binding)
+{
+    double value;
+    check(MPlug(binding.node, binding.strength).getValue(value), "Read drive strength");
+    if(!(value >= 0 && value <= 1))
+        throw std::runtime_error("Set the strength curve within [0,1].");
+    return value;
+}
+
+void requireIndependent(const Binding& binding)
+{
+    MPlug plug(binding.node, binding.strength);
+    if(!plug.isDestination()) return;
+    for(MItDependencyGraph it(plug, MFn::kInvalid, MItDependencyGraph::kUpstream,
+                              MItDependencyGraph::kDepthFirst, MItDependencyGraph::kNodeLevel);
+        !it.isDone(); it.next())
+        if(MFnDependencyNode(it.currentItem()).typeId() == Cache::id)
+            throw std::runtime_error("Keep strength animation independent of cached output.");
+}
+
+}
+
+MMatrix constraintTarget(DriveChannel& info, Binding& binding)
+{
+    const auto& node = binding.node;
+    auto source = MPlug(node, Constraint::target).source();
+    MMatrix inverse;
+    inverse.setToIdentity();
+    const auto type = MPlug(node, Constraint::kind).asShort();
+    info.bindFrame = MPlug(node, Constraint::bindFrame).asDouble();
+    if(type == Constraint::Pin)
+    {
+        if(!source.isNull()) throw std::runtime_error("A world pin cannot have a target.");
+        info.kind = "pin";
+    }
+    else
+    {
+        if(type != Constraint::Grab && type != Constraint::Attach)
+            throw std::runtime_error("Unknown constraint type.");
+        info.kind = type == Constraint::Grab ? "grab" : "attach";
+        if(source.isNull())
+            throw std::runtime_error("Missing constraint target. Pick a transform.");
+        binding.target = source.node();
+        if(targetSource(binding.target) != source ||
+           MPlug(node, Constraint::targetId).asString() != MFnDependencyNode(binding.target).uuid().asString())
+            throw std::runtime_error("Target changed. Pick the transform again to bind its offset.");
+        inverse = worldMatrix(MPlug(node, Constraint::bindInverse));
+        worldMatrix(MPlug(node, Constraint::target));
+    }
+    return inverse;
+}
+
+namespace
+{
+void resolveTarget(DriveChannel& info, Binding& binding, std::uint32_t count)
+{
+    const auto inverse = constraintTarget(info, binding);
+    auto data = MPlug(binding.node, Constraint::bindPositions).asMObject();
+    MStatus status;
+    MFnPointArrayData array(data, &status);
+    check(status, "Read bound positions");
+    if(array.length() != count)
+        throw std::runtime_error("Recreate the constraint to bind vertex positions.");
+    check(binding.offsets.setLength(static_cast<unsigned>(binding.indices.size())), "Prepare offsets");
+    for(unsigned i = 0; i < binding.offsets.length(); ++i)
+        binding.offsets[i] = array[binding.indices[i]] * inverse;
+}
+
+std::map<std::string, MObject> owners(const Spec& spec, const Network& n)
+{
+    std::map<std::string, MObject> nodes;
+    if(MPlug(n.cloth, Cloth::followTopology).asString().length())
+        nodes.emplace("follow", n.cloth);
+    else if(MPlug(n.cloth, Cloth::followStrength).isDestination()
+            || MPlug(n.cloth, Cloth::followStrength).asDouble() != 0)
+        throw std::runtime_error("Set the input follow weights before animating follow strength.");
+    for(MItDependencyNodes it(MFn::kPluginDependNode); !it.isDone(); it.next())
+    {
+        auto node = it.thisNode();
+        MFnDependencyNode fn(node);
+        if(fn.typeId() != Constraint::id) continue;
+        if(MPlug(node, Constraint::cloth).source().node() != n.cloth &&
+           MPlug(node, Constraint::ownerId).asString().asUTF8() != spec.clothId) continue;
+        if(!nodes.emplace(fn.uuid().asString().asUTF8(), node).second)
+            throw std::runtime_error("Duplicate constraint identity.");
+    }
+    return nodes;
+}
+}
+
+std::vector<Binding> readDrives(Spec& spec, const Network& n, const Indices& topology, DriveMap& map)
+{
+    auto nodes = owners(spec, n);
+    if(nodes.empty()) return {};
+    const auto signature = topologyHash(spec.vertices, topology);
+    std::vector<Binding> result;
+    for(const auto& [id, node] : nodes)
+    {
+        try
+        {
+            auto channel = weightChannel(node);
+            auto weights = readWeights(channel, signature, spec.vertices);
+            DriveChannel info{id, "follow", double(spec.start)};
+            Binding binding;
+            binding.node = node;
+            binding.strength = channel.followsInput() ? Cloth::followStrength : Constraint::strength;
+            requireIndependent(binding);
+            strength(binding);
+            for(unsigned i = 0; i < weights.length(); ++i)
+            {
+                if(!weights[i]) continue;
+                binding.indices.push_back(i);
+                map.vertices.push_back(i);
+                map.weights.push_back(static_cast<float>(weights[i]));
+            }
+            if(!channel.followsInput()) resolveTarget(info, binding, spec.vertices);
+            if(binding.indices.empty()) continue;
+            info.points = static_cast<std::uint32_t>(binding.indices.size());
+            spec.physics->drives.push_back(std::move(info));
+            result.push_back(std::move(binding));
+        }
+        catch(const std::exception& e)
+        {
+            throw std::runtime_error(std::string(MFnDependencyNode(node).name().asUTF8()) +
+                                     ": " + e.what());
+        }
+    }
+    return result;
+}
+
+DriveSample sampleDrives(const std::vector<Binding>& bindings, const Positions& inputs)
+{
+    DriveSample sample;
+    std::size_t count = 0;
+    for(const auto& b : bindings) count += b.indices.size();
+    sample.targets.reserve(3 * count);
+    for(const auto& b : bindings)
+    {
+        try
+        {
+            sample.strengths.push_back(static_cast<float>(strength(b)));
+            if(b.strength == Cloth::followStrength)
+            {
+                for(auto id : b.indices)
+                    for(unsigned k = 0; k < 3; ++k)
+                        sample.targets.push_back(inputs.at(id*3+k));
+                continue;
+            }
+            MMatrix matrix;
+            matrix.setToIdentity();
+            if(!b.target.isNull()) matrix = worldMatrix(MPlug(b.node, Constraint::target));
+            for(unsigned i = 0; i < b.offsets.length(); ++i)
+            {
+                auto point = b.offsets[i] * matrix;
+                for(unsigned k = 0; k < 3; ++k)
+                    sample.targets.push_back(static_cast<float>(point[k] * 0.01));
+            }
+        }
+        catch(const std::exception& e)
+        {
+            throw std::runtime_error(std::string(MFnDependencyNode(b.node).name().asUTF8()) +
+                                     ": " + e.what());
+        }
+    }
+    return sample;
+}
+}

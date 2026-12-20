@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>双层上衣 · 前臂贴腹</title>
+<style>
+:root{color-scheme:dark;--ground:#10181b;--text:#edf5f4;--line:#334349;--body:#a8bec2;--jade:#74e4d0;--gold:#ffbd62;--alert:#ff947d}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.6 "Microsoft YaHei UI","PingFang SC",sans-serif;background:var(--ground);color:var(--text);font-variant-numeric:tabular-nums}
+main{max-width:1420px;margin:auto;padding:24px clamp(12px,3vw,50px) 44px}
+h1,h2,h3,p,figure,dl,dt,dd{margin:0}h1{font-size:30px;letter-spacing:.04em}h2{font-size:19px}h3{font-size:16px}
+p,dt,.sub{color:var(--body)}.sub{font-size:13px}
+header,.row,.flex{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+header,.row{justify-content:space-between}
+header{padding-bottom:18px;border-bottom:1px solid var(--line)}
+.brand{font:600 12px/1.6 "Segoe UI",sans-serif;letter-spacing:.17em}
+.brand,a,.ok{color:var(--jade)}.warn{color:var(--alert)}.gold{color:var(--gold)}
+.grid{margin-top:21px;display:grid;grid-template-columns:292px minmax(0,1fr);gap:26px}
+aside{border-right:1px solid var(--line);padding-right:20px}
+button,select{font:inherit;font-size:14px;color:inherit;border:1px solid transparent;background:#253238;border-radius:7px;padding:6px 10px;cursor:pointer}
+button:hover,select:hover{border-color:var(--body)}
+button:focus-visible,select:focus-visible{outline:2px solid var(--gold)}
+button[aria-pressed=true]{border-color:var(--jade);background:#233f40;color:#bcfcf1}
+#matrix{display:grid;grid-template-columns:.78fr 1fr 1fr;gap:5px 6px;align-items:center;margin:13px 0;font-variant-numeric:tabular-nums}
+#matrix span,#matrix button{text-align:center}
+#matrix span{color:var(--body);font-size:14px}
+#matrix button{padding:7px 3px;white-space:nowrap}
+#matrix button.ok{background:#1a3736}#matrix button.warn{background:#402a27}
+#matrix button[aria-pressed=true]{color:white;border-color:white;box-shadow:0 0 0 1px white}
+#matrix span.current{color:#fff;font-weight:bold}
+.controls,figure,.block{margin-top:14px}
+.panel{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(200px,1fr);border-radius:11px;background:#1a2529;border:1px solid var(--line);overflow:hidden}
+.photo{background:#252b30;display:grid;align-items:center;min-height:0;position:relative}
+.photo img{display:block;width:100%;height:100%;object-fit:cover;object-position:center}
+.photo a{display:block;width:100%;height:100%;position:absolute;inset:0}
+.photo .badge{background:#0e171acf;padding:3px 8px;border-radius:5px;position:absolute;bottom:8px;left:9px;pointer-events:none;font-size:13px}
+.readings{padding:15px 18px}
+.readings h3{margin-bottom:9px}
+dl{display:grid;grid-template-columns:1fr auto;column-gap:8px;row-gap:7px;font-size:14px}
+dd{text-align:right}
+.result{font-weight:600;font-size:15px}
+.pair{display:flex;gap:5px;flex-wrap:wrap}
+#banner{margin:13px 0 4px;padding:10px 14px;background:#192d2f;color:#c6ede6;border-left:2px solid var(--jade);font-size:14px}
+#banner.stop{border-color:var(--alert);background:#362725;color:#ffd1c1}
+#cause{padding:18px;align-self:stretch;display:flex;flex-direction:column;justify-content:center;background:linear-gradient(110deg,#282a2d,#22292e)}
+#cause h3{color:var(--alert);margin:0 0 5px}#cause svg{margin:10px 0}
+.rule{border-top:1px solid var(--line);margin-top:20px;padding-top:17px}
+#profile{background:#172125;border:1px solid var(--line);border-radius:10px;margin-top:12px;padding:12px 14px 13px}
+svg{display:block;width:100%}
+.hit{display:inline-block;padding:2px 9px;border-radius:5px;background:#263438;font-size:14px}
+.hit.selected{border-bottom:2px solid currentColor}
+#cross{display:flex;flex-wrap:wrap;gap:6px;list-style:none;padding:0;margin:10px 0 5px}
+#facts{font-variant-numeric:tabular-nums}
+#location{font-size:13px;overflow-wrap:anywhere;margin-top:12px}
+footer{margin-top:24px;border-top:1px solid var(--line);padding-top:13px;font-size:13px;color:var(--body)}
+[hidden]{display:none!important}
+@media(max-width:1040px){.grid{grid-template-columns:245px minmax(0,1fr);gap:16px}.readings{padding:12px}dl{font-size:13px}.panel{grid-template-columns:1fr 1fr}.photo a{height:100%}}
+@media(max-width:810px){.grid{display:flex;flex-direction:column-reverse;gap:20px}.panel{grid-template-columns:1.2fr 1fr}aside{border:none;padding-right:0}main{padding-top:13px}h1{font-size:24px}.photo{min-height:240px}#matrix button{padding:6px 7px}#matrix{gap:4px}}
+@media(max-width:580px){.panel{display:flex;flex-direction:column}.photo{min-height:0;aspect-ratio:1.4}.photo.fail{aspect-ratio:auto}.readings{padding:14px}dl{font-size:14px}#profile{padding:10px}button,select{padding:6px 8px}#cause{padding:12px}}
+</style>
+<main>
+<header><div><div class="brand">PYRRHA PHYSICS &nbsp; / &nbsp; MAYA 2022</div><h1>双层上衣 · 前臂贴腹</h1>
+<p>抓取侧的手掌沿提衣轨迹移动，另一侧前臂压向腹部。选一组查看布层和接触。</p></div>
+<div id="count"></div></header>
+<div class="grid">
+<aside><h2>目标最小缝宽</h2>
+<div id="matrix"><span>mm</span><span>不抓取</span><span>抓外衣</span></div>
+<p class="sub">数字为首个未通过的子步时刻，单位为帧。完成表示模拟通过了当前检查，并已重开核对。绿色与红色的边界只对应这套模型和动作。</p>
+</aside>
+<article>
+<div class="row"><h2 id="label"></h2><div class="flex">
+<select id="which" aria-label="目标最小缝宽"></select>
+<div class="pair"><button id="free">不抓取</button><button id="lift">抓外衣</button></div></div></div>
+<div id="banner"></div>
+<figure class="panel">
+<div id="visual" class="photo"></div>
+<div class="readings"><h3 id="metric"></h3><dl id="measures"></dl></div>
+</figure>
+<div id="camera" class="row controls"><div class="pair"><button id="front">全景</button><button id="hem">下摆</button></div>
+<label>查看帧 <select id="frame"></select></label><span class="sub">点视口可打开原图</span></div>
+<div class="rule">
+<div class="row"><h2>躯干到前臂 · 局部剖面</h2>
+<div class="flex"><select id="sample" aria-label="剖面时刻"></select><select id="line" aria-label="剖面位置"></select>
+<div class="pair"><button id="target">动画目标</button><button id="proxy">解算代理</button></div></div></div>
+<div id="profile">
+ <div id="facts"></div>
+ <div id="ruler"></div>
+ <ol id="cross"></ol>
+ <p class="sub" id="legend"></p>
+</div>
+<p id="location"></p>
+</div>
+</article>
+</div>
+<footer>
+<p>布厚 1 mm，碰撞体半径 0.5 mm，单次容差 0.001 mm，跟踪上限 0.5 mm。每帧 6 子步，30 fps。F36 开始压入，F66 到位，F80 后撤，F100 离开。人体保持静止，三种碰撞体共享。F20 绑定外衣，F25 抓紧，F85 松手。</p>
+<p>剖面沿预定压入方向，三角面编号是衣件内的局部编号。所需间距是基于当前穿过的独立布面的保守下界。弯折、相邻面和张力都会影响实际接触。局部空间充足也可能出现单侧目标余量不足。<a href="sources.json">来源与摘要</a></p>
+</footer>
+</main>
+<script>
+const rows=__ROWS__
+const id=k=>document.getElementById(k)
+const q=new URLSearchParams(location.search)
+let i=Math.max(0,rows.findIndex(r=>r.design===Number(q.get('gap')||13.5)))
+let style=q.get('mode')==='free'?'free':'lift', angle='front', metric='target'
+const pose=[20,40,55,60,66,80,85,88,95,120]
+const pairs=rows.flatMap(row=>[row.free,row.lift])
+const passed=pairs.filter(x=>!x.failed).length
+const number=(x,n=3)=>Number(x.toFixed(n)).toString()
+const mm=(x,n=4)=>x.toFixed(n)+' mm'
+const fail=r=>'F'+number(r.terminal,2)
+const row=()=>rows[i][style]
+const active=(el,b)=>el.setAttribute('aria-pressed',String(b))
+const owner=a=>(a.side==='outer'?'外衣':'内衣')+'面 '+a.local
+const badge=(a,v)=>'<dt>'+a+'</dt><dd>'+v+'</dd>'
+const dot=(x,y,r,c)=>'<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+c+'"/>'
+function options(el, items, selected){
+ el.replaceChildren(...items.map(([key,label])=>new Option(label,key,false,key===selected)))
+}
+function heading(){
+ id('which').value=i
+ active(id('free'),style==='free')
+ active(id('lift'),style==='lift')
+ const v=row()
+ id('label').innerHTML=v.design+' mm　'+(v.failed?'<span class="warn">F'+number(v.terminal)+' 停止</span>':'<span class="ok">完整 121 帧</span>')
+ for(const button of id('matrix').querySelectorAll('button'))active(button,button.value===v.job)
+ for(const label of id('matrix').querySelectorAll('[data-index]'))label.classList.toggle('current',Number(label.dataset.index)===i)
+ id('banner').classList.toggle('stop',v.failed)
+ if(v.failed){
+  const label=v.collider==='Forearm'?'前臂':v.collider==='Palm'?'手掌':'躯干'
+  id('banner').textContent=owner(v.targetAddress)+' 到'+label+'目标的余量为 '+mm(v.target.marginMm)+'，到解算代理的余量为 '+mm(v.proxy.marginMm)+'。本次未发布。'
+ }else{
+  id('banner').textContent='两件衣服在第 '+v.minimum.step+' 步（F'+number(v.minimum.frame)+'）最接近，相距 '+mm(v.minimum.gapMm,5)+'。对应外衣面 '+v.minimum.faces[0]+' 和内衣面 '+v.minimum.faces[1]+'。'
+ }
+ id('location').textContent=(v.failed?'原输入与上次挂载':'可播放场景')+'　scenes/'+v.source+'/'+v.scene
+}
+function distances(v){
+ const w=Math.max(250,id('visual').clientWidth-36),x=m=>w*.27+m*w*.43
+ let svg='<svg viewBox="0 0 '+w+' 118" font-size="12" fill="#bcd0d4">'
+ const end=x(1)
+ svg+='<path d="M'+end+' 18v83" stroke="#ffbd62" stroke-dasharray="3 3"/><text text-anchor="middle" x="'+end+'" y="13">要求 1 mm</text>'
+ for(const [key,label,y] of [['target','动画目标',45],['proxy','解算代理',83]]){
+  const value=v[key].distanceMm,col=value<.999?'#ff947d':'#74e4d0'
+  svg+='<text x="0" y="'+(y+4)+'">'+label+'</text>'
+  svg+='<rect x="'+x(0)+'" y="'+(y-4)+'" width="'+(x(value)-x(0))+'" height="8" rx="2" fill="'+col+'"/>'
+  svg+='<text text-anchor="end" x="'+(w-1)+'" y="'+(y+4)+'" fill="'+col+'">'+value.toFixed(4)+'</text>'
+ }
+ return svg+'</svg>'
+}
+function picture(){
+ const v=row(), failed=v.failed
+ id('visual').classList.toggle('fail',failed)
+ id('camera').hidden=failed
+ if(failed){
+  id('visual').innerHTML='<div id="cause"><h3>第 '+v.step+' 步 · 最近距离（mm）</h3>'+distances(v)+'<p class="sub">两条距离分别取各自最接近的三角面。原挂载仍可回放。</p></div>'
+  id('metric').textContent='被拒绝的子步'
+  id('measures').innerHTML=badge('实际中心缝宽',mm(v.views.failed.gapMm))+badge('最近目标面',owner(v.targetAddress))+badge('最近代理面',owner(v.proxyAddress))+badge('两衣间距',mm(v.gap))+badge('代理跟踪偏差',mm(v.tracking))+badge('失败碰撞面',v.target.colliderFace)
+ }else{
+  active(id('front'),angle==='front')
+  active(id('hem'),angle==='hem')
+  const t=Number(id('frame').value), src='images/'+v.pictures[angle+t]
+  id('visual').innerHTML='<a href="'+src+'" target="_blank" rel="noopener"><img src="'+src+'" alt="Maya 双衣对照帧"></a><div class="badge">Maya VP2　F'+t+'</div>'
+  id('metric').textContent='全段接触与抓取'
+  const arm=v.contacts.Forearm
+  const peak=Math.max(...Object.values(v.contacts).map(c=>c.tracking.mm))
+  id('measures').innerHTML=badge('前臂目标最小余量',mm(arm.targetMargin.mm))+badge('前臂代理最小余量',mm(arm.proxyMargin.mm))+badge('跟踪偏差峰值',mm(peak))+badge('衣间最小距离',mm(v.minimum.gapMm))+badge('抓点 42 保持偏差',v.lift?mm(v.grab.holdFocusMaxMm):'未抓取')+badge('采集与求解',number(v.time,1)+' s')
+ }
+}
+function profile(){
+ const report=row().views[id('sample').value]
+ const record=report[metric],line=record[id('line').value]
+ for(const k of ['target','proxy'])active(id(k),metric===k)
+ if(!line||line.state!=='measured'){
+   id('facts').textContent='该位置不能确认布层次序，请更换剖面。'
+   for(const k of ['ruler','cross','legend'])id(k).replaceChildren()
+   return
+ }
+ const w=Math.max(218,id('ruler').clientWidth),p=21
+ const x=v=>p+(w-2*p)*v/line.spanMm
+ const n=line.hits.length
+ let svg='<svg viewBox="0 0 '+w+' 101" fill="#afc3c5" font-size="12">'
+ svg+='<text x="0" y="20">躯干</text><text x="'+w+'" y="20" text-anchor="end">前臂</text>'
+ svg+='<path d="M'+p+' 56H'+(w-p)+'" stroke="#a4b6bb" stroke-width="2"/>'
+ for(const v of [0,line.spanMm]){
+  svg+='<rect x="'+(x(v)-5)+'" y="33" width="10" height="46" rx="3" fill="#b28770"/>'
+ }
+ const ends=[0,...line.hits.map(h=>h.offset),line.spanMm]
+ line.intervalsMm.forEach((z,i)=>{
+  if(x(z)-p>52)svg+='<text x="'+x((ends[i]+ends[i+1])/2)+'" text-anchor="middle" y="47">'+z.toFixed(2)+'</text>'
+ })
+ line.hits.forEach((hit,i)=>{
+  const c=hit.side==='outer'?'#74e4d0':'#ffbd62',cx=x(hit.offset)
+  const y=i%2?77:32
+  svg+='<path d="M'+cx+' 56V'+y+'" stroke="'+c+'" stroke-width="2"/>'
+  svg+=dot(cx,56,3.4,c)
+ })
+ id('ruler').innerHTML=svg+'</svg>'
+ id('facts').innerHTML='<b>'+mm(line.spanMm,3)+'</b> 间距　穿过 '+n+' 次　独立面 '+line.selected.length+' 个　所需至少 '+mm(line.requiredMm,3)+'　<span class="'+(line.slackMm<0?'warn':'ok')+'">余量 '+mm(line.slackMm,3)+'</span>'
+ id('cross').innerHTML=line.hits.map((a,j)=>'<li class="hit '+(a.side==='outer'?'ok':'gold')+(line.selected.includes(j)?' selected':'')+'">'+owner(a)+'　'+number(a.offset)+' mm</li>').join('')
+ id('legend').textContent='F'+number(report.frame)+' · 横向 '+mm(line.xMm,2)+' · 切向 '+mm(line.tangentMm,2)+'。按距躯干由近到远排列，带下划线的面参与间距下界。上图标注较宽的区间。'
+}
+function render(keep=false){
+ const v=row(), s=id('sample'), l=id('line')
+ const subject=v.failed?[['failed','首错子步']]:Object.keys(v.views).map(k=>[k,'剖面 F'+v.views[k].frame])
+ const locations=[['center','腹部中心'],['worst','网格最紧处']]
+ if(v.failed)locations.push(['event','首错目标点附近'])
+ options(s,subject,keep&&s.value in v.views?s.value:(v.failed?'failed':'f66'))
+ options(l,locations,v.failed?'event':'center')
+ heading()
+ picture()
+ profile()
+}
+id('count').innerHTML='<h2>'+rows.length+' 档间距　'+pairs.length+' 个版本</h2><span class="ok">'+passed+' 个完成</span>　<span class="warn">'+(pairs.length-passed)+' 个停止</span>'
+options(id('which'),rows.map((x,j)=>[j,x.design+' mm']),i)
+options(id('frame'),pose.map(n=>[n,'F'+n]),66)
+rows.forEach((line,j)=>{
+ const label=document.createElement('span')
+ label.textContent=line.design
+ label.dataset.index=j
+ id('matrix').append(label)
+ for(const k of ['free','lift']){
+  const button=document.createElement('button'),v=line[k]
+  button.textContent=v.failed?fail(v):'完成'
+  button.className=v.failed?'warn':'ok'
+  button.value=v.job
+  button.title=line.design+' mm · '+(k==='free'?'不抓取':'抓外衣')+' · '+button.textContent
+  button.setAttribute('aria-label',button.title)
+  button.onclick=()=>{i=j;style=k;render(true)}
+  id('matrix').append(button)
+ }
+})
+id('which').onchange=e=>{i=Number(e.target.value);render(true)}
+for(const k of ['free','lift'])id(k).onclick=()=>{style=k;render(true)}
+for(const k of ['front','hem'])id(k).onclick=()=>{angle=k;picture()}
+for(const k of ['target','proxy'])id(k).onclick=()=>{metric=k;profile()}
+id('line').onchange=profile
+id('sample').onchange=()=>{
+ if(!row().failed){id('frame').value=row().views[id('sample').value].frame;picture()}
+ profile()
+}
+id('frame').onchange=()=>{
+ const name='f'+id('frame').value
+ if(name in row().views)id('sample').value=name
+ picture()
+ profile()
+}
+window.addEventListener('resize',()=>{if(row().failed)picture();profile()})
+render()
+</script>
+</html>

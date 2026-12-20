@@ -1,17 +1,128 @@
+#include "nodes.h"
+#include "input.h"
+#include "constraints.h"
+#include "brush.h"
+#include "sequence_mesh.h"
+#include "pose.h"
+#include "clip_node.h"
+#include "wrap_node.h"
+#include "wrap_review.h"
 #include <pyrrha/version.h>
-
 #include <maya/MFnPlugin.h>
+#include <iterator>
 
 static_assert(MAYA_API_VERSION / 10000 == 2022, "Expected the Maya 2022 SDK");
+
+namespace
+{
+using namespace pyrrha::maya;
+
+struct Node
+{
+    const char* name;
+    MTypeId id;
+    MCreatorFunction create;
+    MInitializeFunction initialize;
+};
+const Node nodes[] = {
+    {Solver::name, Solver::id, Solver::create, Solver::initialize},
+    {Constraint::name, Constraint::id, Constraint::create, Constraint::initialize},
+    {Material::name, Material::id, Material::create, Material::initialize},
+    {Cloth::name, Cloth::id, Cloth::create, Cloth::initialize},
+    {ColliderNode::name, ColliderNode::id, ColliderNode::create, ColliderNode::initialize},
+    {WrapNode::name, WrapNode::id, WrapNode::create, WrapNode::initialize},
+    {Cache::name, Cache::id, Cache::create, Cache::initialize},
+    {ClipNode::name, ClipNode::id, ClipNode::create, ClipNode::initialize},
+};
+
+struct Command
+{
+    const char* name;
+    MCreatorFunction create;
+    MCreateSyntaxFunction syntax;
+};
+const Command commands[] = {
+    {"pyrCreateCloth", createClothCommand, nullptr},
+    {"pyrCreateCollider", createColliderCommand, nullptr},
+    {"pyrAttachCache", attachCommand, attachSyntax},
+    {"pyrAttachLayers", attachLayersCommand, attachSyntax},
+    {"pyrDetachLayers", detachLayersCommand, clothSyntax},
+    {"pyrSetMaterial", materialCommand, materialSyntax},
+    {"pyrSetWrapContacts", wrapContactsCommand, wrapContactsSyntax},
+    {"pyrBindWrap", bindWrapCommand, bindWrapSyntax},
+    {"pyrUnbindWrap", unbindWrapCommand, unbindWrapSyntax},
+    {"pyrBindRest", bindRestCommand, bindRestSyntax},
+    {"pyrCreateConstraint", createConstraintCommand, createConstraintSyntax},
+    {"pyrPickTarget", pickTargetCommand, pickTargetSyntax},
+    {"pyrRebindConstraint", rebindConstraintCommand, rebindConstraintSyntax},
+    {"pyrSetWeights", setWeightsCommand, setWeightsSyntax},
+    {"pyrClothForSelection", selectionCommand, nullptr},
+    {"pyrValidate", validateCommand, validateSyntax},
+    {"pyrCapture", captureCommand, captureSyntax},
+    {"pyrInspectLayers", inspectLayersCommand, inspectLayersSyntax},
+    {"pyrExportSequence", sequenceCommand, sequenceSyntax},
+    {"pyrBakePose", poseCommand, poseSyntax},
+    {"pyrPoseFit", fitCommand, fitSyntax},
+    {"pyrCheckFitClip", clipAuditCommand, clipAuditSyntax},
+    {"pyrPreviewFitClip", previewClipCommand, previewClipSyntax},
+    {"pyrCaptureFitClip", clipCaptureCommand, clipCaptureSyntax},
+    {"pyrCheckMapPreview", checkReceiverCommand, checkReceiverSyntax},
+};
+
+MStatus unregister(MFnPlugin& plugin, size_t numNodes, size_t numCommands)
+{
+    MStatus status;
+    while(numCommands && status) status = plugin.deregisterCommand(commands[--numCommands].name);
+    while(numNodes && status) status = plugin.deregisterNode(nodes[--numNodes].id);
+    return status;
+}
+}
 
 MStatus initializePlugin(MObject object)
 {
     MStatus status;
     MFnPlugin plugin(object, "PyrrhaPhysics", pyrrha::version(), "Any", &status);
+    if(!status) return status;
+    size_t numNodes = 0, numCommands = 0;
+    for(const auto& node : nodes)
+    {
+        status = plugin.registerNode(node.name, node.id, node.create, node.initialize);
+        if(!status) break;
+        ++numNodes;
+    }
+    if(status) for(const auto& command : commands)
+    {
+        status = plugin.registerCommand(command.name, command.create, command.syntax);
+        if(!status) break;
+        ++numCommands;
+    }
+    if(status) status = plugin.registerContextCommand("pyrPaintContext", paintContextCommand,
+                                                       "pyrBrushStroke", brushCommand, brushSyntax);
+    const bool registeredContext = status;
+    if(status) status = plugin.registerContextCommand("pyrContactContext", reviewCommand);
+    const bool registeredReview = status;
+    if(status) status = startWorkspaceWatch();
+    if(status) status = plugin.registerUI("pyrrhaCreateMenu", "pyrrhaDeleteMenu");
+    if(!status)
+    {
+        stopWorkspaceWatch();
+        if(registeredReview) plugin.deregisterContextCommand("pyrContactContext");
+        if(registeredContext) plugin.deregisterContextCommand("pyrPaintContext", "pyrBrushStroke");
+        unregister(plugin, numNodes, numCommands);
+    }
     return status;
 }
 
-MStatus uninitializePlugin(MObject)
+MStatus uninitializePlugin(MObject object)
 {
-    return MS::kSuccess;
+    pyrrha::maya::closeCapture();
+    pyrrha::maya::closeSequence();
+    pyrrha::maya::closePose();
+    pyrrha::maya::closeClipAudit();
+    pyrrha::maya::stopWorkspaceWatch();
+    MFnPlugin plugin(object);
+    auto status = plugin.deregisterContextCommand("pyrContactContext");
+    if(status) status = plugin.deregisterContextCommand("pyrPaintContext", "pyrBrushStroke");
+    if(!status) return status;
+    return unregister(plugin, std::size(nodes), std::size(commands));
 }

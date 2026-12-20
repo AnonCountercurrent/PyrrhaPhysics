@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>长袖留出姿势对照 · Pyrrha Physics</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#111416;color:#f6f7f4;font:14px/1.55 "Segoe UI","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main{width:min(1580px,96vw);margin:0 auto;padding:20px 1vw 35px}h1,h2,p{margin:0}h1{font-size:clamp(20px,2vw,27px);letter-spacing:.02em}h2{font-size:16px}
+header,nav,.tools,footer,.lead,.line,.group{display:flex;align-items:center;flex-wrap:wrap;gap:10px}header,.lead,footer,.tools{justify-content:space-between}
+header{padding-bottom:16px;border-bottom:1px solid #363c3e}.lead{margin:16px 0}.brand{font-weight:700;letter-spacing:.14em;color:#9ddccd;font-size:12px}
+small,footer,summary,.dim{color:#aeb9bb}.group{gap:5px}nav{gap:7px}nav button{padding:8px 16px}.tools{margin:12px 0}
+a{color:#9de3d3;text-decoration:none}a:hover{text-decoration:underline}button,select{cursor:pointer;color:#e6e8eb;background:#202528;border:1px solid #424b4e;border-radius:6px;font:inherit;padding:5px 10px}button:hover,select:hover{border-color:#92a9b1}button[aria-pressed=true]{background:#b3eddb;color:#112821;border-color:#b3eddb}
+label{font-size:13px;color:#bcc7cd}select{margin-left:4px}button:focus-visible,select:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid #f9c978;outline-offset:3px}
+#viewport{--cut:50%;position:relative;background:#272c2d;display:grid;grid-template-columns:1fr;isolation:isolate;aspect-ratio:3505/1660;margin:auto;width:min(100%,125vh);overflow:hidden;border-radius:7px}
+#viewport.twin{width:100%;grid-template-columns:1fr 1fr;aspect-ratio:7010/1660;gap:2px}
+figure{margin:0;position:relative;overflow:hidden;grid-area:1/1;min-width:0}figure img{display:block;width:100%;height:100%;object-fit:contain;user-select:none;pointer-events:none;transform-origin:var(--x,50%) var(--y,50%)}
+#viewport.zoom img{transform:scale(2.1)}.twin figure:last-of-type{grid-area:1/2}#viewport:not(.twin) figure:first-of-type{z-index:1;clip-path:inset(0 calc(100% - var(--cut)) 0 0)}
+#split{position:absolute;left:var(--cut);top:0;bottom:0;border-left:2px solid white;z-index:2;pointer-events:none;filter:drop-shadow(0 0 2px #15191b)}
+#split:after{content:'‹  ›';position:absolute;left:-18px;top:calc(50% - 16px);border:1px solid #fff;color:#fff;border-radius:50%;width:34px;height:34px;background:#152025da;line-height:29px;text-align:center;font:22px/29px "Segoe UI"}
+#slide{position:absolute;inset:0;width:100%;height:100%;opacity:.001;z-index:3;margin:0;cursor:ew-resize;touch-action:pan-y}#viewport:focus-within{outline:2px solid #c4f3e8}.twin #slide,.twin #split{display:none}
+.caption{position:absolute;bottom:11px;padding:4px 10px;background:#0e1316dc;border-radius:4px;font-size:13px;z-index:4;pointer-events:none}#leftCap{left:12px}#rightCap{right:12px}
+.line{justify-content:center;gap:18px;margin:9px 0 18px;font-size:13px;min-height:22px}
+.summary{display:grid;grid-template-columns:minmax(260px,1fr) 2fr;gap:32px;border-top:1px solid #3d4549;padding-top:18px}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:right;padding:6px 8px;white-space:nowrap;border-bottom:1px solid #333b40}th{color:#aeb9bb;font-weight:500}th:first-child,td:first-child{text-align:left}tr.focus{color:#adf1d9;background:#182c28}
+.em{display:block;font-size:24px;font-weight:600;color:#b3eddb;margin:5px 0 10px}.note{font-size:13px;color:#bdc7cb;max-width:50ch}#notice{color:#f9cd8c}details{font-size:13px;margin:20px 0 0;line-height:1.8}summary{cursor:pointer}
+footer{border-top:1px solid #373e42;margin-top:15px;padding-top:12px;font-size:12px}.scroll{overflow:auto}#compare{white-space:normal}
+@media(max-width:880px){.summary{grid-template-columns:1fr;gap:12px}.lead{gap:14px}label{display:flex;align-items:center}.line{margin-bottom:12px;gap:10px}.caption{font-size:11px;bottom:6px}.note{max-width:100%}nav button{padding:6px 10px}}
+</style>
+<main>
+<header><div><div class="brand">PYRRHA PHYSICS &nbsp; / &nbsp; MAYA 2022</div><h1>长袖褶皱 · 留出姿势对照</h1></div><p class="dim">Viewport 2.0　3505 × 1660　原始截图</p></header>
+<div class="lead"><nav aria-label="留出姿势" id="poses"></nav><div id="source" class="dim"></div></div>
+<div class="tools">
+<div class="group"><label>机位<select id="view"><option value="front">全件</option><option selected value="elbow">肘外侧</option><option value="inner">肘内侧</option></select></label>
+<label>灯光<select id="light"><option value="front">正面光</option><option selected value="grazing">掠射光</option></select></label></div>
+<div class="group"><label>左<select id="left"></select></label><button id="swap" title="交换左右两图" aria-label="交换左右两图">⇄</button><label>右<select id="right"></select></label></div>
+<div class="group"><button id="wipe" aria-pressed="true">滑动对照</button><button id="twin" aria-pressed="false">左右并排</button><button id="zoom" aria-pressed="false">局部放大</button></div>
+</div>
+<div id="viewport">
+<figure><img id="a" alt=""></figure><figure><img id="b" alt=""></figure>
+<div id="split"></div><input id="slide" aria-label="左右对照的分界位置" type="range" min="0" max="100" value="50">
+<div class="caption" id="leftCap"></div><div class="caption" id="rightCap"></div>
+</div>
+<div class="line"><a id="leftLink" target="_blank" rel="noopener">查看左图原件 ↗</a><span id="hint" class="dim"></span><a id="rightLink" target="_blank" rel="noopener">查看右图原件 ↗</a><span id="notice" role="alert"></span></div>
+<div class="summary">
+<aside><h2>当前镜头 · 轮廓差异</h2><span id="outline" class="em"></span><p class="note" id="compare"></p><p class="note" style="margin-top:10px" id="model"></p></aside>
+<div class="scroll"><table><thead><tr><th>低模着色</th><th>平均误差</th><th>P95</th><th>高亮区均值</th><th>误差 &gt; 20</th></tr></thead><tbody id="body"></tbody></table></div>
+</div>
+<details><summary>如何读这些结果</summary>
+<p>左、右使用同一组姿势、相机和照明。用滑杆或方向键移动分界线。开启局部放大后，移动鼠标即可同步查看两张原图的相同部位。</p>
+<p>原始蒙皮保留动画形状。修正低模使用在读取留出真值前冻结的预测几何。四种低模着色共用该几何。中立图来自静止样本，混合图由六个训练姿势驱动，直接图使用当前时刻已知的高密表面。高密参考直接显示真实解算网格。</p>
+<p>轮廓差异取与高密前景的异或面积除以并集面积。表格仅比较修正低模和高密共同可见像素，使用截图的 8 位 RGB 绝对差通道平均值，越低越好。高亮区以高密图亮度第 90 百分位为界，包含同值。贴图无法改变轮廓。表中数字与左右选择无关。</p>
+<p>全部截图均为固定测试镜头，灯光和遮挡会改变结果。四组先前采集的画面已与正式五组评价逐条核对。直接图只用于事后对照。</p></details>
+<footer><span id="viewInfo"></span><div><a id="raw">本镜头测量</a>　<a href="gallery.json">全部记录</a>　<a id="evaluation">完整留出评价</a></div></footer>
+</main>
+<script>
+"use strict";
+const data=/*GALLERY*/;
+const $=name=>document.getElementById(name);
+const title={Flex22:"屈肘 22.5°",Flex67:"屈肘 67.5°",Flex105:"屈肘 105°",Combined:"组合动作",Return90:"回到 90°"};
+const looks={skin:"原始蒙皮",plain:"修正低模 · 无图",neutral:"中立图",mixed:"六姿势混合图",direct:"同帧直接图",high:"高密参考"};
+const choices=["plain","neutral","mixed","direct"];
+const label=(id,s)=>$(id).textContent=s;
+const fmt=x=>x.toFixed(2);
+let pose="Return90";
+const viewport=$("viewport");
+function toggle(key,value){$(key).setAttribute("aria-pressed",String(value))}
+function mode(side){
+    viewport.classList.toggle("twin",side);toggle("wipe",!side);toggle("twin",side);
+    label("hint",side?"两图使用同一构图":"拖动分界线，或选中后用方向键微调");
+}
+function load(key,slot,base){
+    const img=$(slot),style=$(key).value,url=base+style+".png";
+    img.alt=title[pose]+" · "+looks[style];img.src=url;
+    label(key+"Cap",looks[style]);$(key+"Link").href=url;
+}
+function show(){
+    const c=data.cases[pose],which=$("view").value+"-"+$("light").value;
+    for(const b of $("poses").children)b.setAttribute("aria-pressed",String(b.dataset.pose===pose));
+    const row=c.results[which], src=c.root+which+"-";
+    label("source","第 "+c.frame+" 帧　屈肘 / 抬臂 / 旋转　"+c.angles.join("° / ")+"°");
+    label("notice","");load("left","a",src);load("right","b",src);
+    label("outline",fmt(row.skinOutline)+"%  →  "+fmt(row.projectedOutline)+"%");
+    const diff=row.screen.mixed.mean-row.screen.neutral.mean;
+    label("compare","从原始蒙皮到修正低模。混合图相对中立图的平均误差"+(diff>0?"增加 ":"降低 ")+Math.abs(diff).toFixed(3)+"，同帧直接图为 "+fmt(row.screen.direct.mean)+"。");
+    label("model","该姿势全件位置误差 P95 为 "+fmt(c.distance)+" mm，混合图法线误差 P95 为 "+fmt(c.angle)+"°。");
+    $("body").replaceChildren();
+    for(const key of choices){
+        const v=row.screen[key],tr=document.createElement("tr");
+        if([$("left").value,$("right").value].includes(key))tr.className="focus";
+        for(const s of [looks[key],fmt(v.mean),fmt(v.p95),fmt(row.brightError[key].mean),fmt(100*v.above20/row.visible)+"%"]){
+            const cell=document.createElement("td");cell.textContent=s;tr.append(cell);
+        }
+        $("body").append(tr);
+    }
+    label("viewInfo",c.view+"　共同可见 "+row.visible.toLocaleString("zh-CN")+" 像素");
+    $("raw").href=c.root+c.metrics;
+    $("evaluation").href="../../"+data.evaluation;
+}
+for(const [name,text] of Object.entries(title)){
+    const b=document.createElement("button");b.dataset.pose=name;b.textContent=text;
+    b.onclick=()=>{pose=name;show()};$("poses").append(b);
+}
+for(const [id,val] of [["left","mixed"],["right","high"]]){
+    for(const [name,text] of Object.entries(looks))$(id).add(new Option(text,name));
+    $(id).value=val;
+}
+for(const id of ["left","right","light","view"])$(id).onchange=show;
+for(const id of ["a","b"])$(id).onerror=()=>label("notice","找不到原图，请检查测试目录。");
+$("slide").oninput=e=>viewport.style.setProperty("--cut",e.target.value+"%");
+$("swap").onclick=()=>{const a=$("left"),b=$("right");[a.value,b.value]=[b.value,a.value];show()};
+$("zoom").onclick=()=>toggle("zoom",viewport.classList.toggle("zoom"));
+$("twin").onclick=()=>mode(true);$("wipe").onclick=()=>mode(false);
+viewport.onpointermove=e=>{
+    if(!viewport.classList.contains("zoom")||e.buttons)return;
+    const box=viewport.getBoundingClientRect();
+    let x=(e.clientX-box.left)/box.width;
+    if(viewport.classList.contains("twin"))x=(2*x)%1;
+    viewport.style.setProperty("--x",100*x+"%");
+    viewport.style.setProperty("--y",100*(e.clientY-box.top)/box.height+"%");
+};
+mode(false);show();
+</script>
+</html>

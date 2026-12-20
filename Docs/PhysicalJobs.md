@@ -1,0 +1,98 @@
+# Physical job settings and compatibility
+
+The standalone worker consumes an immutable `job.json` and its binary inputs.
+A completed independent job publishes a matching `result.json` last. The Maya cache
+reads the published positions without initializing a solver. Preserve the
+whole job directory to retain the inputs, optional diagnostics and
+[recorded contact surfaces](ContactRecording.md).
+
+## Version selection
+
+| Schema | Purpose | Physical settings |
+| --- | --- | --- |
+| 1 | Diagnostic offset | None |
+| 2 | Physical, fixed vertices | Legacy |
+| 3 | Physical with colliders | Legacy |
+| 4 | Physical with drives and optional colliders | Legacy |
+| 5 | Physical with any supported combination of streams | Explicit, diagonal FEM preconditioning |
+| 6 | Same supported physical streams | Explicit, MAS FEM preconditioning |
+| 7 | [Joint result](Layers.md) only | Two captures with matching schema 5 or 6 settings |
+
+Schemas 5 and 6 keep the previous binary layouts. A collider array requires
+`motion` and `colliderTriangles`. A drive array requires `driveStreams`.
+Only participating colliders are sampled. Missing and extra stream
+descriptors are rejected. Every physical input needs a rest frame and
+either a nonempty set of fixed vertices or soft targets.
+
+## Schemas 5 and 6
+
+- `physics.gravityY` is signed world acceleration along Y in m/s².
+  The default is −9.81. A value of zero disables gravitational acceleration.
+- `physics.selfContact` is a boolean. Disabling it permits the fabric to
+  cross itself, including disconnected patches of the same cloth. External
+  collision remains enabled.
+- `physics.colliders[i].friction` is a finite, nonnegative dimensionless
+  coefficient for contact between this collider and the active cloth.
+  The default is 0.35. The same default applies to fabric self-contact
+  and to contact between colliders.
+- The recorded solver block specifies `integrator` equal to `bdf1`,
+  `linearRelativeTolerance` equal to `1e-7` and `velocityTolerance`
+  equal to `0.005` m/s. These fields identify the supported configuration.
+  Unknown settings fail validation.
+- Schema 5 uses the diagonal method. Its original solver block is unchanged.
+  Schema 6 requires `physics.solver.femPreconditioner` to be `"mas"`.
+  The method is part of the physical input fingerprint. A job never switches
+  preconditioners automatically. Explicit choice is important because even
+  with matching tolerances, the trajectory can change.
+
+Schemas 2 through 4 retain their original physical block, gravity,
+enabled self-contact, friction of 0.35 and linear tolerance of 0.001.
+They remain readable. A new capture includes the new settings in its
+input fingerprint, so a comparison can mark an older result out of date
+even if scene parameters appear unchanged. A new solve always creates a
+new version. Preserve the published cache for exact playback. Re-running
+a GPU simulation can produce a different trajectory.
+
+## Rest-surface resolution
+
+With self-contact enabled, validate the full sheet thickness against the
+smallest altitude of every rest triangle with an edge neighbour. A shorter
+altitude implies a disjoint point/triangle or edge/edge pair within the
+thickness. An isolated triangle alone has no such pair. The comparison uses
+the captured world-space float coordinates at the start frame, including
+animated transforms. A relative band of one part per million around equality
+is reported for backend validation. Exact equality can fail initialization.
+
+`cmds.pyrValidate(physics=True, cloth=node)` rejects confirmed conflicts.
+Adding `resolution=True` requests an advisory result instead. Its last field is
+JSON containing `count`, `thicknessMm`, `selfContact` and `borderline`, with
+`minimumMm` and `worst` when applicable. `conflictFaces=True` also verifies
+the output topology at the start frame and returns `faces` as zero-based IDs.
+The manager recomputes these IDs when the artist requests selection.
+The ordinary validation, first captured sample and physical worker still
+enforce the check. Diagnostic jobs do not use it.
+
+This test leaves nonlocal self-contact, initial layer intersections and
+collider distances to the other checks. Inspect `engine.log` in the job
+directory for initialization details. The optional `physics.resolution`
+test compares six tiny scenes directly against the CUDA backend.
+
+## Test tools
+
+In a native test build, `physics.environment` runs isolated free fall,
+self-contact and sliding support experiments, including two independently
+configured surfaces. `physics.environment_worker` sends captures through
+the production worker and verifies the resulting positions and metadata.
+
+For numerical investigations, `Tests/Physics/replay.py` accepts the path
+to `PyrrhaReplayProbe.exe`, the libuipc build directory, a captured job
+directory, a new experiment directory and one or more setting groups.
+For example, `0.005,1e-7,0,mas` sets velocity tolerance, linear tolerance,
+minimum Newton iterations and FEM preconditioner. The replay tool defaults
+to diag if the fourth field is omitted. This override is specific to the probe. Each run uses a new process. The test writes raw poses
+and measurements only. It cannot mount or replace a published version.
+Use `Tests/Physics/reproducibility.py` to compare matching runs from two
+such experiments. With a separate NumPy installation,
+`Tests/Physics/hem_stability.py <project> <demoId> <new.json> <sweep> ...`
+checks actual preconditioners in engine logs, compares all pairs of
+successful lift trajectories and records failed parameter sets separately.

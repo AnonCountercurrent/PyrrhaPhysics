@@ -1,0 +1,18 @@
+global proc AEpyrColliderTemplate(string $nodeName)
+{
+    editorTemplate -beginScrollLayout;
+    editorTemplate -beginLayout "Animated Surface" -collapse 0;
+    editorTemplate -addControl "solver";
+    editorTemplate -addControl "inMesh";
+    editorTemplate -addControl "inputMatrix";
+    editorTemplate -endLayout;
+    editorTemplate -beginLayout "Contact" -collapse 0;
+    editorTemplate -label "Enabled" -addControl "enabled";
+    editorTemplate -label "Contact Radius (mm)" -addControl "radiusMm";
+    editorTemplate -label "Friction with Cloth" -addControl "friction";
+    editorTemplate -label "Drive Strength Ratio" -addControl "driveStrength";
+    editorTemplate -endLayout;
+    AEdependNodeTemplate $nodeName;
+    editorTemplate -addExtraControls;
+    editorTemplate -endScrollLayout;
+}

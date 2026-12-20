@@ -1,0 +1,201 @@
+"""Static scene controls. Refresh labels on rename, check identities before writes."""
+import math
+
+from maya import cmds
+from PySide2 import QtCore, QtWidgets
+
+from . import scene
+from .widgets import button, combo, description, row
+
+
+def identity(node):
+    if node and cmds.objExists(node):
+        return cmds.ls(node, uuid=True)[0]
+    return None
+
+
+def field():
+    value = QtWidgets.QLineEdit()
+    value.setAlignment(QtCore.Qt.AlignRight)
+    value.setMinimumWidth(60)
+    value.setSizePolicy(QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Fixed)
+    return value
+
+
+def populate(edit, value, changed):
+    if changed or not edit.hasFocus():
+        edit.setText(format(value, ".12g"))
+        edit.setModified(False)
+
+
+def write(node, expected, attr, value):
+    if not node or not expected or identity(node) != expected:
+        raise RuntimeError("对象已更换，请重新选择。")
+    plug = node+"."+attr
+    if cmds.getAttr(plug) != value:
+        if not cmds.getAttr(plug, settable=True):
+            raise RuntimeError("属性已锁定或被连接，请检查属性编辑器。")
+        cmds.setAttr(plug, value)
+
+
+class Settings(QtWidgets.QWidget):
+    def __init__(self, controller, refresh):
+        super().__init__()
+        self.controller = controller
+        self.update_scene = refresh
+        self.note = description()
+        self.note.hide()
+        self.ids = {}
+
+    def edit(self, node, key, attr, widget, minimum=None):
+        if self.controller.phase == "capture" or (isinstance(widget, QtWidgets.QLineEdit) and not widget.isModified()):
+            return
+        self.note.hide()
+        try:
+            if isinstance(widget, QtWidgets.QLineEdit):
+                widget.setModified(False)
+                value = float(widget.text().strip())
+                if not math.isfinite(value) or (minimum is not None and value < minimum):
+                    raise ValueError()
+            elif isinstance(widget, QtWidgets.QComboBox):
+                value = widget.currentData()
+            else:
+                value = widget.isChecked()
+            write(node, self.ids.get(key), attr, value)
+        except (RuntimeError, ValueError) as exc:
+            message = "请填写有限数值。" if minimum is None else "请填写不小于 {:g} 的有限数值。".format(minimum)
+            self.note.setText(str(exc) if isinstance(exc, RuntimeError) else message)
+            self.note.show()
+        finally:
+            self.update_scene(force=True)
+
+
+class Forces(Settings):
+    def __init__(self, controller, refresh):
+        super().__init__(controller, refresh)
+        self.solver = self.cloth = None
+        self.method = combo()
+        self.method.addItem("对角 · 默认", 0)
+        self.method.addItem("MAS · 多层", 1)
+        self.method.setToolTip("共享的有限元预条件器。MAS 有时能加快求解，切换可能改变褶皱。")
+        self.method.activated[int].connect(
+            lambda: self.edit(self.solver, "solver", "femPreconditioner", self.method))
+        self.gravity = field()
+        self.gravity.setToolTip("求解组共享的 Y 方向重力加速度。输入 0 可关闭重力。")
+        self.contact = QtWidgets.QCheckBox("本件自碰撞")
+        self.contact.setToolTip("关闭后允许同一件布料互穿，外部碰撞体仍有效。")
+        self.help = description("自碰撞已关闭，同一衣件的布面可以互穿。")
+        self.help.hide()
+        layout = QtWidgets.QVBoxLayout(self)
+        layout.setContentsMargins(0,0,0,0)
+        layout.addLayout(row(QtWidgets.QLabel("重力 Y · m/s²"), self.gravity))
+        layout.addLayout(row(QtWidgets.QLabel("预条件器"), self.method))
+        layout.addWidget(self.contact)
+        layout.addWidget(self.help)
+        layout.addWidget(self.note)
+        self.gravity.editingFinished.connect(lambda: self.edit(self.solver,"solver","gravityY",self.gravity))
+        self.contact.clicked.connect(lambda: self.edit(self.cloth,"cloth","selfContact",self.contact))
+
+    def refresh(self, nodes, force=False):
+        self.solver, self.cloth = nodes.get("Solver"), nodes.get("Cloth")
+        ids = {"solver": identity(self.solver), "cloth": identity(self.cloth)}
+        changed = ids != self.ids
+        if changed:
+            self.note.hide()
+        self.ids = ids
+        if not all(ids.values()):
+            self.method.setCurrentIndex(-1)
+            self.gravity.clear()
+            self.contact.setChecked(False)
+            self.help.hide()
+            return
+        self.method.setCurrentIndex(self.method.findData(cmds.getAttr(self.solver+".femPreconditioner")))
+        populate(self.gravity, cmds.getAttr(self.solver+".gravityY"), changed or force)
+        self.contact.setChecked(cmds.getAttr(self.cloth+".selfContact"))
+        self.help.setVisible(not self.contact.isChecked())
+
+
+class Colliders(Settings):
+    def __init__(self, controller, refresh):
+        super().__init__(controller, refresh)
+        self.choose_id = None
+        self.node = None
+        self.count = description()
+        self.items = combo()
+        self.items.setToolTip("同一求解组的外部碰撞体。停用会保留模型和连接。")
+        self.items.activated[int].connect(self.choose)
+        self.active = QtWidgets.QCheckBox("启用")
+        self.locate = button("选择模型", self.select_input)
+        self.radius = field()
+        self.radius.setToolTip("从碰撞表面向外的接触半径，单位为毫米。")
+        self.friction = field()
+        self.friction.setToolTip("此碰撞体与布料间的摩擦系数，无单位。0 表示无摩擦。")
+        self.friction.editingFinished.connect(
+            lambda: self.edit(self.node,"collider","friction",self.friction,0))
+        self.radius.editingFinished.connect(
+            lambda: self.edit(self.node,"collider","radiusMm",self.radius,1e-6))
+        self.active.clicked.connect(lambda: self.edit(self.node,"collider","enabled",self.active))
+        layout = QtWidgets.QVBoxLayout(self)
+        layout.setContentsMargins(0,3,0,4)
+        layout.addWidget(self.count)
+        layout.addWidget(self.items)
+        layout.addLayout(row(self.active,self.locate))
+        form = QtWidgets.QFormLayout()
+        form.setFieldGrowthPolicy(QtWidgets.QFormLayout.AllNonFixedFieldsGrow)
+        form.addRow("接触半径 · mm",self.radius)
+        form.addRow("摩擦系数",self.friction)
+        layout.addLayout(form)
+        layout.addWidget(self.note)
+        self.signature = None
+        self.hide()
+
+    def choose(self, index):
+        self.choose_id = self.items.itemData(index)
+        self.refresh(force=True)
+
+    def select_input(self):
+        node = self.node
+        if node and identity(node)==self.choose_id:
+            shapes = cmds.listConnections(node+".inMesh", source=True, destination=False, shapes=True) or []
+            if len(shapes)==1:
+                cmds.select(shapes[0],replace=True)
+                return
+        self.note.setText("请检查外物的输入网格连接。")
+        self.note.show()
+
+    def refresh(self, force=False):
+        choices = [(identity(node),node,bool(cmds.getAttr(node+".enabled"))) for node in scene.colliders()]
+        self.setVisible(bool(choices))
+        if choices != self.signature:
+            self.signature = choices
+            if self.choose_id is None and choices:
+                self.choose_id = choices[0][0]
+            self.items.clear()
+            for uid, name, enabled in choices:
+                self.items.addItem(name if enabled else "已停用 · " + name, uid)
+        index = self.items.findData(self.choose_id) if self.choose_id else -1
+        self.items.setCurrentIndex(index)
+        self.node = choices[index][1] if index>=0 else None
+        selected = self.choose_id if self.node else None
+        changed = self.ids.get("collider") != selected
+        self.ids["collider"] = selected
+        if changed:
+            self.note.hide()
+            for item in (self.radius, self.friction):
+                item.setModified(False)
+        self.count.setText("已启用 {} / {} 个碰撞体".format(sum(e for _,_,e in choices),len(choices)))
+        self.active.setEnabled(self.node is not None)
+        self.locate.setEnabled(self.node is not None)
+        enabled = bool(self.node and choices[index][2])
+        self.active.setChecked(enabled)
+        self.radius.setEnabled(enabled)
+        self.friction.setEnabled(enabled)
+        if not self.node:
+            self.radius.clear()
+            self.friction.clear()
+            if choices:
+                self.note.setText("请在列表中选择碰撞体。")
+                self.note.show()
+            return
+        for widget, attr in ((self.radius, "radiusMm"),(self.friction,"friction")):
+            populate(widget,cmds.getAttr(self.node+"."+attr),changed or force)

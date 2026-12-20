@@ -1,0 +1,13 @@
+global proc AEpyrMaterialTemplate(string $nodeName)
+{
+    editorTemplate -beginScrollLayout;
+    editorTemplate -beginLayout "Physical Material" -collapse 0;
+    editorTemplate -label "Areal Density (g/m^2)" -addControl "arealDensity";
+    editorTemplate -label "Stretch (Pa)" -addControl "stretch";
+    editorTemplate -label "Shear Parameter" -addControl "shear";
+    editorTemplate -label "Bending (N m)" -addControl "bending";
+    editorTemplate -endLayout;
+    AEdependNodeTemplate $nodeName;
+    editorTemplate -addExtraControls;
+    editorTemplate -endScrollLayout;
+}

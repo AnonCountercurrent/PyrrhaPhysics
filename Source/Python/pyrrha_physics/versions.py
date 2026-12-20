@@ -1,0 +1,378 @@
+"""Result discovery and explicit switching. Only the Maya command binds a result."""
+import os
+from pathlib import Path
+
+from maya import cmds
+from PySide2 import QtCore, QtWidgets
+
+from . import compare_run, failure, layer_failure, layer_result, layer_scene, review, scene
+
+
+class Versions(QtWidgets.QWidget):
+    inspected_face = QtCore.Signal()
+
+    def __init__(self, controller):
+        super().__init__()
+        self.controller = controller
+        self.joints = {}
+        self.sample = layer_scene.Observation()
+        self.destroyed.connect(self.sample.close)
+        self.current = ""
+        self.items = QtWidgets.QListWidget()
+        self.items.setWordWrap(True)
+        self.items.setResizeMode(QtWidgets.QListView.Adjust)
+        self.items.setTextElideMode(QtCore.Qt.ElideNone)
+        self.items.currentRowChanged.connect(self.update_buttons)
+        self.info = QtWidgets.QLabel()
+        self.info.setWordWrap(True)
+        self.info.setTextFormat(QtCore.Qt.PlainText)
+        layout = QtWidgets.QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        modes = QtWidgets.QHBoxLayout()
+        self.source = QtWidgets.QPushButton("输入")
+        self.cache = QtWidgets.QPushButton("缓存")
+        for button, enabled in ((self.source, False), (self.cache, True)):
+            button.setCheckable(True)
+            button.clicked[bool].connect(lambda checked=False, value=enabled: self.toggle(value))
+            modes.addWidget(button)
+        layout.addLayout(modes)
+        self.items.setMaximumHeight(360)
+        layout.addWidget(self.items)
+        layout.addWidget(self.info)
+        self.failures = []
+        self.failure_dialog = None
+        self.history = QtWidgets.QPushButton("失败任务…")
+        self.history.clicked.connect(lambda: self.inspect_failures())
+        self.history.setToolTip("查看当前衣件的单件及联合任务，复核首错子步。")
+        self.history.hide()
+        layout.addWidget(self.history)
+        self.mount = QtWidgets.QPushButton("挂载所选版本")
+        self.mount.clicked.connect(self.attach)
+        self.check = QtWidgets.QPushButton("核对输入")
+        self.check.clicked.connect(self.compare)
+        self.browse = QtWidgets.QPushButton("定位文件")
+        self.browse.clicked.connect(self.open_directory)
+        reload_button = QtWidgets.QPushButton("刷新")
+        reload_button.clicked.connect(self.reload)
+        layout.addWidget(self.mount)
+        self.detach = QtWidgets.QPushButton("解除两件挂载")
+        self.detach.setToolTip("两件都返回输入动画。磁盘上的版本会保留，可以撤销。")
+        self.detach.clicked.connect(self.detach_pair)
+        self.detach.hide()
+        layout.addWidget(self.detach)
+        layout.addWidget(self.check)
+        self.metrics = QtWidgets.QPushButton("查看解算指标")
+        self.metrics.clicked.connect(self.inspect)
+        self.metrics.hide()
+        layout.addWidget(self.metrics)
+        self.motion = QtWidgets.QPushButton("当前缓存停稳检查…")
+        self.motion.clicked.connect(self.check_motion)
+        self.motion.setToolTip("检查正在回放的版本。可同时选择解算输出网格的顶点。")
+        layout.addWidget(self.motion)
+        self.motion_dialog = None
+        self.comparable = {}
+        self.differences = QtWidgets.QPushButton("比较缓存版本…")
+        self.differences.setToolTip("预览当前挂载与另一版本的逐帧位移。可先在列表中选中对照版本。")
+        self.differences.clicked.connect(lambda: self.inspect_differences())
+        self.difference_dialog = None
+        layout.addWidget(self.differences)
+        self.review = review.ContactReview(controller)
+        layout.addWidget(self.review)
+        self.report = None
+        tools = QtWidgets.QHBoxLayout()
+        tools.addWidget(self.browse)
+        tools.addWidget(reload_button)
+        layout.addLayout(tools)
+        layout.addStretch(1)
+        self.labels = {}
+        self.cache_node = None
+        self.fingerprint = None
+        self.checked_backend = None
+        self.backends = {}
+
+    def expire_check(self):
+        if self.sample.fingerprints and not self.sample.current():
+            self.sample.close()
+            return True
+        return False
+
+    def checked_layers(self, capture):
+        try:
+            self.sample.reset(capture.names(), dict(capture.fingerprints))
+        except layer_result.ERRORS:
+            self.sample.close()
+
+    def detach_pair(self):
+        try:
+            target = scene.current()
+            if (not target or scene.cache_for(target) != self.cache_node or self.controller.active):
+                raise RuntimeError("当前衣件已变化或正在运行任务。")
+            review.stop()
+            cmds.pyrDetachLayers(cloth=target)
+            self.reload()
+        except RuntimeError as exc:
+            self.info.setText("解除失败 · " + str(exc))
+
+    def toggle(self, enabled):
+        try:
+            if (not self.cache_node or scene.cache_for(scene.current()) != self.cache_node or
+                    self.controller.phase == "capture"):
+                raise RuntimeError("请在采集结束后刷新当前衣件。")
+            if not enabled:
+                review.stop()
+            cmds.setAttr(self.cache_node + ".enabled", enabled)
+        except RuntimeError as exc:
+            self.info.setText("切换失败 · 请确认缓存可编辑且当前衣件未改变。")
+            self.info.setToolTip(str(exc))
+        self.review.sync()
+        self.update_buttons()
+
+    def selected(self):
+        item = self.items.currentItem()
+        return item.data(QtCore.Qt.UserRole) if item else None
+
+    def update_buttons(self, *_):
+        selected = self.selected()
+        self.history.setVisible(bool(self.failures))
+        self.history.setEnabled(self.controller.phase != "capture")
+        joint = selected in self.joints
+        bound = bool(self.cache_node and cmds.objExists(self.cache_node)
+                     and cmds.getAttr(self.cache_node + ".layerGroup"))
+        can_attach = not bound or joint
+        self.mount.setText("挂载所选两件" if joint else "挂载所选版本")
+        self.mount.setEnabled(bool(selected) and self.controller.phase != "capture" and can_attach)
+        self.mount.setToolTip("" if can_attach else "切换至独立版本前，先解除两件挂载。")
+        self.detach.setVisible(bound)
+        self.detach.setEnabled(not self.controller.active)
+        self.source.setText("本件输入" if bound else "输入")
+        self.cache.setText("本件缓存" if bound else "缓存")
+        self.check.setText("核对所选两件" if joint else ("核对当前两件" if self.current in self.joints else "核对输入"))
+        self.check.setEnabled((joint or self.current in self.backends) and not self.controller.active)
+        self.browse.setEnabled(bool(selected))
+        self.metrics.setText("查看联合间距…" if joint else "查看解算指标")
+        self.metrics.setVisible(self.backends.get(selected) == "uipc.cuda")
+        self.metrics.setEnabled(not joint or self.controller.phase != "capture")
+        enabled = bool(self.cache_node and cmds.objExists(self.cache_node)
+                       and cmds.getAttr(self.cache_node + ".enabled"))
+        self.motion.setVisible(bool(self.current))
+        self.motion.setEnabled(bool(enabled and self.current in self.backends and not self.controller.active))
+        self.differences.setVisible(bool(self.current))
+        self.differences.setEnabled(self.motion.isEnabled() and self.current in self.comparable)
+        self.source.setChecked(not enabled)
+        self.cache.setChecked(enabled)
+        for button in (self.source, self.cache):
+            button.setEnabled(bool(self.current) and self.controller.phase != "capture")
+
+    def attach(self):
+        path = self.selected()
+        if not path:
+            return
+        try:
+            target = scene.current()
+            if not target or scene.cache_for(target) != self.cache_node:
+                raise RuntimeError("当前衣件已变化，请刷新版本。")
+            review.stop()
+            if path in self.joints:
+                self.fresh(path)
+                cmds.pyrAttachLayers(path, cloth=target)
+            else:
+                cmds.pyrAttachCache(path, cloth=target)
+            self.reload()
+        except layer_result.ERRORS as exc:
+            self.info.setText("挂载失败 · " + str(exc))
+
+    def fresh(self, path):
+        old = self.joints[path]
+        if (scene.current() is None or scene.cache_for(scene.current()) != self.cache_node
+                or layer_scene.uid(scene.current()) != old.doc["clothId"]):
+            raise ValueError("衣件已更改，请刷新版本。")
+        value = layer_result.record(scene.project() / path, old.doc["clothId"])
+        if value != old:
+            raise ValueError("文件已更改，请刷新版本。")
+        return value
+
+    def compare(self):
+        try:
+            path = self.selected() if self.selected() in self.joints else self.current
+            if path in self.joints:
+                names = self.fresh(path).garments()
+                self.controller.start_layers(*names, compare=True)
+                return
+            if self.current not in self.backends:
+                raise RuntimeError("当前版本不可用，请先挂载完整缓存。")
+            self.controller.start(compare=True, physics=self.backends[self.current] == "uipc.cuda")
+        except layer_result.ERRORS as exc:
+            self.info.setText("核对失败 · " + str(exc))
+
+    def inspect(self):
+        from .report_dialog import Report
+        import shiboken2
+        selected = self.selected()
+        if not selected or self.backends.get(selected) != "uipc.cuda":
+            return
+        if self.report and shiboken2.isValid(self.report):
+            self.report.close()
+        try:
+            if selected in self.joints:
+                from .layer_plot import GapDialog
+                self.report = GapDialog(self, self.controller, self.fresh(selected), self.labels[selected])
+            else:
+                self.report = Report(self,self.controller,selected,self.labels[selected])
+            self.report.show()
+        except layer_result.ERRORS as exc:
+            self.info.setText("无法打开此版指标，请刷新版本列表。")
+            self.info.setToolTip(str(exc))
+
+    def inspect_failures(self, job_id=None):
+        from .failure_dialog import FailureDialog
+        import shiboken2
+        if self.failure_dialog and shiboken2.isValid(self.failure_dialog):
+            self.failure_dialog.close()
+            self.failure_dialog = None
+        try:
+            self.reload()
+            if job_id and not any(e.job == job_id for e in self.failures):
+                raise ValueError(failure.CHANGED)
+            history = failure.History(self.failures)
+            self.failure_dialog = FailureDialog(self, history, job_id)
+            self.failure_dialog.show()
+        except failure.ERRORS as exc:
+            self.info.setText("无法打开失败记录，请刷新后重试。" + str(exc))
+
+    def check_motion(self):
+        from . import motion
+        from .motion_dialog import MotionDialog
+        import shiboken2
+        if self.motion_dialog and shiboken2.isValid(self.motion_dialog):
+            self.motion_dialog.close()
+            self.motion_dialog = None
+        try:
+            source = motion.Source()
+            self.motion_dialog = MotionDialog(self,source,self.labels.get(source.relative,""))
+            self.motion_dialog.show()
+        except motion.ERRORS as exc:
+            self.info.setText("无法检查当前缓存。"+str(exc))
+
+    def inspect_differences(self, other_job=None):
+        from .compare_dialog import CompareDialog
+        import shiboken2
+        if self.difference_dialog and shiboken2.isValid(self.difference_dialog):
+            self.difference_dialog.close()
+            self.difference_dialog = None
+        try:
+            self.difference_dialog = CompareDialog(self, other_job)
+            self.difference_dialog.show()
+        except compare_run.ERRORS as exc:
+            self.info.setText("无法比较缓存。" + str(exc))
+        return self.difference_dialog
+
+    def open_directory(self):
+        if self.selected():
+            path = scene.project() / self.selected()
+            if path.parent.is_dir():
+                os.startfile(str(path.parent))
+
+    def reload(self):
+        selected = self.selected()
+        self.items.clear()
+        self.labels.clear()
+        self.comparable.clear()
+        self.failures.clear()
+        self.backends.clear()
+        self.joints.clear()
+        self.expire_check()
+        self.cache_node = scene.cache_for(scene.current())
+        self.current = ""
+        cloth = scene.current()
+        if not self.cache_node or not cloth:
+            self.review.bind(None, None, "")
+            self.info.setText("请先创建布料。")
+            self.update_buttons()
+            return
+        self.current = cmds.getAttr(self.cache_node + ".manifestPath") or ""
+        identity = cmds.ls(cloth, uuid=True)[0]
+        try:
+            topology = scene.validate()["topologyHash"]
+        except RuntimeError:
+            topology = None
+        project = scene.project()
+        mounted = None
+        candidates = []
+        unfinished = 0
+        for directory in (project / "cache" / "pyrrha").glob("*"):
+            path = directory / "result.json"
+            try:
+                if not path.is_file():
+                    if (directory / "job.json").is_file():
+                        doc = scene.read_json(directory / "job.json")
+                        if doc.get("clothId") == identity:
+                            unfinished += 1
+                            entry = failure.discover(directory, doc, identity)
+                            if entry:
+                                self.failures.append(entry)
+                    elif (directory / "pair.json").is_file():
+                        entry = layer_failure.discover(directory, identity)
+                        if entry:
+                            self.failures.append(entry)
+                    continue
+                doc, joint = scene.summary_entry(path, identity)
+                candidates.append((path.stat().st_mtime_ns, path, doc, joint))
+            except layer_result.ERRORS:
+                continue
+        for index, (_, path, doc, joint) in reversed(list(enumerate(sorted(candidates), 1))):
+            relative = path.relative_to(project).as_posix()
+            label = "v{:03d}".format(index)
+            self.labels[relative] = label
+            self.backends[relative] = doc["backend"]
+            if relative == self.current:
+                mounted = doc
+            compatible = doc.get("topologyHash") == topology and topology is not None
+            status = ["当前" if self.current == relative else "未挂载"]
+            partner = ""
+            if joint:
+                self.joints[relative] = joint
+                try:
+                    _, name = joint.garments()
+                    partner = layer_scene.short(layer_scene.label(name))
+                except layer_result.ERRORS:
+                    compatible = False
+                    partner = joint.peer["clothId"][:12]
+            if not compatible:
+                status.append("衣件或拓扑不匹配" if joint else "拓扑或连接不匹配")
+            elif joint:
+                matched = joint.matches(self.sample.fingerprints)
+                status.append("两件待核对" if matched is None else ("两件已核对" if matched else "联合版已过期"))
+            elif self.fingerprint and self.checked_backend == doc["backend"]:
+                matched = doc.get("inputHash") == self.fingerprint
+                status.append("已核对" if matched else "已过期")
+                if not matched and doc["schemaVersion"] in (2, 3, 4):
+                    status.append("旧版求解设置")
+            else:
+                status.append("待核对")
+            kind = "诊断"
+            if doc["backend"] == "uipc.cuda":
+                schema = doc["layers"]["memberSchema"] if joint else doc["schemaVersion"]
+                kind = ("联合" if joint else "解算") + (" MAS" if schema == 6 else " 对角")
+            title = "{} · {}    {} – {}\n{}".format(
+                label, kind, doc["startFrame"], doc["endFrame"], " · ".join(status))
+            if joint:
+                title += "\n配对  " + partner
+            item = QtWidgets.QListWidgetItem(title)
+            item.setToolTip(relative)
+            if compatible:
+                item.setData(QtCore.Qt.UserRole, relative)
+                try:
+                    self.comparable[relative] = compare_run.Version(doc)
+                except compare_run.ERRORS:
+                    pass
+            self.items.addItem(item)
+            if relative == selected:
+                self.items.setCurrentItem(item)
+        self.history.setText("失败记录 · {} 项…".format(len(self.failures)))
+        self.review.bind(cloth, mounted, self.labels.get(self.current, ""))
+        if self.current and self.current not in self.labels:
+            self.items.insertItem(0, "当前 · 缺失或已损坏\n" + Path(self.current).parent.name[:8])
+        if self.items.currentRow() < 0 and self.items.count():
+            self.items.setCurrentRow(0)
+        self.info.setText("已完成 {} 版 · 未完成 {} 项".format(len(candidates), unfinished))
+        self.update_buttons()

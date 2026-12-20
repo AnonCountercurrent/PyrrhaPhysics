@@ -1,0 +1,12 @@
+global proc AEpyrCacheTemplate(string $nodeName)
+{
+    editorTemplate -beginScrollLayout;
+    editorTemplate -beginLayout "Playback" -collapse 0;
+    editorTemplate -addControl "enabled";
+    editorTemplate -addControl "manifestPath";
+    editorTemplate -addControl "outStatus";
+    editorTemplate -endLayout;
+    AEdependNodeTemplate $nodeName;
+    editorTemplate -addExtraControls;
+    editorTemplate -endScrollLayout;
+}

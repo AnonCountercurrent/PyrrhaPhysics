@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="zh-Hans">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>前臂贴腹与衣摆抓放 · 三档跟随强度</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--ink:#edf3f5;--muted:#a1b2c1;--edge:#314050;--panel:#17232e;--good:#71e4ca;--bad:#ffb882}
+body{margin:0;background:#101922;color:var(--ink);font:14px/1.55 "Segoe UI","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main{width:min(1500px,100%);padding:26px clamp(12px,3vw,44px) 42px;margin:auto}
+h1{font-size:clamp(25px,3vw,35px);font-weight:650;margin:3px 0 8px;line-height:1.25}
+h2,h3,p{margin:0}
+h2{font-weight:600;font-size:19px}
+p,small{color:var(--muted)}
+sup{font-weight:400}
+a{color:#95d3ff}
+strong{color:var(--ink)}
+.banner,.row,.group,.note,.controls,.tools,footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.banner,.row,.note,footer{justify-content:space-between}
+.eyebrow{font-size:12px;letter-spacing:.13em;color:var(--good);font-weight:650}
+.badge{padding:8px 12px;background:#1c2d3c;border-radius:7px;color:#bad1e3}
+summary,button,select,input{cursor:pointer}
+button,select{appearance:auto;min-height:35px;border:1px solid #3c4e60;background:#1a2936;border-radius:6px;padding:6px 11px;color:var(--ink);font:inherit}
+button:hover,select:hover{border-color:#7ca4c7}
+button[aria-pressed=true]{background:#3bc4aa;color:#061c23;font-weight:650;border-color:#3bc4aa}
+:focus-visible{outline:3px solid #ffca76;outline-offset:2px}
+.controls{margin:20px 0 11px;gap:12px 28px}
+.group label,.tools label{color:var(--muted);font-size:13px;margin-right:4px}
+.tools{gap:8px 18px;justify-content:space-between;padding:11px 0;border-top:1px solid var(--edge)}
+#frames{display:flex;gap:4px;flex-wrap:wrap}
+#frames button{font-size:13px;padding:3px 7px;min-height:30px}
+#cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:6px}
+article{border:1px solid var(--edge);border-radius:10px;background:var(--panel);overflow:hidden}
+.heading{padding:13px 15px 10px}
+.heading strong{font-size:23px;font-weight:650;letter-spacing:.01em}
+.state{font-size:13px;font-weight:600;color:var(--good)}
+.failed .state,.warn{color:var(--bad)}
+.image{display:flex;align-items:center;justify-content:center;width:100%;overflow:hidden;background:#252b31;aspect-ratio:1.75;cursor:zoom-in}
+.image img{display:block;width:100%;height:100%;object-fit:cover;object-position:center}
+.failed .image{background:#141c25}
+.failed img{object-fit:contain}
+.content{padding:12px 15px 14px}
+.caption{min-height:45px;font-size:14px}
+.caption p{font-size:12px}
+dl{display:grid;grid-template-columns:1fr auto;gap:3px 9px;margin:9px 0 10px;padding-top:10px;border-top:1px solid var(--edge)}
+dt{color:var(--muted)}
+dd{margin:0;text-align:right}
+sub{font-size:11px;vertical-align:baseline}
+.line{margin:10px 0 4px;background:#121d28;border-radius:6px;padding:7px 8px 2px}
+.line svg{display:block;width:100%;height:63px}
+.line p{font-size:12px}
+footer{font-size:12px;gap:5px}
+#overview{margin:22px 0 11px}
+.matrix{display:grid;grid-template-columns:minmax(60px,1.2fr) repeat(6,minmax(0,1fr));gap:5px;text-align:center;align-items:center;margin:11px 0}
+.matrix div{font-size:13px;color:#b7c9d8}
+.matrix button{border:1px solid transparent;min-height:35px;font-size:13px;padding:4px;color:var(--good);background:#123937}
+.matrix button.wrong{color:var(--bad);background:#392e28}
+.matrix button[aria-pressed=true]{border-color:#ebf0f4;box-shadow:0 0 0 1px inset #ebf0f4}
+.matrix b{text-align:left;font-weight:600}
+details{border:1px solid var(--edge);border-radius:9px;padding:10px 15px;margin-top:14px}
+details p{max-width:1000px;margin:10px 0}
+summary{font-weight:600}
+dialog{padding:8px;border:1px solid #496479;border-radius:9px;background:#131f29;max-width:96vw;max-height:96vh}
+dialog::backdrop{background:#060b10df}
+dialog img{display:block;max-width:91vw;max-height:80vh;object-fit:contain}
+dialog .row{padding:3px 4px 10px}
+@media(max-width:950px){#cards{grid-template-columns:1fr}.caption{min-height:auto}.image{max-height:430px}.matrix{gap:4px;grid-template-columns:62px repeat(6,minmax(0,1fr))}.matrix button,.matrix div,.matrix b{font-size:11px;padding:2px 0}.group{gap:5px}.banner{align-items:flex-start}.badge{font-size:12px}.heading strong{font-size:21px}}
+@media(max-width:480px){main{padding-top:18px}.group button{font-size:13px;padding:5px 9px}.matrix{grid-template-columns:51px repeat(6,minmax(0,1fr));gap:3px}.controls{gap:10px}.matrix button{font-size:10px}h1{font-size:24px}}
+</style>
+<body>
+<main>
+<header class="banner">
+<div><div class="eyebrow">PYRRHA PHYSICS　/　MAYA 2022　·　131–132</div>
+<h1>抓起衣摆时，前臂能贴多近？</h1>
+<p>同一件上衣，同一份抓取绑定。横向比较三档前臂跟随强度。</p></div>
+<div class="badge" id="count"></div>
+</header>
+<div class="controls">
+<div class="group"><label>下摆</label><button id="off">不抓取</button><button id="on">抓起再松开</button></div>
+<div class="group" id="gaps"><label>最小缝宽 mm</label></div>
+</div>
+<div class="tools">
+<div class="group"><label for="camera">成功画面</label><select id="camera"><option value="front">正面</option><option value="end">前臂端部</option><option value="under">衣摆下方</option></select><div id="frames"></div></div>
+<div class="group"><label for="record">失败现场</label><select id="record"><option value="target">目标剖面</option><option value="proxy">代理剖面</option><option value="tracking">跟随偏差</option><option value="report">首错报告</option></select></div>
+</div>
+<section id="cards" aria-live="polite"></section>
+<section id="overview">
+<div class="note"><h2 id="matrixTitle">各缝宽结果</h2><small>成功列显示整段完成，失败列显示首错帧。点格子可切换缝宽。</small></div>
+<div id="matrix" class="matrix"></div>
+<p id="msg"></p>
+</section>
+<details><summary>如何读取这组实验</summary>
+<p>每帧 6 子步，30 fps，0 至 120 帧，822 个布点。第 20–25 帧抓紧，60–80 帧保持，85 帧解除。前臂从 36 帧进入，66–80 帧停留，100 帧退回。96 mm 表示前臂不压。手掌和另一侧前臂采用两条独立轨迹。碰撞体与布的目标距离至少为 1 mm，容差为 0.001 mm，代理最大跟随偏差为 0.5 mm。</p>
+<p>成功任务显示该版本在指定帧的 Maya 视口画面。失败任务始终显示第一个拒绝子步的原始剖面或报告，底部曲线只绘制该任务已有的完整帧。剖面中的黄线为衣片，蓝线为动画目标，粉色虚线为实际代理。目标、代理和最大偏差点分别定位。点击任意画面可看完整原图。</p>
+<p>余量等于布到对应表面的无符号最短距离减去 1 mm。负余量不能单独证明穿面。布自间隙仅在整帧复测，排除共享顶点的三角形。局部射线只表示本截面，回折时会多次穿过同一件衣服。两抓取中心点指权重为 1 的顶点 42 和 43。</p>
+<p>末窗取全衣最后 12 个帧间隔。单步位移 P95 上界、单点峰值和首尾漂移 P95 分别要求不超过 0.2、1 和 1 mm。完整解算与达到停稳线分别判读。所有强度均为本机实验值。</p>
+<a href="cases.json">打开核对后的原始数据</a></details>
+</main>
+<dialog id="light"><div class="row"><strong id="lightTitle"></strong><button id="close">关闭</button></div><img id="full" alt="完整记录"></dialog>
+<script>
+const model=%%DATA%%;
+const el = id => document.getElementById(id);
+const gaps = model.options.gaps;
+const strengths = model.columns;
+const places = {front:'正面',end:'前臂端部',under:'衣摆下方'};
+const records = {target:'目标剖面',proxy:'代理剖面',tracking:'跟随偏差',report:'首错报告'};
+let lift=true, gap=gaps.indexOf(6), frame=66, camera='front', record='target';
+const num = (v,n=3) => v==null ? '—' : v.toFixed(n);
+const fmt = v => Number(v.toFixed(3)).toString();
+const comma = n => n.toLocaleString('en-US');
+const pick = (batch,i=gap) => batch.rows[i*2+Number(lift)];
+function button(parent,title,checked,fn){
+ const b=document.createElement('button');
+ b.textContent=title;
+ b.setAttribute('aria-pressed',String(checked));
+ b.onclick=fn;
+ parent.append(b);
+ return b;
+}
+function mark(label,value,warning=false){
+ return '<dt>'+label+'</dt><dd'+(warning?' class="warn"':'')+'>'+value+'</dd>';
+}
+function curve(row){
+ const point=(i,y) => (3+314*i/120).toFixed(2)+','+(54-46*y/190).toFixed(2);
+ const data = row.heights.map((y,i)=>point(i,y)).join(' ');
+ const limit=row.first?row.first.frame:frame;
+ const x=3+314*limit/120;
+ const line='<line x1="'+x+'" y1="2" x2="'+x+'" y2="63" stroke="'+(row.first?'#ffb882':'#9fcfff')+'" stroke-dasharray="3 2"/>';
+ return '<div class="line"><p>抓取中心相对第 20 帧的升高 · mm</p><svg viewBox="0 0 320 65" preserveAspectRatio="none" aria-label="衣摆高度轨迹"><rect x="160" y="0" width="52.33" height="65" fill="#213441"/><path d="M3 54H317 M3 10H317" stroke="#33485a"/>'+line+
+ '<polyline fill="none" stroke-width="2" stroke="#65dac6" points="'+data+'"/></svg><div class="row"><small>0 帧</small><small>60–80 保持</small><small>120 帧</small></div></div>';
+}
+function image(batch,row){
+ const name=row.first?record:camera+'-'+String(frame).padStart(3,'0');
+ const url='../'+batch.gallery+'/frames/'+row.name+'-'+name+'.png';
+ const title=comma(batch.strength)+' · '+(row.first?records[record]+' · 首错帧 '+fmt(row.first.frame):places[camera]+' · 第 '+frame+' 帧');
+ return '<a class="image" href="'+url+'" title="'+title+'"><img alt="'+title+'" src="'+url+'"></a>';
+}
+function article(batch){
+ const r=pick(batch), fail=r.first;
+ const h=r.heights, arm=r.contacts.Forearm, c=fail?fail.targetMm:arm.visible.mm;
+ const title=fail?'首错 '+fmt(fail.frame)+' 帧':'完成 121 帧';
+ let caption=fail?records[record]+' · '+(fail.reason==='tracking'?'跟随超限':'余量不足')+' · 子步 '+fail.step:places[camera]+' · 第 '+frame+' 帧 · 抬高 '+num(h[frame],1)+' mm';
+ let context=fail?'此时腹部中心缝宽 '+num(fail.centerMm,2)+' mm，目标点 X 为 '+num(fail.nearestMm[0],2)+' mm':'第 80 帧抬高 '+num(h[80],1)+' mm · 第 120 帧剩余 '+num(h[120],1)+' mm';
+ let html='<article class="'+(fail?'failed':'done')+'"><div class="heading row"><div><small>前臂强度　</small><strong>'+comma(batch.strength)+'</strong></div><span class="state">'+title+'</span></div>'+ image(batch,r)+
+ '<div class="content"><div class="caption"><strong>'+caption+'</strong><p>'+context+'</p></div><dl>';
+ const prefix=fail?'首错':'全段最小';
+ html+=mark(prefix+'目标余量 mm',num(c,5),c<-.001);
+ html+=mark(prefix+'代理余量 mm',num(fail?fail.proxyMm:arm.proxy.mm,5));
+ html+=mark((fail?'首错':'最大')+'跟随偏差 mm',num(fail?fail.trackingMm:arm.tracking.mm,4));
+ html+=mark('整帧布自间隙 mm',num(r.self.mm));
+ html+=mark('射线最多穿布次数',r.layers.peak);
+ const hold=r.grip.holdRms;
+ html+=mark('保持段加权误差 mm',!lift?'关闭':fail?'未完成保持':num(hold?.mm));
+ html+=mark('松手后垂直速度 mm/s',!lift?'关闭':fail?'未到第 86 帧':num(r.velocityMmS['86'][1],1));
+ html+=mark('末窗漂移 P95 mm',fail?'无完整末窗':num(r.settle.tail.driftP95Mm)+' · '+(r.settle.tail.passed?'停稳':'未稳'),!fail&&!r.settle.tail.passed);
+ html+=mark('单步迭代峰值',r.maxIterations);
+ return html+'</dl>'+curve(r)+'<footer><a href="../../cache/pyrrha/'+r.job+'/contact.csv">子步记录</a><a href="../'+batch.study+'/study.json">复测数据</a><a href="../'+batch.source+'/lift.json">任务清单</a></footer></div></article>';
+}
+function chooseGap(i){gap=i;paint()}
+function paint(){
+ el('off').setAttribute('aria-pressed',String(!lift)); el('on').setAttribute('aria-pressed',String(lift));
+ Array.from(el('gaps').querySelectorAll('button')).forEach((b,i)=>b.setAttribute('aria-pressed',String(i===gap)));
+ const frames=model.views[camera];
+ if(!frames.includes(frame))frame=frames.reduce((a,b)=>Math.abs(a-frame)<Math.abs(b-frame)?a:b);
+ el('frames').replaceChildren();
+ for(let t of frames)button(el('frames'),String(t),t===frame,()=>{frame=t;paint()});
+ el('cards').innerHTML=strengths.map(article).join('');
+ el('cards').querySelectorAll('.image').forEach(a=>a.onclick=event=>{
+  event.preventDefault();el('lightTitle').textContent=a.title;el('full').src=a.href;
+  el('light').showModal();
+ });
+ el('matrixTitle').textContent=lift?'抓起再松开 · 各缝宽结果':'不抓取 · 各缝宽结果';
+ let matrix=el('matrix');
+ matrix.innerHTML='<div>强度</div>'+gaps.map(g=>'<div>'+g+' mm</div>').join('');
+ for(let batch of strengths){
+   const heading=document.createElement('b');heading.textContent=comma(batch.strength);matrix.append(heading);
+   gaps.forEach((v,i)=>{
+     const r=pick(batch,i),b=button(matrix,r.first?fmt(r.first.frame):'完成',i===gap,()=>chooseGap(i));
+     if(r.first)b.classList.add('wrong');
+     b.title=comma(batch.strength)+' · '+v+' mm · '+(r.first?'首错帧 '+fmt(r.first.frame):'完整解算');
+   });
+ }
+ const total = strengths.filter(b=>!pick(b).first).length;
+ const setting=gaps[gap]===96?'前臂不压，保留碰撞':'设计最小缝宽 '+gaps[gap]+' mm';
+ el('msg').textContent=setting+'。本组 '+total+' / '+strengths.length+' 档完整解算。图中蓝线标记所选帧，橙线标记停止时刻。失败曲线截至最后一个完整帧。';
+}
+el('camera').onchange=e=>{camera=e.target.value;paint()};
+el('record').onchange=e=>{record=e.target.value;paint()};
+el('off').onclick=()=>{lift=false;paint()};
+el('on').onclick=()=>{lift=true;paint()};
+el('close').onclick=()=>el('light').close();
+el('light').onclick=e=>{if(e.target===el('light'))el('light').close()};
+gaps.forEach((v,i)=>button(el('gaps'),v===96?'96 不压':String(v),false,()=>chooseGap(i)));
+el('count').textContent=strengths.reduce((s,b)=>s+b.rows.length,0)+' 次解算　/　'+strengths.reduce((s,b)=>s+b.completed,0)+' 次完成　/　'+strengths.reduce((s,b)=>s+b.images,0)+' 张原图';
+paint();
+</script></body></html>

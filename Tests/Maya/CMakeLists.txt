@@ -1,13 +1,70 @@
 set(PYRRHA_TEST_PROJECT "" CACHE PATH "Optional Maya project for integration tests")
-set(maya_app_dir "${CMAKE_CURRENT_BINARY_DIR}/maya-app")
-file(MAKE_DIRECTORY "${maya_app_dir}")
-
-add_test(NAME maya.module
-    COMMAND "${MAYA_LOCATION}/bin/mayapy.exe" -B
-            "${CMAKE_CURRENT_SOURCE_DIR}/smoke.py"
-            "${CMAKE_INSTALL_PREFIX}/PyrrhaPhysics" "${PROJECT_VERSION}"
-)
-set_tests_properties(maya.module PROPERTIES
-    TIMEOUT 90
-    ENVIRONMENT "MAYA_APP_DIR=${maya_app_dir};MAYA_MODULE_PATH=${CMAKE_INSTALL_PREFIX};MAYA_SKIP_USERSETUP_PY=1;PYTHONNOUSERSITE=1;PYRRHA_TEST_PROJECT=${PYRRHA_TEST_PROJECT}"
-)
+function(pyrrha_maya_test name script)
+    set(maya_app_dir "${CMAKE_CURRENT_BINARY_DIR}/maya-app-${name}")
+    file(MAKE_DIRECTORY "${maya_app_dir}")
+    add_test(NAME maya.${name}
+        COMMAND "${MAYA_LOCATION}/bin/mayapy.exe" -B
+                "${CMAKE_CURRENT_SOURCE_DIR}/${script}"
+                "${CMAKE_INSTALL_PREFIX}/PyrrhaPhysics" "${PROJECT_VERSION}" ${ARGN}
+    )
+    set_tests_properties(maya.${name} PROPERTIES
+        TIMEOUT 90
+        ENVIRONMENT "MAYA_APP_DIR=${maya_app_dir};MAYA_MODULE_PATH=${CMAKE_INSTALL_PREFIX};MAYA_SKIP_USERSETUP_PY=1;PYTHONNOUSERSITE=1;PYRRHA_TEST_PROJECT=${PYRRHA_TEST_PROJECT};PYTHONIOENCODING=utf-8"
+    )
+endfunction()
+pyrrha_maya_test(module smoke.py)
+pyrrha_maya_test(scene scene.py)
+pyrrha_maya_test(capture capture.py)
+pyrrha_maya_test(tasks tasks.py)
+pyrrha_maya_test(playback playback.py)
+pyrrha_maya_test(motion motion_test.py)
+pyrrha_maya_test(gap gap_test.py)
+pyrrha_maya_test(binding binding.py)
+pyrrha_maya_test(resolution resolution_test.py)
+pyrrha_maya_test(colliders colliders.py)
+pyrrha_maya_test(environment environment_settings.py)
+pyrrha_maya_test(garments garments.py)
+pyrrha_maya_test(materials materials_test.py)
+pyrrha_maya_test(constraints constraints.py)
+pyrrha_maya_test(rebind rebind.py)
+pyrrha_maya_test(brush brush.py)
+pyrrha_maya_test(wrap wrap.py)
+pyrrha_maya_test(wrap_contacts wrap_contacts.py)
+pyrrha_maya_test(wrap_paint wrap_paint.py)
+pyrrha_maya_test(wrap_remove wrap_remove.py)
+pyrrha_maya_test(sequence sequence_test.py)
+pyrrha_maya_test(poses pose_test.py)
+pyrrha_maya_test(pose_fit pose_fit_test.py)
+pyrrha_maya_test(clip_audit clip_audit_test.py)
+pyrrha_maya_test(clip_preview clip_preview_test.py)
+pyrrha_maya_test(clip_capture clip_capture_test.py)
+pyrrha_maya_test(fit_task fit_task.py)
+pyrrha_maya_test(clip_task clip_task.py)
+pyrrha_maya_test(map_task map_task.py)
+pyrrha_maya_test(material_task material_task.py)
+pyrrha_maya_test(material_single material_task.py --single)
+pyrrha_maya_test(material_seams material_task.py --seams)
+pyrrha_maya_test(atlas_task atlas_task.py)
+pyrrha_maya_test(exchange exchange_test.py)
+pyrrha_maya_test(delivery delivery_test.py)
+pyrrha_maya_test(refine_rig refine_rig.py)
+pyrrha_maya_test(sleeve_slide sleeve_slide.py)
+pyrrha_maya_test(measurements measurements.py)
+option(PYRRHA_TEST_CUDA "Test a separately staged CUDA Worker in Maya" OFF)
+if(PYRRHA_TEST_CUDA)
+    pyrrha_maya_test(physical physical.py)
+    pyrrha_maya_test(poses_gpu pose_test.py --gpu)
+    pyrrha_maya_test(baking bake_task.py)
+    pyrrha_maya_test(contact contact.py)
+    pyrrha_maya_test(grab grab.py)
+    pyrrha_maya_test(layer_task layer_task.py)
+    set_tests_properties(maya.layer_task PROPERTIES TIMEOUT 420 LABELS "cuda")
+    pyrrha_maya_test(layer_cache layer_cache.py)
+    set_tests_properties(maya.layer_cache PROPERTIES TIMEOUT 360 LABELS "cuda")
+    pyrrha_maya_test(materials_gpu materials_test.py --gpu)
+    pyrrha_maya_test(environment_gpu environment_settings.py --gpu)
+    set_tests_properties(maya.baking maya.poses_gpu maya.environment_gpu maya.physical maya.contact maya.materials_gpu maya.grab PROPERTIES TIMEOUT 540 LABELS "cuda")
+else()
+    pyrrha_maya_test(physical_capture physical.py)
+    set_property(TEST maya.physical_capture APPEND PROPERTY ENVIRONMENT "PYRRHA_CAPTURE_ONLY=1")
+endif()

@@ -1,0 +1,174 @@
+"""Static settings are shared only by their owners, and captured once."""
+from pathlib import Path
+import struct
+import sys
+
+from maya import cmds
+from fixture import expect_error, only, run
+from physical import grid, prepare
+from contact import make_tray
+from tasks import wait_for
+
+
+def record(name=None, cloth=None):
+    from pyrrha_physics import scene
+    mode = {"begin": name} if name else {"compare": True}
+    if cloth:
+        mode["cloth"] = cloth
+    cmds.pyrCapture(physics=True, **mode)
+    for i in range(100):
+        if cmds.pyrCapture(sample=True) == 5:
+            break
+    else:
+        raise AssertionError("No final frame")
+    value = cmds.pyrCapture(finish=True)
+    return scene.read_json(Path(value)) if name else value
+
+
+def start():
+    cmds.pyrCapture(compare=True, physics=True)
+    cmds.pyrCapture(sample=True)
+
+
+def test(project):
+    from pyrrha_physics import scene
+    prepare(end=5)
+    cloth, solver = only("pyrCloth"), only("pyrSolver")
+    gravity, contact = solver+".gravityY", cloth+".selfContact"
+    empty = record()
+    tray = make_tray()
+    node = cmds.pyrCreateCollider()
+    friction, enabled = node+".friction", node+".enabled"
+    method = solver+".femPreconditioner"
+    assert cmds.getAttr(method) == 0
+    for plug in (gravity, contact, friction, enabled, method):
+        name, attr = plug.split(".")
+        assert not cmds.attributeQuery(attr, node=name, connectable=True)
+        assert not cmds.getAttr(plug, keyable=True)
+    initial = record("initial")
+    assert initial["schemaVersion"] == 5
+    props = initial["physics"]
+    assert props["gravityY"] == -9.81 and props["selfContact"] is True
+    assert props["solver"]["linearRelativeTolerance"] == 1e-7
+    assert props["colliders"][0]["friction"] == 0.35
+    assert scene.colliders(active_only=True) == [node]
+    original = initial["inputHash"]
+    assert original != empty
+    for attr, new in ((friction, 0), (gravity, 0), (contact, False), (enabled, False), (method, 1)):
+        start()
+        cmds.setAttr(attr, new)
+        expect_error(lambda: cmds.pyrCapture(sample=True))
+        assert record() != original
+        cmds.undo()
+        assert record() == original
+        cmds.redo()
+        assert record() != original
+        cmds.undo()
+    start()
+    changed = cmds.createNode("pyrCollider")
+    expect_error(lambda: cmds.pyrCapture(sample=True))
+    cmds.delete(changed)
+    cmds.setAttr(enabled, False)
+    assert not scene.colliders(active_only=True) and record() == empty
+    start()
+    cmds.setAttr(enabled, True)
+    expect_error(lambda: cmds.pyrCapture(sample=True))
+    cmds.setAttr(enabled, False)
+    cmds.setAttr(friction, 0.71)
+    cmds.setAttr(tray + ".translateX", 90)
+    assert record() == empty
+    src = cmds.connectionInfo(node+".inMesh", sourceFromDestination=True)
+    cmds.disconnectAttr(src, node+".inMesh")
+    assert record() == empty
+    cmds.setAttr(enabled, True)
+    expect_error(lambda: cmds.pyrValidate(physics=True))
+    cmds.pyrValidate()
+    cmds.connectAttr(src, node+".inMesh")
+    cmds.setAttr(gravity, -4.905)
+    cmds.setAttr(contact, False)
+    baseline = record()
+    cmds.setAttr(method,1)
+    doc = record("changed")
+    assert doc["schemaVersion"] == 6 and doc["inputHash"] != baseline
+    assert doc["physics"]["solver"]["femPreconditioner"] == "mas"
+    assert doc["physics"]["gravityY"] == -4.905
+    assert doc["physics"]["selfContact"] is False
+    assert doc["physics"]["colliders"][0]["friction"] == 0.71
+    other = grid(2, 2, "prop", height_cm=-20)
+    inactive = cmds.pyrCreateCollider()
+    cmds.setAttr(inactive + ".enabled", False)
+    assert record() == doc["inputHash"]
+    for ext, kind in (("ma","mayaAscii"), ("mb","mayaBinary")):
+        path = (project/("settings." + ext)).as_posix()
+        cmds.file(rename=path)
+        cmds.file(save=True, force=True, type=kind)
+        cmds.file(new=True, force=True)
+        cmds.file(path, open=True, force=True)
+        assert cmds.getAttr(method) == 1
+        assert scene.colliders(active_only=True) == [node]
+        assert len(scene.colliders()) == 2 and record() == doc["inputHash"]
+    cmds.currentTime(1)
+    grid(name="shirt", height_cm=120)
+    second = cmds.pyrCreateCloth()
+    cache = scene.cache_for(second)
+    result = cmds.listConnections(cache + ".resultShape", shapes=True)[0]
+    cmds.select(result + ".vtx[0]")
+    cmds.pyrBindRest(cloth=second)
+    first = record(cloth=cloth)
+    assert first == doc["inputHash"]
+    second_doc = record("other", second)
+    assert second_doc["schemaVersion"] == 6
+    assert second_doc["physics"]["selfContact"] is True
+    assert second_doc["physics"]["gravityY"] == -4.905
+    assert second_doc["physics"]["colliders"] == doc["physics"]["colliders"]
+    cmds.setAttr(gravity, 0)
+    assert record(cloth=cloth) != first and record(cloth=second) != second_doc["inputHash"]
+
+
+def gpu(project):
+    from pyrrha_physics import tasks, scene
+    prepare(end=8)
+    gravity = only("pyrSolver") + ".gravityY"
+    cmds.setAttr(gravity, 0)
+    cmds.setAttr(only("pyrCloth") + ".selfContact", False)
+    make_tray()
+    node = cmds.pyrCreateCollider()
+    cmds.setAttr(node + ".friction", 0.12)
+    controller = tasks.instance()
+    controller.start(physics=True)
+    wait_for(controller, 240000)
+    assert controller.phase == "complete", controller.message
+    root = controller.directory
+    doc = scene.read_json(root/"result.json")
+    assert doc["schemaVersion"] == 5 and doc["physics"]["colliders"][0]["friction"] == 0.12
+    assert doc["physics"]["gravityY"] == 0 and not doc["physics"]["selfContact"]
+    points = (root/"output/positions.bin").read_bytes()
+    deviation = max(abs(0.30 - y) for x,y,z in struct.iter_unpack("<3f",points))
+    assert deviation < 1e-6, deviation
+    print("Peak Y deviation with zero gravity (m)", deviation)
+    cmds.setAttr(only("pyrSolver")+".femPreconditioner",1)
+    controller.start(physics=True)
+    wait_for(controller, 240000)
+    assert controller.phase == "complete", controller.message
+    version = scene.result_summary(controller.directory/"result.json", doc["clothId"])
+    assert version["schemaVersion"] == 6 and version["inputHash"] != doc["inputHash"]
+    assert version["physics"]["solver"]["femPreconditioner"] == "mas"
+    for job in (controller.directory,root,controller.directory):
+        cmds.pyrAttachCache((job/"result.json").relative_to(project).as_posix())
+        cmds.currentTime(4)
+        assert cmds.getAttr(only("pyrCache")+".outStatus") == "cache"
+    cmds.setAttr(node + ".enabled", False)
+    cmds.setAttr(gravity, -9.81)
+    controller.start(physics=True)
+    wait_for(controller, 240000)
+    assert controller.phase == "complete", controller.message
+    root = controller.directory
+    doc = scene.read_json(root/"result.json")
+    assert "contactSurfaces" not in doc and "colliders" not in doc["physics"]
+    assert not (root/"input/motion.bin").exists()
+    points = (root/"output/positions.bin").read_bytes()
+    assert min(y for x,y,z in struct.iter_unpack("<3f",points)) < 0.10
+
+
+if __name__ == "__main__":
+    run(gpu if "--gpu" in sys.argv else test)

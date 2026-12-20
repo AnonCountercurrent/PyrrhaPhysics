@@ -1,0 +1,714 @@
+"""Docked view of the scene graph and the session's current task."""
+import os
+
+from maya import cmds, mel, OpenMayaUI
+from PySide2 import QtCore, QtWidgets
+import shiboken2
+
+from . import paint, review, scene, tasks, wrap_scene, resolution
+from .wraps import Wraps
+from .materials import Materials
+from .constraints import Constraints
+from .environment import Forces, Colliders, identity
+from .widgets import button, combo, description, row
+from .versions import Versions
+from .output import Output
+from .watch import InputWatch
+
+CONTROL = "PyrrhaPhysicsWorkspaceControl"
+_view = None
+
+
+def show():
+    if cmds.workspaceControl(CONTROL, exists=True):
+        cmds.workspaceControl(CONTROL, edit=True, restore=True)
+    else:
+        cmds.workspaceControl(CONTROL, label="Pyrrha Physics", retain=False,
+                              dockToMainWindow=("right", True), initialWidth=360,
+                              minimumWidth=230, loadImmediately=True,
+                              uiScript="from pyrrha_physics import manager; manager.restore()")
+    if _view and shiboken2.isValid(_view):
+        _view.refresh(force=True)
+        _view.setFocus()
+    return _view
+
+
+def restore():
+    global _view
+    from . import load_plugin
+    if not cmds.pluginInfo("PyrrhaMaya", query=True, loaded=True):
+        load_plugin()
+    parent = OpenMayaUI.MQtUtil.getCurrentParent()
+    if _view and shiboken2.isValid(_view) and _view.parent() is not None:
+        return
+    _view = Manager()
+    OpenMayaUI.MQtUtil.addWidgetToMayaLayout(int(shiboken2.getCppPointer(_view)[0]), int(parent))
+
+
+def close():
+    global _view
+    review.stop()
+    if cmds.workspaceControl(CONTROL, exists=True):
+        cmds.deleteUI(CONTROL)
+    _view = None
+
+
+def number():
+    widget = QtWidgets.QSpinBox()
+    widget.setRange(-2147483648, 2147483647)
+    widget.setKeyboardTracking(False)
+    widget.setSizePolicy(QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Fixed)
+    widget.setMinimumWidth(62)
+    return widget
+
+
+def connected(address, upstream=True):
+    items = cmds.listConnections(address, source=upstream, destination=not upstream,
+                                 shapes=True) or []
+    return items[0] if len(items) == 1 else None
+
+
+def scene_nodes(cloth=None):
+    cloth = cloth or scene.current()
+    if not cloth:
+        return {}
+    cache = scene.cache_for(cloth)
+    nodes = {"Solver": connected(cloth + ".solver"), "Cloth": cloth,
+             "Material": scene.material_for(cloth),
+             "Input": connected(cloth + ".inMesh"), "Cache": cache,
+             "Output": connected(cache + ".resultShape") if cache else None}
+    for index, node in enumerate(scene.constraints(cloth), 1):
+        nodes["约束 {}".format(index)] = node
+        if cmds.getAttr(node + ".constraintType") != 0:
+            nodes["控制 {}".format(index)] = scene.target_for(node)
+    for index, body in enumerate(scene.colliders(), 1):
+        nodes["碰撞 {}".format(index)] = body
+        nodes["目标 {}".format(index)] = connected(body + ".inMesh")
+    return nodes
+
+
+class Manager(QtWidgets.QWidget):
+    SETUP, MATERIALS, CONSTRAINTS, SIMULATION, CACHE, WRAP, OUTPUT = range(7)
+
+    def __init__(self):
+        super().__init__()
+        self.setObjectName("PyrrhaPhysicsManager")
+        self.controller = tasks.instance()
+        self.nodes = {}
+        self.signature = None
+        self.selection_key = None
+        self.watch = InputWatch()
+        self.destroyed.connect(self.watch.close)
+        self.destroyed.connect(review.stop)
+        self.tree_items = {}
+        layout = QtWidgets.QVBoxLayout(self)
+        layout.setContentsMargins(8, 8, 8, 8)
+        self.heading = description()
+        layout.addLayout(row(self.heading, button("定位", self.select_solver)))
+        self.cloth_box = combo()
+        self.cloth_box.setToolTip("选择当前衣件。在运行页可将两件衣服一起解算。")
+        self.cloth_box.activated[int].connect(self.switch_cloth)
+        layout.addWidget(self.cloth_box)
+        self.tabs = QtWidgets.QTabWidget()
+        self.tabs.setUsesScrollButtons(True)
+        self.tabs.tabBar().setStyleSheet("QTabBar::tab { padding: 3px 6px }")
+        layout.addWidget(self.tabs, 1)
+        self._setup_page()
+        self.materials = Materials(self.refresh)
+        self.page("Materials").addWidget(self.materials)
+        self.constraints = Constraints(self.refresh)
+        self.page("Constraints").addWidget(self.constraints)
+        self._simulation_page()
+        self._cache_page()
+        self.wraps = Wraps(self.controller,self.refresh)
+        self.page("Wrap").addWidget(self.wraps)
+        self.output = Output(self.controller,self.versions,lambda:self.tabs.setCurrentIndex(self.CACHE))
+        self.page("Output").addWidget(self.output)
+        self.wraps.export_result.clicked.connect(lambda:self.open_output(self.wraps.node))
+        self.current = description()
+        self.progress = QtWidgets.QProgressBar()
+        self.status = description()
+        self.cancel = button("取消", self.controller.cancel)
+        self.log = button("任务目录", self.open_job)
+        layout.addWidget(self.current)
+        layout.addWidget(self.status)
+        self.jump = button("跳到问题帧",lambda:self.locate_issue(True))
+        self.pick_issue = button("定位输入",lambda:self.locate_issue(False))
+        layout.addLayout(row(self.jump,self.pick_issue))
+        self.inspect_issue = button("复核首错子步…", self.open_failure)
+        layout.addWidget(self.inspect_issue)
+        layout.addWidget(self.progress)
+        layout.addLayout(row(self.log, self.cancel))
+        self.tabs.currentChanged.connect(self.tab_changed)
+        self.controller.changed.connect(self.task_changed)
+        self.controller.ended.connect(self.finished)
+        self.controller.probe.changed.connect(self.availability)
+        self.availability()
+        if not self.controller.probe.device and not self.controller.active:
+            self.controller.probe.start()
+        self.timer = QtCore.QTimer(self)
+        self.timer.timeout.connect(self.refresh)
+        self.timer.start(350)
+        self.refresh(force=True)
+        painted = paint.current()
+        if painted:
+            self.tabs.setCurrentIndex(self.WRAP if cmds.nodeType(painted)=="pyrWrap" else self.CONSTRAINTS)
+        self.task_changed()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if not hasattr(self, "tabs"):
+            return
+        narrow = event.size().width() < max(390, 23 * self.fontMetrics().height())
+        labels = (("配置", "材质", "约束", "运行", "缓存", "回绑", "输出") if narrow else
+                  ("Setup", "Materials", "Constraints", "Simulation", "Cache", "Wrap", "Output"))
+        for index, name in enumerate(labels):
+            self.tabs.setTabText(index, name)
+
+    def page(self, name):
+        scroll = QtWidgets.QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QtWidgets.QFrame.NoFrame)
+        container = QtWidgets.QWidget()
+        layout = QtWidgets.QVBoxLayout(container)
+        layout.setContentsMargins(5, 8, 5, 5)
+        scroll.setWidget(container)
+        self.tabs.addTab(scroll, name)
+        return layout
+
+    def _setup_page(self):
+        page = self.page("Setup")
+        self.tree = QtWidgets.QTreeWidget()
+        self.tree.setHeaderLabels(["场景关系", "对象"])
+        self.tree.setRootIsDecorated(False)
+        self.tree.setColumnWidth(0, self.fontMetrics().horizontalAdvance("场景关系") + 22)
+        self.tree.itemClicked.connect(self.select_item)
+        self.tree.itemDoubleClicked.connect(self.edit_item)
+        self.tree.setMaximumHeight(self.fontMetrics().height() * 10)
+        page.addWidget(self.tree)
+        page.addWidget(description("选择一个已三角化的网格。单击定位，双击编辑属性。"))
+        self.create = button("创建布料", self.create_cloth)
+        page.addWidget(self.create)
+        self.add_collider = button("创建碰撞体", self.create_collider)
+        self.add_collider.setToolTip("选择身体或道具的三角网格。按子步采集动画，软约束跟随目标。")
+        page.addWidget(self.add_collider)
+        self.collisions = Colliders(self.controller, self.refresh)
+        page.addWidget(self.collisions)
+        self.pin_help = description("回到起始帧，切换至输入，选中要固定的顶点。")
+        self.bind = button("绑定静止帧与固定点", self.bind_rest)
+        page.addWidget(self.pin_help)
+        page.addWidget(self.bind)
+        self.unpinned = button("绑定静止帧 · 无硬固定点", lambda: self.bind_rest(free=True))
+        self.unpinned.setToolTip("依靠动画跟随或软约束支撑衣件。会移除该件既有的世界硬固定点。")
+        page.addWidget(self.unpinned)
+        page.addStretch(1)
+
+    def _simulation_page(self):
+        page = self.page("Simulation")
+        self.mode = QtWidgets.QComboBox()
+        self.mode.addItems(["数据诊断", "布料解算 · CUDA"])
+        self.mode.currentIndexChanged.connect(self.mode_changed)
+        page.addWidget(self.mode)
+        self.start = number()
+        self.end = number()
+        for widget in (self.start, self.end):
+            widget.editingFinished.connect(self.edit_range)
+        form = QtWidgets.QFormLayout()
+        form.setFieldGrowthPolicy(QtWidgets.QFormLayout.AllNonFixedFieldsGrow)
+        form.addRow("起始帧", self.start)
+        form.addRow("结束帧", self.end)
+        self.quality = combo()
+        for count, label in ((2,"快测"),(4,"预览"),(6,"标准"),(8,"精细")):
+            self.quality.addItem("{} · {} 子步".format(label,count),count)
+        self.quality.addItem("自定义",None)
+        self.quality.setToolTip("只调整每帧子步数。提高子步数后仍需检查收敛和接触间隙。")
+        self.quality.activated[int].connect(self.set_quality)
+        self.quality_label = QtWidgets.QLabel("质量")
+        form.addRow(self.quality_label,self.quality)
+        self.substeps = number()
+        self.substeps.setRange(1, 128)
+        self.substeps.editingFinished.connect(self.edit_substeps)
+        self.steps_label = QtWidgets.QLabel("每帧子步")
+        form.addRow(self.steps_label, self.substeps)
+        page.addLayout(form)
+        self.forces = Forces(self.controller, self.refresh)
+        page.addWidget(self.forces)
+        self.range_button = button("取播放范围", self.playback_range)
+        page.addWidget(self.range_button)
+        self.check_label = description("创建布料后检查场景。")
+        page.addWidget(self.check_label)
+        self.check_button = button("检查", self.validate)
+        page.addWidget(self.check_button)
+        self.dense = self.dense_status = None
+        self.dense_button = button("到起始帧并选择过密面", self.select_dense)
+        self.dense_button.hide()
+        page.addWidget(self.dense_button)
+        page.addSpacing(16)
+        self.explanation = description()
+        page.addWidget(self.explanation)
+        self.run_button = button("运行诊断", self.submit)
+        page.addWidget(self.run_button)
+        self.joint = button("联合解算两件…", self.open_layers)
+        self.joint.setToolTip("选另一件衣服，检查起始间距，在同一次解算中处理相互碰撞。")
+        self.layer_dialog = None
+        page.addWidget(self.joint)
+        self.device = description()
+        page.addWidget(self.device)
+        page.addStretch(1)
+
+    def open_layers(self):
+        from .layer_dialog import JointDialog
+        cloth = scene.current()
+        if not cloth or self.controller.active:
+            return
+        self.edit_range()
+        self.edit_substeps()
+        if self.layer_dialog and shiboken2.isValid(self.layer_dialog):
+            self.layer_dialog.close()
+        try:
+            self.layer_dialog = JointDialog(self, self.controller, cloth)
+            self.layer_dialog.show()
+        except (RuntimeError, ValueError) as exc:
+            self.status.setText(str(exc))
+
+    def availability(self):
+        probe = self.controller.probe
+        ready = bool(probe.device)
+        for widget in (self.bind, self.unpinned, self.pin_help, self.mode):
+            widget.setVisible(ready)
+        if not ready:
+            self.mode.setCurrentIndex(0)
+        self.device.setText(probe.device or ("CUDA 不可用 · " + probe.issue if probe.issue else ""))
+        self.device.setVisible(bool(self.device.text()))
+        self.mode_changed()
+
+    def clear_resolution(self):
+        if self.dense_status and self.status.text() == self.dense_status:
+            self.status.clear()
+        self.dense = self.dense_status = None
+        self.dense_button.hide()
+        self.check_label.setToolTip("")
+
+    def mode_changed(self, *_):
+        self.clear_resolution()
+        solve = self.mode.currentIndex() == 1
+        self.forces.setVisible(solve)
+        self.quality.setVisible(solve)
+        self.quality_label.setVisible(solve)
+        self.substeps.setVisible(solve)
+        self.steps_label.setVisible(solve)
+        self.check_label.setText("请检查当前帧和输入。")
+        self.explanation.setText(
+            "起始帧为自然形态，初速度为零。硬固定点保持世界位置。用跟随权重指定由输入动画驱动的区域。"
+            if solve else "诊断按帧增加高度，用于检查数据传递，不模拟布料。")
+        self.run_button.setText("解算" if solve else "运行诊断")
+        self.joint.setVisible(solve and self.cloth_box.count() > 1 and bool(self.nodes.get("Cloth")))
+
+    def bind_rest(self, free=False):
+        try:
+            count = cmds.pyrBindRest(cloth=self.nodes["Cloth"], **({"noFixed": True} if free else {}))
+            self.refresh(force=True)
+            self.mode.setCurrentIndex(1)
+            self.tabs.setCurrentIndex(self.CONSTRAINTS if free else self.SIMULATION)
+            self.status.setText("已绑定静止帧 · 无硬固定点" if free else "已绑定 {} 个世界固定点".format(count))
+        except RuntimeError as exc:
+            self.status.setText("绑定失败 · " + str(exc))
+
+    def set_quality(self,index):
+        steps = self.quality.itemData(index)
+        if steps:
+            self.substeps.setValue(steps)
+            self.edit_substeps()
+        else:
+            self.substeps.setFocus()
+            self.substeps.selectAll()
+        self.sync_quality()
+
+    def sync_quality(self):
+        index = self.quality.findData(self.substeps.value())
+        self.quality.setCurrentIndex(index if index>=0 else self.quality.count()-1)
+
+    def edit_substeps(self):
+        solver = self.nodes.get("Solver")
+        if solver and self.controller.phase != "capture":
+            address = solver + ".substeps"
+            if cmds.getAttr(address) != self.substeps.value():
+                try:
+                    cmds.setAttr(address,self.substeps.value())
+                except RuntimeError as exc:
+                    self.status.setText("请检查子步数是否可编辑。")
+                    self.status.setToolTip(str(exc))
+                self.refresh(force=True)
+
+    def _cache_page(self):
+        page = self.page("Cache")
+        self.versions = Versions(self.controller)
+        self.versions.inspected_face.connect(self.inspected_face)
+        page.addWidget(self.versions)
+        self.output_link = button("输出变形序列…",lambda:self.open_output(self.nodes.get("Cloth")))
+        page.addWidget(self.output_link)
+
+    def open_output(self,node=None,poses=False):
+        self.refresh(force=True)
+        self.output.mode.setCurrentIndex(int(poses))
+        self.tabs.setCurrentIndex(self.OUTPUT)
+        self.output.refresh()
+        if node and self.controller.phase!="capture":
+            page = self.output.poses if poses else self.output
+            page.choose(node)
+
+    def switch_cloth(self, index):
+        node = self.cloth_box.itemData(index)
+        if node and self.controller.phase != "capture":
+            scene.choose(node)
+            self.refresh(force=True)
+
+    def select_solver(self):
+        if self.nodes.get("Solver"):
+            cmds.select(self.nodes["Solver"], replace=True)
+
+    def select_item(self, item, column):
+        target = self.nodes.get(item.text(0))
+        if target and cmds.objExists(target):
+            cmds.select(target, replace=True)
+
+    def edit_item(self, item, column):
+        self.select_item(item, column)
+        mel.eval("openAEWindow")
+
+    def create_cloth(self):
+        from .menu import create_cloth
+        try:
+            create_cloth()
+            self.refresh(force=True)
+        except RuntimeError as exc:
+            self.status.setText(str(exc))
+
+    def create_collider(self):
+        from .menu import create_collider
+        try:
+            node = create_collider()
+            self.collisions.choose_id = identity(node)
+            self.refresh(force=True)
+            self.status.setText("碰撞体 · " + node)
+        except RuntimeError as exc:
+            self.status.setText(str(exc))
+
+    def edit_range(self):
+        if self.nodes.get("Solver") and self.controller.phase != "capture":
+            scene.change_range(self.start.value(), self.end.value())
+            self.refresh(force=True)
+
+    def playback_range(self):
+        import math
+        scene.change_range(math.floor(cmds.playbackOptions(q=True, minTime=True)),
+                           math.floor(cmds.playbackOptions(q=True, maxTime=True)))
+        self.refresh(force=True)
+
+    def select_dense(self):
+        if self.controller.active or self.dense is None:
+            return
+        try:
+            info = self.dense.select()
+            self.dense_status = "已选中 {} 个过密面 · 第 {} 帧".format(info["count"], info["start"])
+            self.status.setText(self.dense_status)
+        except RuntimeError as exc:
+            self.clear_resolution()
+            self.check_label.setText(str(exc))
+
+    def validate(self):
+        self.clear_resolution()
+        solve = self.mode.currentIndex() == 1
+        try:
+            info = resolution.inspect() if solve else scene.validate()
+            if solve and info["count"]:
+                self.dense = resolution.Location(info)
+                self.check_label.setText("检查未通过 · {}\n{}".format(
+                    info["source"].rsplit("|", 1)[-1], resolution.summary(info)))
+                self.check_label.setToolTip(info["source"])
+                self.dense_button.show()
+                return False
+        except RuntimeError as exc:
+            self.check_label.setText("检查未通过 · " + scene.guidance(str(exc)))
+            return False
+        self.check_label.setText("{} · {} 帧 · {} 点 · {} 面\n当前帧检查通过，采集时逐帧核对拓扑。".format(
+            info["cloth"], info["end"] - info["start"] + 1, info["vertices"], info["triangles"]))
+        if self.mode.currentIndex() == 1:
+            count = len(scene.colliders(active_only=True))
+            text = "\n重力 Y {:g} m/s² · 自碰撞{} · {} 子步\n已启用 {} / {} 个碰撞体".format(
+                cmds.getAttr(self.nodes["Solver"] + ".gravityY"),
+                "开" if cmds.getAttr(self.nodes["Cloth"] + ".selfContact") else "关",
+                self.substeps.value(), count, len(scene.colliders()))
+            method = "MAS" if cmds.getAttr(self.nodes["Solver"] + ".femPreconditioner") else "对角"
+            if count:
+                text += " · 跟随上限 0.5\u00a0mm"
+            text += "\n预条件器 " + method + (" · 切换方法可能改变褶皱" if method == "MAS" else "")
+            sizes = resolution.summary(info)
+            if sizes:
+                text += "\n" + sizes
+                self.check_label.setToolTip(info["source"] + "\n此检查只覆盖相邻面的局部距离。")
+            self.check_label.setText(self.check_label.text() + text)
+        return True
+
+    def submit(self):
+        self.edit_range()
+        if self.validate():
+            try:
+                self.controller.start(physics=self.mode.currentIndex() == 1)
+            except (RuntimeError, OSError) as exc:
+                self.status.setText(str(exc))
+
+    def tab_changed(self, index):
+        if index==self.OUTPUT:
+            self.output.refresh()
+        if index == self.WRAP:
+            self.wraps.refresh(self.nodes.get("Cloth"))
+        if index == self.CONSTRAINTS:
+            self.constraints.refresh(self.nodes.get("Cloth"), force=True)
+        if index == self.MATERIALS:
+            self.materials.refresh(self.nodes.get("Cloth"), self.nodes.get("Material"), force=True)
+        if index == self.CACHE:
+            self.versions.reload()
+        else:
+            review.stop()
+
+    def inspected_face(self):
+        # Selecting a peer's face in a report must not invalidate the report.
+        self.selection_key = tuple(cmds.ls(selection=True, long=True, objectsOnly=True) or [])
+
+    def refresh(self, force=False):
+        if not force and (not self.isVisible() or self.controller.phase == "capture"):
+            return
+        choices = scene.garments()
+        selection = tuple(cmds.ls(selection=True, long=True, objectsOnly=True) or [])
+        if self.selection_key != selection and self.controller.phase != "capture":
+            self.selection_key = selection
+            selected_cloth = cmds.pyrClothForSelection()
+            if not selected_cloth:
+                linked = wrap_scene.selected(selection)
+                selected_cloth = wrap_scene.source(linked,"cloth") if linked else None
+            if selected_cloth and selected_cloth in choices:
+                scene.choose(selected_cloth)
+        nodes = scene_nodes()
+        solver = nodes.get("Solver")
+        values = tuple(cmds.getAttr(solver + "." + attr) for attr in ("startFrame", "endFrame", "substeps")) if solver else ()
+        signature = (nodes, choices, values, scene.project(), cmds.file(query=True, sceneName=True))
+        changed = signature != self.signature or self.watch.changed
+        if self.versions.expire_check() and not (force or changed):
+            self.versions.reload()
+        if changed:
+            self.versions.fingerprint = None
+            self.watch.reset(nodes)
+        if force or changed:
+            if self.nodes.get("Cloth") != nodes.get("Cloth") and paint.current():
+                active = nodes.get("Cloth")
+                if not active or paint.current() not in [active] + scene.constraints(active) + wrap_scene.bindings(active):
+                    paint.stop()
+            self.nodes, self.signature = nodes, signature
+            self.heading.setText("Solver   " + (solver or ("请选择衣件" if choices else "未配置")))
+            self.cloth_box.clear()
+            if not nodes:
+                self.cloth_box.addItem("请选择衣件", None)
+            for choice in choices:
+                self.cloth_box.addItem("当前衣件 · " + choice, choice)
+            self.cloth_box.setCurrentIndex(max(0, self.cloth_box.findData(nodes.get("Cloth"))))
+            self.cloth_box.setVisible(len(choices) > 1)
+            self.clear_resolution()
+            self.check_label.setText("请检查当前帧和输入。" if solver else "创建或选择布料后检查场景。")
+            self.current.setText("当前回放    输入动画")
+            self.tree.clear()
+            self.tree_items.clear()
+            for kind, node in nodes.items():
+                item = QtWidgets.QTreeWidgetItem([kind, node or "缺失"])
+                self.tree.addTopLevelItem(item)
+                self.tree_items[kind] = item
+            if values:
+                self.start.setValue(values[0])
+                self.end.setValue(values[1])
+                self.substeps.setValue(values[2])
+                self.sync_quality()
+                bound = cmds.getAttr(nodes["Cloth"] + ".restTopology")
+                if bound:
+                    count = (0 if cmds.getAttr(nodes["Cloth"] + ".noFixed")
+                             else len(cmds.getAttr(nodes["Cloth"] + ".fixedVertices") or []))
+                    frame = cmds.getAttr(nodes["Cloth"] + ".restFrame")
+                    self.pin_help.setText("静止帧 {} · {} 个世界固定点。重新绑定请先切到输入。".format(frame, count))
+                else:
+                    self.pin_help.setText("回到起始帧，切换至输入，选中要固定的顶点。")
+            self.controls()
+            self.versions.reload()
+        self.forces.refresh(nodes, force=force or changed)
+        self.collisions.refresh(force=force or changed)
+        if self.tabs.currentIndex() == self.WRAP:
+            self.wraps.refresh(nodes.get("Cloth"))
+        if self.tabs.currentIndex() == self.CONSTRAINTS:
+            self.constraints.refresh(nodes.get("Cloth"), force=force or changed)
+        if self.tabs.currentIndex() == self.MATERIALS:
+            self.materials.refresh(nodes.get("Cloth"), nodes.get("Material"), force=force)
+        cache = nodes.get("Cache")
+        if cache:
+            path = cmds.getAttr(cache + ".manifestPath") or ""
+            if path != self.versions.current:
+                self.versions.reload()
+            self.versions.update_buttons()
+            self.versions.review.sync()
+            height = 5 * self.fontMetrics().height() if review.active() else 360
+            self.versions.items.setMaximumHeight(height)
+            status = cmds.getAttr(cache + ".outStatus")
+            version = self.versions.labels.get(path, "缺失")
+            if self.controller.phase == "complete" and self.controller.directory:
+                from pathlib import Path
+                attached = Path(path).parent.name == self.controller.directory.name
+                if self.controller.layers:
+                    attached = cmds.getAttr(cache + ".layerGroup") == self.controller.directory.name
+                self.status.setText(self.controller.target + (" · 已挂载" if attached else " · 新版本已就绪，尚未挂载"))
+            if status == "cache":
+                self.current.setText("当前回放    " + version)
+            elif status == "input":
+                self.current.setText("当前回放    输入动画")
+            else:
+                self.current.setText("正在显示输入 · " + str(status))
+        if self.tabs.currentIndex()==self.OUTPUT:
+            self.output.refresh()
+        if self.controller.issue:
+            self.issue_actions()
+        selected = set(cmds.ls(selection=True, objectsOnly=True) or [])
+        if nodes.get("Input"):
+            parent = cmds.listRelatives(nodes["Input"], parent=True) or []
+            if selected.intersection(parent):
+                selected.add(nodes["Cloth"])
+        for role, item in self.tree_items.items():
+            item.setSelected(nodes[role] in selected)
+
+    def controls(self):
+        task = self.controller
+        editable = bool(self.nodes.get("Solver")) and task.phase != "capture"
+        self.materials.setEnabled(task.phase != "capture")
+        self.constraints.setEnabled(editable)
+        self.wraps.setEnabled(editable)
+        self.forces.setEnabled(editable)
+        self.collisions.setEnabled(editable)
+        self.unpinned.setEnabled(editable and not task.active)
+        self.bind.setEnabled(editable and not task.active)
+        self.add_collider.setEnabled(editable and not task.active)
+        self.mode.setEnabled(not task.active)
+        self.dense_button.setEnabled(editable and not task.active)
+        self.quality.setEnabled(editable)
+        for widget in (self.start, self.end, self.substeps, self.range_button, self.check_button):
+            widget.setEnabled(editable)
+        self.create.setEnabled(not task.active)
+        self.cloth_box.setEnabled(task.phase != "capture")
+        self.run_button.setEnabled(editable and not task.active)
+        self.joint.setVisible(self.mode.currentIndex() == 1 and self.cloth_box.count() > 1
+                              and bool(self.nodes.get("Cloth")))
+        self.joint.setEnabled(editable and not task.active)
+        self.versions.update_buttons()
+        self.output_link.setEnabled(editable)
+        self.output.result_changed()
+        self.cancel.setVisible(task.active)
+        self.cancel.setEnabled(not task.cancel_pending)
+        self.progress.setVisible(task.active)
+        self.log.setVisible(task.directory is not None)
+
+    def open_failure(self):
+        task = self.controller
+        if task.directory and task.phase == "failed":
+            self.versions.inspect_failures(task.directory.name)
+
+    def issue_actions(self):
+        task = self.controller
+        failure = task.issue
+        show = bool(failure and failure.frame is not None and task.phase=="failed")
+        allowed = bool(show and task.targets.resolve(failure.identity))
+        recorded = False
+        if task.phase == "failed" and task.directory and task.targets:
+            if task.layers:
+                try:
+                    recorded = (scene.current() in task.layers.names()
+                                and (task.directory / "simulation" / "contact-failure.bin").is_file())
+                except RuntimeError:
+                    recorded = False
+            else:
+                recorded = bool(show and task.targets.current() and
+                                (task.directory / "contact-failure.bin").is_file())
+        self.inspect_issue.setVisible(recorded)
+        for button in (self.jump,self.pick_issue):
+            button.setVisible(show)
+            button.setEnabled(allowed)
+            button.setToolTip("使用当前回放，仅定位问题时间或输入对象。" if allowed else
+                              "请核实当前衣件、场景及目标与失败时一致。")
+        if show:
+            self.pick_issue.setText("选择碰撞体" if failure.identity else "选择布料")
+
+    def locate_issue(self,jump):
+        task = self.controller
+        self.issue_actions()
+        if self.jump.isEnabled() and task.issue:
+            try:
+                task.targets.act(task.issue.identity,task.issue.frame if jump else None)
+            except RuntimeError as exc:
+                self.status.setText(str(exc))
+
+    def task_changed(self):
+        task = self.controller
+        self.controls()
+        labels = {"idle": "就绪", "capture": "采集输入", "starting": "启动 Worker",
+                  "validating": "校验输入", "processing": "处理数据", "verifying": "校验结果",
+                  "complete": "新版本已就绪，尚未挂载", "failed": "失败", "cancelled": "已取消"}
+        labels["checked"] = "核对完成"
+        if task.physics:
+            labels["processing"] = "CUDA 解算"
+        if task.compare:
+            labels["capture"] = "核对输入"
+        if task.layers:
+            labels["capture"] = "复核两件输入" if task.layers.reading else "同步采集两件"
+            labels["processing"] = "联合解算"
+            labels["checked"] = "两件核对完成"
+            labels["complete"] = "联合版已就绪，尚未挂载"
+        if task.baking:
+            labels.update(capture="采集姿势", mapping="建立材料对应", rasterizing="检查 UV",
+                          inspecting="检查姿势", reviewed="检查完成", rendering="烘焙贴图",
+                          verifying="复核贴图", publishing="发布贴图", baked="烘焙完成")
+        if task.is_atlas:
+            from .atlas_run import LABELS
+            labels.update(LABELS)
+        if task.shading:
+            from .material_task import LABELS
+            labels.update(LABELS)
+        if task.mapping:
+            from .clip_maps import LABELS
+            labels.update(LABELS)
+        if task.clipping:
+            from .clip_run import LABELS
+            labels.update(LABELS)
+        if task.fitting:
+            labels.update(checking="核对快照", targets="读取碰撞目标", fitting="拟合低模",
+                          publishing="写入拟合包", refitting="独立重算", comparing="比对拟合包",
+                          fitted="拟合通过", rejected="拟合超限", installed="已安装修正")
+        if task.exporting:
+            labels.update(capture="采样序列",exchange="启动 Alembic 转换",writing="写入 Alembic",
+                          opening="启动独立 Maya",reading="回读 Alembic",exported="输出完成")
+        status = "取消待确认" if task.cancel_pending else labels[task.phase]
+        from .diagnostics import single_line
+        self.issue_actions()
+        detail = task.issue.text if task.issue else single_line(task.message)
+        self.status.setToolTip(single_line(task.message))
+        heading = " · ".join(x for x in (task.target,status) if x)
+        self.status.setText(heading + ("\n" + detail if detail else ""))
+        self.progress.setRange(0, task.total)
+        self.progress.setValue(task.completed)
+        self.progress.setFormat("%v / %m    %p%")
+
+    def finished(self):
+        self.refresh(force=True)
+        if self.controller.phase == "checked":
+            self.versions.checked_backend = "uipc.cuda" if self.controller.physics else "diagnostic.offset"
+            self.versions.fingerprint = self.controller.fingerprint
+            if self.controller.layers:
+                self.versions.checked_layers(self.controller.layers)
+            self.versions.reload()
+
+    def open_job(self):
+        directory = self.controller.directory
+        if directory and directory.is_dir():
+            os.startfile(str(directory))

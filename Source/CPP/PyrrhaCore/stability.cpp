@@ -1,0 +1,216 @@
+#include <pyrrha/stability.h>
+
+#include <algorithm>
+#include <cmath>
+#include <stdexcept>
+
+namespace pyrrha
+{
+namespace
+{
+void validate(const Result& result, const HoldRange& range, Indices& ids)
+{
+    const auto& spec = result.spec;
+    if(range.start < spec.start || range.end > spec.end || range.intervals < 1
+       || std::int64_t(range.end)-range.start < range.intervals)
+        throw std::invalid_argument("Choose a range inside the cache with at least one full window");
+    for(double mm : {range.stepP95Mm,range.peakMm,range.driftP95Mm})
+        if(!(mm > 0) || !std::isfinite(mm))
+            throw std::invalid_argument("Motion limits must be positive finite millimetres");
+    if(ids.empty()) return;
+    std::sort(ids.begin(),ids.end());
+    if(ids.back() >= spec.vertices || std::adjacent_find(ids.begin(),ids.end()) != ids.end())
+        throw std::invalid_argument("Select unique vertices on the simulation output");
+}
+
+// The same linear interpolation as percentile(..., 95, method="linear").
+// Only the two bounding order statistics are needed.
+double p95(std::vector<double>& values)
+{
+    const auto scaled = 95ull*(values.size()-1);
+    auto lo = values.begin()+scaled/100;
+    std::nth_element(values.begin(),lo,values.end());
+    if(scaled%100 == 0) return *lo;
+    double hi = *std::min_element(lo+1,values.end());
+    return *lo+(hi-*lo)*static_cast<double>(scaled%100)/100.;
+}
+
+PositionDifference measure(int frame, const Positions& a, const Positions& b,
+                           std::vector<double>& scratch, const Indices* ids, double threshold,
+                           const Checkpoint& cancel)
+{
+    PositionDifference value;
+    value.maximum.frame = frame;
+    double sum = 0;
+    for(std::size_t i = 0; i < scratch.size(); ++i)
+    {
+        if((i&65535)==0 && cancel) cancel();
+        auto id = ids ? (*ids)[i] : static_cast<std::uint32_t>(i);
+        const auto k = 3*id;
+        const double x = double(a[k])-b[k], y = double(a[k+1])-b[k+1], z = double(a[k+2])-b[k+2];
+        const double mm = 1000*std::sqrt(x*x+y*y+z*z);
+        if(i == 0 || mm > value.maximum.mm) value.maximum = {frame,id,mm};
+        scratch[i] = mm;
+        if(mm > threshold) ++value.over;
+        sum += mm*mm;
+    }
+    value.rms = std::sqrt(sum / scratch.size());
+    value.percentile = p95(scratch);
+    return value;
+}
+
+struct Track
+{
+    HoldReport& report;
+    const HoldRange& range;
+    const Indices* ids;
+    std::vector<double> scratch;
+    std::deque<Movement> peaks;
+    std::deque<std::pair<int,double>> percentiles;
+
+    Track(HoldReport& out,const HoldRange& config,std::uint32_t n,const Indices* set = nullptr)
+        : report(out), range(config), ids(set), scratch(set ? set->size() : n)
+    {
+        report.vertices = static_cast<std::uint32_t>(scratch.size());
+    }
+
+    PositionDifference delta(int frame, const Positions& a, const Positions& b, const Checkpoint& cancel)
+    {
+        return measure(frame, a, b, scratch, ids, range.peakMm, cancel);
+    }
+
+    void window(int frame,double drift)
+    {
+        const double step = percentiles.front().second;
+        bool ok = step <= range.stepP95Mm && peaks.front().mm <= range.peakMm
+               && drift <= range.driftP95Mm;
+        report.tail = {frame,peaks.front(),step,drift,ok};
+        ++report.windows;
+        if(ok)
+        {
+            ++report.passed;
+            if(!report.firstPass) report.firstPass = frame;
+            auto& runs = report.passingEnds;
+            if(!runs.empty() && runs.back().last == frame-1)
+                runs.back().last = frame;
+            else
+            {
+                if(runs.size()==64) runs.pop_front();
+                runs.push_back({frame,frame});
+                ++report.runs;
+            }
+            report.twoWindows = frame-runs.back().first >= range.intervals;
+        }
+        else
+        {
+            report.twoWindows = false;
+            if(report.firstPass && !report.firstReturn) report.firstReturn = frame;
+        }
+    }
+
+    void append(int frame,const Positions& prior,const Positions& current,
+                const Positions* origin,const Checkpoint& cancel)
+    {
+        const auto sample = delta(frame,prior,current,cancel);
+        if(frame==range.start+1 || sample.maximum.mm > report.worst.mm)
+            report.worst = sample.maximum;
+        if(sample.maximum.mm > range.peakMm) report.lastOverPeak = sample.maximum;
+        const auto before = std::int64_t(frame)-range.intervals;
+        while(!peaks.empty() && peaks.front().frame<=before) peaks.pop_front();
+        while(!peaks.empty() && peaks.back().mm<sample.maximum.mm) peaks.pop_back();
+        peaks.push_back(sample.maximum);
+        while(!percentiles.empty() && percentiles.front().first<=before) percentiles.pop_front();
+        while(!percentiles.empty() && percentiles.back().second<=sample.percentile) percentiles.pop_back();
+        percentiles.emplace_back(frame,sample.percentile);
+        if(origin)
+            window(frame,range.intervals==1 ? sample.percentile : delta(frame,*origin,current,cancel).percentile);
+    }
+};
+}
+
+
+DifferenceSummary comparePositions(const Result& a, const Result& b, double thresholdMm,
+                                   const DifferenceVisitor& visit, const Checkpoint& cancel)
+{
+    if(cancel) cancel();
+    a.spec.validate();
+    b.spec.validate();
+    if(a.spec.jobId == b.spec.jobId)
+        throw std::invalid_argument("Choose two different versions");
+    if(a.spec.clothId != b.spec.clothId)
+        throw std::invalid_argument("Choose two versions of the same cloth");
+    if(a.spec.vertices != b.spec.vertices || a.topologyHash != b.topologyHash)
+        throw std::invalid_argument("The caches have different topology");
+    if(a.spec.fps != b.spec.fps)
+        throw std::invalid_argument("The caches have different frame rates");
+    if(!std::isfinite(thresholdMm) || thresholdMm < 0)
+        throw std::invalid_argument("Expected a non-negative threshold in millimetres");
+    DifferenceSummary out;
+    out.start = std::max(a.spec.start, b.spec.start);
+    out.end = std::min(a.spec.end, b.spec.end);
+    if(out.start > out.end)
+        throw std::invalid_argument("The caches have no overlapping frames");
+    std::vector<double> scratch(a.spec.vertices);
+    for(auto t = std::int64_t(out.start); t <= out.end; ++t)
+    {
+        if(cancel) cancel();
+        const int frame = static_cast<int>(t);
+        const auto first = outputFrame(a, frame);
+        const auto second = outputFrame(b, frame);
+        const auto value = measure(frame, first, second, scratch, nullptr, thresholdMm, cancel);
+        if(t == out.start || value.maximum.mm > out.worst.mm) out.worst = value.maximum;
+        if(value.over)
+        {
+            ++out.framesOver;
+            if(!out.firstOver) out.firstOver = frame;
+        }
+        if(visit) visit(value);
+    }
+    if(cancel) cancel();
+    return out;
+}
+
+HoldAnalysis inspectHold(const Result& result, HoldRange range, Indices selection,
+                         const Checkpoint& check, const HoldProgress& progress)
+{
+    if(check) check();
+    result.spec.validate();
+    validate(result,range,selection);
+    HoldAnalysis out;
+    Track all(out.whole,range,result.spec.vertices);
+    std::optional<Track> local;
+    if(!selection.empty()) local.emplace(out.selection.emplace(),range,result.spec.vertices,&selection);
+    // Bound the history even for very long windows. Above this budget the
+    // departing frame is read and verified again instead of retaining a clip.
+    const auto capacity = (64ull<<20)/result.spec.frameBytes();
+    const auto span = static_cast<std::size_t>(range.intervals);
+    const bool retain = span <= capacity;
+    std::deque<Positions> history;
+    history.push_back(outputFrame(result,range.start));
+    if(progress) progress(range.start);
+    for(auto t = std::int64_t(range.start)+1; t <= range.end; ++t)
+    {
+        if(check) check();
+        const auto frame = static_cast<int>(t);
+        auto current = outputFrame(result,frame);
+        Positions extra;
+        const Positions* origin = nullptr;
+        if(t-range.start >= range.intervals)
+        {
+            if(retain || span==1) origin = &history.front();
+            else
+            {
+                extra = outputFrame(result,frame-range.intervals);
+                origin = &extra;
+            }
+        }
+        all.append(frame,history.back(),current,origin,check);
+        if(local) local->append(frame,history.back(),current,origin,check);
+        if(!retain || history.size()>=span) history.pop_front();
+        history.push_back(std::move(current));
+        if(progress) progress(frame);
+    }
+    if(check) check();
+    return out;
+}
+}

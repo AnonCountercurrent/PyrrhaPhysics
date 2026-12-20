@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'">
+<title>长袖动作回看 · Pyrrha Physics</title>
+<style>
+:root{--ink:#edf1f5;--dim:#a5afb9;--line:#343c47;--sea:#90e7cd;--gold:#ffc17b;--base:#101318;--panel:#191e25}
+*{box-sizing:border-box}
+body{margin:0;background:var(--base);color:var(--ink);font:14px/1.55 "Segoe UI","Microsoft YaHei UI",sans-serif;font-variant-numeric:tabular-nums}
+main{margin:auto;width:min(1510px,96%);padding:18px max(6px,1.1vw) 36px}
+h1,h2,p,figure{margin:0}h1{font-size:clamp(20px,2vw,26px);font-weight:600;letter-spacing:.03em}h2{font-size:15px;font-weight:600}
+header,.row,nav,.tools,.timing,footer,.thumbs{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header,.tools,footer{justify-content:space-between}header{border-bottom:1px solid var(--line);padding:0 0 14px}
+header .row{gap:16px}.brand{font:600 11px/1.6 "Segoe UI",sans-serif;letter-spacing:.2em;color:var(--sea)}
+#mark{height:44px;width:44px;color:var(--sea)}
+button,input,select{font:inherit;accent-color:var(--sea)}button,select{color:var(--ink);background:var(--panel);border:1px solid #3b4551;border-radius:6px;padding:5px 11px;cursor:pointer;min-height:34px}
+button:hover,select:hover{border-color:#9daab5}button[aria-pressed=true]{color:#0c2623;background:var(--sea);border-color:var(--sea);font-weight:600}
+button:disabled,select:disabled{color:#82919e;border-color:#2b333e;cursor:default}
+a{color:var(--sea);text-underline-offset:4px;text-decoration:none}a:hover{text-decoration:underline}
+:focus-visible{outline:2px solid var(--gold);outline-offset:3px}nav button{padding:8px 16px}
+label,small,.dim,footer,summary{color:var(--dim);font-size:13px}select{margin-left:5px}
+.tools{margin:12px 0}.tools .row{gap:6px}.icon{font-size:17px;line-height:1.2;padding:3px 10px}
+#stage{position:relative;isolation:isolate;aspect-ratio:1585/700;background:#0a0f14;border-radius:8px;overflow:hidden;display:grid;grid-template-columns:1fr;width:min(100%,138vh);margin:auto;--cut:50%}
+#stage.twin{width:100%;grid-template-columns:1fr 1fr;gap:1px;aspect-ratio:3171/700}
+figure{grid-area:1/1;position:relative;overflow:hidden;min-width:0;min-height:0}
+figure img{display:block;width:100%;height:100%;pointer-events:none;user-select:none;transform-origin:var(--x,50%) var(--y,50%)}
+.twin figure+figure{grid-area:1/2}.zoom img{transform:scale(2.3)}
+#stage:not(.twin) figure:first-child{clip-path:inset(0 calc(100% - var(--cut)) 0 0);z-index:1}
+#divider{position:absolute;top:0;bottom:0;left:var(--cut);width:2px;background:var(--gold);z-index:2;pointer-events:none}
+#divider:after{content:"‹ ›";position:absolute;top:50%;left:1px;transform:translate(-50%,-50%);display:grid;place-items:center;border-radius:50%;border:2px solid var(--gold);width:32px;height:32px;background:#16212bed;font:24px/1 "Segoe UI";color:var(--gold)}
+#cut{position:absolute;inset:0;margin:0;width:100%;height:100%;opacity:.001;cursor:ew-resize;z-index:4;touch-action:pan-y}
+.twin #cut,.twin #divider{display:none}#stage:focus-within{outline:2px solid var(--gold)}
+.badge{position:absolute;z-index:3;top:14px;max-width:45%;background:#141b22e8;padding:5px 10px;border-radius:4px;pointer-events:none;font-weight:600;font-size:13px}
+#capA{left:12px;border-left:3px solid var(--gold)}#capB{right:12px;border-right:3px solid var(--sea)}
+#status{position:absolute;inset:0;z-index:5;background:#0a0f14;display:grid;place-items:center;text-align:center;padding:16px;color:var(--gold)}
+#status:empty{display:none}#status button{margin:8px 0}
+.bar{margin:12px auto 8px;max-width:1320px}.timing{flex-wrap:nowrap;gap:14px}
+#stamp{font:600 21px/1.2 "Segoe UI",sans-serif;min-width:102px;letter-spacing:.02em}#stamp small{font-size:12px;margin-left:4px}
+#frames{flex:1;width:100%;min-width:65px;cursor:pointer;margin:0}
+.thumbs{gap:5px;justify-content:center;margin-top:10px}
+.thumbs button{padding:4px 12px;min-height:30px;font-size:13px}
+#play{min-width:73px}
+.details{display:grid;grid-template-columns:1.1fr 1.4fr 1fr;border-block:1px solid var(--line);margin-top:16px}
+section{min-width:0;padding:14px 18px 14px 0}section+section{padding-left:20px;border-left:1px solid var(--line)}
+.value{display:inline-block;color:var(--sea);font-size:clamp(21px,2vw,27px);line-height:1.6;font-weight:600}
+#risk{color:var(--gold)}#note{font-size:13px;color:var(--dim)}
+table{width:100%;border-collapse:collapse}td,th{text-align:right;font-size:13px;padding:3px 6px;white-space:nowrap}td:first-child,th:first-child{text-align:left}th{color:var(--dim);font-weight:400}tr.current{color:var(--sea);background:#203431}
+footer{padding:12px 0}details{font-size:13px;color:#bdc7ce;margin:4px 0}summary{cursor:pointer;color:var(--ink)}details p{margin:.6em 0}
+#refs{gap:18px}.num{font-family:Consolas,monospace}#note{margin-top:5px}#quick{margin-top:9px}#quick button{background:transparent;border:0;color:var(--sea);padding:1px 7px;min-height:23px}
+#quick button:hover{text-decoration:underline}#ticks button{min-width:43px}
+@media(max-width:450px){#quick small{display:none}#quick button{font-size:12px}#ticks button{min-width:31px;padding:3px 6px!important}#speed{display:none}nav button{font-size:12px!important;padding:5px 3px!important}}
+@media(max-width:1030px){header{gap:12px}.details{grid-template-columns:1fr 1.6fr}.details section:last-of-type{padding-left:0;border:0;border-top:1px solid var(--line);grid-column:1/-1}.tools{justify-content:flex-start}}
+@media(max-width:740px){main{width:98%;padding-top:10px}#mark{width:32px;height:32px}header .row{gap:10px}
+header nav{width:100%;gap:4px}nav button{flex:1;font-size:13px;white-space:nowrap;padding:6px}
+.tools{margin:8px 0}.tools .row{width:100%}button,select{padding:4px 8px;min-height:32px;font-size:13px}select{margin-left:2px}
+.details{display:block}.details section+section{border-left:0;border-top:1px solid var(--line);padding-left:0}
+.thumbs button{padding:4px 8px}#stamp{font-size:17px;min-width:62px}#stamp small{display:none}#play{min-width:52px}
+.timing{gap:6px}.badge{font-size:11px;padding:3px 6px;top:6px}#capA{left:5px}#capB{right:5px}
+#divider:after{width:22px;height:22px;font-size:17px}section{padding:10px 0}footer{gap:12px}
+#stage.twin{grid-template-columns:1fr;grid-template-rows:1fr 1fr;aspect-ratio:1585/1401}
+.twin figure+figure{grid-area:2/1}.twin #capB{top:calc(50% + 6px)}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div class="row"><svg id="mark" viewBox="0 0 44 44" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+<path d="M3 15 13 6 22 13 31 6 41 15 31 25 22 18 13 25Z M3 22 13 32 22 25 31 32 41 22 M3 29 13 39 22 32 31 39 41 29"/></svg>
+<div><div class="brand">PYRRHA PHYSICS &nbsp; / &nbsp; VP2</div><h1>长袖屈肘动作回看</h1></div></div>
+<nav aria-label="对照组"><button id="pose">高低模对照</button><button id="node">120 帧 · 单图路径</button><button id="number">120 帧 · 手动图号</button></nav>
+</header>
+<div class="tools">
+<div class="row"><label>机位<select id="camera"><option value="front" selected>全件</option><option value="elbow">肘外侧</option><option value="inner">肘内侧</option></select></label>
+<label>灯向<select id="light"><option value="front">正面光</option><option value="grazing" selected>掠射光</option></select></label></div>
+<div class="row"><label>图 A<select id="left"></select></label><button id="swap" class="icon" aria-label="交换两图">⇄</button><label>图 B<select id="right"></select></label></div>
+<div class="row"><button id="wipe" aria-pressed="true">滑动分屏</button><button id="twin" aria-pressed="false">并排查看</button><button id="zoom" aria-pressed="false">同步放大</button></div>
+</div>
+<div id="stage">
+<figure id="paneA"></figure><figure id="paneB"></figure>
+<div class="badge" id="capA"></div><div class="badge" id="capB"></div>
+<div id="divider"></div><input type="range" id="cut" min="0" max="100" value="50" aria-label="两侧图像的分界位置">
+<div id="status" role="status">正在载入原图…</div>
+</div>
+<div class="bar">
+<div class="timing"><strong id="stamp"></strong>
+<button id="prev" aria-label="上一张">‹</button><button id="play">播放</button><button id="next" aria-label="下一张">›</button>
+<input type="range" id="frames" min="0" aria-label="受检时间"><small id="speed"></small></div>
+<div id="ticks" class="thumbs" aria-label="定位受检画面"></div>
+<div id="quick" class="thumbs"><small>重点查看</small><button id="fold">肘部误差峰值 · 55.5</button>
+<button id="clear">错帧最明显 · 32</button><button id="quiet">错帧最难分辨 · 136</button></div>
+</div>
+<div class="details">
+<section><h2 id="metric"></h2><div id="amount" class="value"></div><p id="note"></p></section>
+<section><h2 id="tableHeading"></h2><table><thead><tr><th>状态</th><th>平均差</th><th>P95</th></tr></thead><tbody id="values"></tbody></table></section>
+<section><h2 id="texture"></h2><div id="risk" class="value"></div><p class="dim" id="region"></p><p class="dim" id="over"></p></section>
+</div>
+<footer><div id="refs" class="row"><a id="rawA" target="_blank" rel="noopener">原图 A ↗</a><a id="rawB" target="_blank" rel="noopener">原图 B ↗</a><a id="record" target="_blank" rel="noopener">本组测量 ↗</a></div>
+<span>Maya 2022 · 1585 × 700 · ACES 1.0 SDR-video (sRGB)</span></footer>
+<details><summary>如何解读数据和打开 Maya 工程</summary>
+<p>在 Test 工程中使用随场景提供的 Open-SleeveMapped 启动脚本，可打开带纹理的预览。这里保留同一次测量中的原始 VP2 画面，使用灰色漫反射和固定方向光，隐藏碰撞代理。慢放按浏览速度逐张加载，不能推断 Maya 的播放帧率。</p>
+<p>原片为 30 fps，时间 24–143 帧，文件 0001–0120。小数帧的几何继续变形，贴图保持较早的整帧。错帧组使用上一张图，第一帧使用下一张。对照中的高模为原始物理解算网格。</p>
+<p>表中数字为 8 位 RGB 显示值之差。在共同前景中逐像素取各通道绝对差的均值，再求画面的平均值与第 95 百分位。轮廓差为两前景异或面积除以并集面积。几何和着色均会影响亮度。整件风险数来自原始 1K 图集，与当前局部裁切无关。</p>
+<p>两个连续组只测肘外掠射光。单图路径通过同一文件节点逐帧指定文件，手动图号通过不连接动画的帧扩展逐帧指定图片。两种操作的视口细节可能略有不同。两组都以各自重放的原序列为基准。</p>
+<p>点击切换对照组或图像会暂停。按逗号或句号前后换图。开启同步放大后，在图像中移动指针定位细节。使用浏览器打开本地文件，请保留工程内 data 与 images 的相对位置。</p>
+</details>
+</main>
+<script>
+"use strict"
+const data = /*MOTION*/
+const get = id => document.getElementById(id)
+const modes = ["pose","node","number"]
+const names = {plain:"无图低模",sequence:"连续法线",high:"物理高模",single:"同号单图",neighbor:"错一帧"}
+const timeline = get("frames")
+const stage = get("stage")
+const pictures = [get("left"),get("right")]
+let mode = "pose", ticket = 0, playing = false, timer, ready = Promise.resolve()
+const timed = () => data.cases[mode]
+const stamp = () => timed().times[Number(timeline.value)]
+const down = (id, value) => get(id).setAttribute("aria-pressed", String(value))
+const title = key => key === "single" && mode === "number" ? "手动图号" : names[key]
+const ordinal = frame => String(frame-23).padStart(4,"0")
+const nearest = (values, target) => values.reduce((a,b)=> Math.abs(a-target) <= Math.abs(b-target) ? a : b)
+const decimals = n => n > 0 && n < .00001 ? "< 0.00001" : n.toFixed(mode==="pose" ? 3 : 5)
+function caption(key,t){
+  const frame = Math.floor(t)
+  if (key==="plain" || key==="high") return title(key)
+  const file = key==="neighbor" ? (frame===24 ? 25 : frame-1) : frame
+  return title(key)+"  ·  "+ordinal(file)
+}
+function updateStats(t,entry){
+  const pose = mode==="pose"
+  const scores = Object.entries(entry.scores)
+  const chosen = pictures.map(x=>x.value)
+  get("metric").textContent = pose ? "低模与高模的轮廓差" : "错帧与正确图的误差差值"
+  get("amount").textContent = pose ? entry.outline.toFixed(3)+"%" :
+      decimals(entry.scores.neighbor[0]-entry.scores.single[0])+" 级"
+  get("note").textContent = pose
+    ? "同一台相机下，换法线贴图不改变低模的轮廓。"+(Number.isInteger(t)?"":"当前为半帧，仍用上一整帧贴图。")
+    : "数值越小，两张图越难分辨。本组 120 帧均是正确图更接近自动序列。"
+  get("tableHeading").textContent = "与"+(pose?"物理高模":"自动序列")+"的画面差异 · 8 位 RGB"
+  const tbody = get("values")
+  tbody.replaceChildren()
+  for (const [key,vals] of scores){
+    const row = tbody.insertRow()
+    if (chosen.includes(key)) row.className = "current"
+    for (const v of [title(key),decimals(vals[0]),decimals(vals[1])]) row.insertCell().textContent=v
+  }
+  const frame = Math.floor(t)
+  const risk = data.risk[frame]
+  get("texture").textContent = "第 "+frame+" 帧 · 整件几何偏差峰值"
+  get("risk").textContent = risk.maxDistanceMm.toFixed(2)+" mm"
+  get("region").textContent = "偏差超过 5 mm　"+risk.beyondThreshold.toLocaleString()+" 纹素"
+  get("over").textContent = "切线 Z 非正　"+risk.nonPositiveZ.toLocaleString()+" 纹素"
+}
+function pause(){
+  clearTimeout(timer)
+  playing = false
+  get("play").textContent="播放"
+  down("play",false)
+}
+function loadPhoto(src,alt){
+  return new Promise((resolve,reject)=>{
+    const img = new Image()
+    img.alt=alt
+    img.onload=()=>img.naturalWidth===data.source.width && img.naturalHeight===data.source.height
+      ? resolve(img) : reject(new Error("尺寸有变"))
+    img.onerror=()=>reject(new Error("原图缺失"))
+    img.src=src
+  })
+}
+function show(){
+  const token = ++ticket, t = stamp(), record=timed()
+  const base = [String(t).replace(".","p"),get("camera").value,get("light").value].join("-")
+  const keys = pictures.map(el=>el.value)
+  const labels = keys.map(k=>caption(k,t))
+  const paths = keys.map(k=>record.root+base+"-"+k+".png")
+  const status = get("status")
+  stage.dataset.state="loading"
+  get("stamp").textContent="第 "+t+" 帧"
+  timeline.setAttribute("aria-valuetext","第 "+t+" 帧")
+  get("prev").disabled = Number(timeline.value)===0
+  get("next").disabled = timeline.value===timeline.max
+  for(const b of get("ticks").children) b.setAttribute("aria-pressed",String(Number(b.dataset.t)===t))
+  get("record").href=record.record
+  get("rawA").removeAttribute("href")
+  get("rawB").removeAttribute("href")
+  updateStats(t, record.table[base])
+  status.textContent="载入第 "+t+" 帧…"
+  ready=Promise.all(paths.map((p,i)=>loadPhoto(p,labels[i]))).then(imgs=>{
+    if(token!==ticket)return
+    for(const [i,k] of ["A","B"].entries()){
+      get("pane"+k).replaceChildren(imgs[i])
+      get("cap"+k).textContent=k+" · "+labels[i]
+      get("raw"+k).href=paths[i]
+    }
+    status.textContent=""
+    stage.dataset.state="ready"
+    stage.dataset.frame=String(t)
+    if(playing){
+      const next=record.times[(Number(timeline.value)+1)%record.times.length]
+      const stem=[String(next),get("camera").value,get("light").value].join("-").replace(".","p")
+      for(const k of keys){
+        const image=new Image()
+        image.src=record.root+stem+"-"+k+".png"
+      }
+      timer=setTimeout(()=>{
+        if(!playing || token!==ticket)return
+        timeline.value=(Number(timeline.value)+1)%record.times.length
+        show()
+      },mode==="pose"?850:155)
+    }
+  }).catch(error=>{
+    if(token!==ticket)return
+    pause()
+    stage.dataset.state="failed"
+    const wrap=document.createElement("div")
+    wrap.textContent=error.message+"。请确认 Test 工程中的 images 目录完整。"
+    const retry=document.createElement("button")
+    retry.textContent="重新加载"
+    retry.onclick=show
+    wrap.append(document.createElement("br"),retry)
+    status.replaceChildren(wrap)
+  })
+  return ready
+}
+function locate(t){
+  pause()
+  const list=timed().times
+  timeline.value=list.indexOf(nearest(list,t))
+  return show()
+}
+function selectGroup(name,t){
+  pause()
+  mode=name
+  const pose=mode==="pose", list=timed().times
+  for(const id of modes)down(id,id===mode)
+  for(const id of ["camera","light"]){
+    get(id).disabled=!pose
+    if(!pose) get(id).value=id==="camera" ? "elbow" : "grazing"
+  }
+  for(const input of pictures){
+    const keys=pose ? ["plain","sequence","high","single","neighbor"] : ["sequence","single","neighbor"]
+    input.replaceChildren(...keys.map(k=>new Option(title(k),k)))
+  }
+  get("left").value=pose ? "plain" : "neighbor"
+  get("right").value="sequence"
+  timeline.max=list.length-1
+  get("speed").textContent=pose?"9 个时刻":"120 帧慢放"
+  const tick=pose?list:[24,32,35,54,55,58,98,136,143]
+  const hints={32:"错帧差异最明显",35:"接缝差异峰值",54:"最大几何偏差",55:"非正 Z 最多",55.5:"画面平均差最高",58:"超差区域最多",98:"首次单图异常复验",136:"最难辨别的错帧"}
+  get("ticks").replaceChildren(...tick.map(x=>{
+    const b=document.createElement("button")
+    b.dataset.t=String(x)
+    b.textContent=String(x)
+    b.title=hints[x]||"定位第 "+x+" 帧"
+    b.onclick=()=>locate(x)
+    return b
+  }))
+  return locate(t)
+}
+function move(delta){
+  pause()
+  timeline.value=Number(timeline.value)+delta
+  show()
+}
+get("fold").onclick=()=>{
+  get("camera").value="elbow"
+  get("light").value="grazing"
+  selectGroup("pose",55.5)
+}
+get("clear").onclick=()=>selectGroup("node",32)
+get("quiet").onclick=()=>selectGroup("node",136)
+for(const n of modes)get(n).onclick=()=>selectGroup(n,stamp())
+for(const input of [...pictures,get("camera"),get("light")])input.onchange=()=>{pause();show()}
+get("swap").onclick=()=>{
+  pause()
+  const prev=pictures[0].value
+  pictures[0].value=pictures[1].value
+  pictures[1].value=prev
+  show()
+}
+get("prev").onclick=()=>move(-1)
+get("next").onclick=()=>move(1)
+get("play").onclick=()=>{
+  if(playing)return pause()
+  playing=true
+  get("play").textContent="暂停"
+  down("play",true)
+  show()
+}
+timeline.oninput=()=>{pause();show()}
+get("cut").oninput=()=>stage.style.setProperty("--cut",get("cut").value+"%")
+for(const id of ["wipe","twin"])get(id).onclick=()=>{
+  stage.classList.toggle("twin",id==="twin")
+  down("twin",id==="twin")
+  down("wipe",id==="wipe")
+}
+get("zoom").onclick=()=>{
+  down("zoom",stage.classList.toggle("zoom"))
+  stage.style.setProperty("--x","50%")
+  stage.style.setProperty("--y","50%")
+}
+stage.onpointermove=event=>{
+  if(!stage.classList.contains("zoom"))return
+  const target=stage.classList.contains("twin") ? event.target.closest("figure") : stage
+  if(!target)return
+  const rect=target.getBoundingClientRect()
+  stage.style.setProperty("--x",(event.clientX-rect.left)/rect.width*100+"%")
+  stage.style.setProperty("--y",(event.clientY-rect.top)/rect.height*100+"%")
+}
+document.addEventListener("keydown",e=>{
+  if(!e.ctrlKey && !e.metaKey && !e.altKey && (e.key==="," || e.key==="."))move(e.key===","?-1:1)
+})
+document.addEventListener("visibilitychange",()=>{if(document.hidden)pause()})
+selectGroup("pose",55.5)
+</script>
+</body>
+</html>
