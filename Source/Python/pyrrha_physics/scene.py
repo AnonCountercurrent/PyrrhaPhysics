@@ -96,6 +96,7 @@ def colliders(active_only=False):
 
 def guidance(message):
     for condition, action in (
+        ("Use a standard Viewport 2.0 panel", "请使用未启用其他渲染覆盖的 Viewport 2.0 视口。"),
         ("Show the simulation output", "请先显示解算输出网格，并关闭模板显示。"),
         ("Select vertices on this cloth", "退出绘制，先选这件布料上的顶点，再启用选区。"),
         ("Mesh topology or weights changed", "绘制期间输入已改变，请检查拓扑和权重图后重试。"),
@@ -106,8 +107,16 @@ def guidance(message):
         ("Mounted cache identity", "当前缓存与布料不符，请重新核对版本。"),
         ("Missing constraint target", "在约束页选中对应约束，选择控制器后点「使用当前选择」。"),
         ("Target changed", "在约束页重新拾取目标，更新绑定偏移。"),
-        ("Select fixed vertices", "回到起始帧，在配置页绑定静止帧。"),
-        ("provide soft targets", "无硬固定点，请设置跟随权重或创建约束。"),
+        ("Bind the rest pose first", "请回到起始帧，在 Setup（配置）页绑定静止帧。"),
+        ("solver start frame", "请切到起始帧，在 Setup（配置）页绑定静止帧。"),
+        ("Switch playback to input", "请先在 Cache（缓存）页切回输入动画。"),
+        ("Clear old fixed vertices", "网格拓扑已改变，请重新绑定静止帧。如有固定顶点，先在约束页清除。"),
+        ("editable cloth with unlocked", "请使用本地布料，并解锁需要修改的属性。"),
+        ("Select some, but not all", "请选择当前布料上的部分顶点。"),
+        ("Choose vertices from the corresponding mesh", "请只选择当前布料上的顶点。"),
+        ("Expected only vertices of", "选区包含其他网格，请只选择当前布料上的顶点。"),
+        ("Missing fixed vertex array", "请在约束页重新设置或清除固定顶点。"),
+        ("provide soft targets", "请在 Constraints（约束）页固定顶点、设置跟随权重或创建约束。"),
         ("Set the input follow weights", "请先在约束页选择跟随输入，为布料顶点设置权重。"),
         ("Follow topology changed", "点序已变动，请在约束页清空跟随图并重新设置。"),
         ("Constraint topology changed", "点序已变动，请重建对应约束。"),

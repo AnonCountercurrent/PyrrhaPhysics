@@ -85,6 +85,16 @@ def test(project):
     cmds.pyrPickTarget(constraint=right, target=other)
     cmds.select(shape + ".vtx[3]")
     pin = cmds.pyrCreateConstraint(kind="pin")
+    cmds.select(shape + ".vtx[1]")
+    follow = cmds.getAttr(cloth + ".followWeights")
+    weights = cmds.getAttr(pin + ".weights")
+    assert cmds.pyrSetFixedVertices(cloth=cloth) == 1
+    cmds.currentTime(1)
+    assert cmds.pyrBindRest(cloth=cloth, restOnly=True) == 1
+    cmds.currentTime(2.75)
+    assert cmds.pyrSetFixedVertices(cloth=cloth, clear=True) == 0
+    assert cmds.getAttr(cloth + ".followWeights") == follow
+    assert cmds.getAttr(pin + ".weights") == weights
     expect_error(lambda: cmds.pyrPickTarget(constraint=pin, target=other))
     expect_error(lambda: cmds.pyrSetWeights(node=left, selectedVertices=True, value=-0.01))
     expect_error(lambda: cmds.pyrSetWeights(node=left, value=1))

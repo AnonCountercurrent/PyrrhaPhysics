@@ -1,6 +1,7 @@
-"""Editor for one explicit follow or constraint channel at a time."""
+"""Fixed vertices and editable follow or constraint channels for the active cloth."""
 from maya import cmds, mel
-from PySide2 import QtWidgets
+from maya.api import OpenMaya as om
+from PySide2 import QtCore, QtWidgets
 
 from . import paint, rebind, scene
 from .appearance import role, section
@@ -15,6 +16,75 @@ def fraction(initial):
     field.setKeyboardTracking(False)
     field.setValue(initial)
     return field
+
+
+class FixedVertices(QtWidgets.QWidget):
+    edited = QtCore.Signal(str)
+
+    def __init__(self, refresh_manager):
+        super().__init__()
+        self.refresh_manager = refresh_manager
+        self.cloth = None
+        layout = QtWidgets.QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        self.heading = section("固定顶点")
+        layout.addWidget(self.heading)
+        self.apply = button("固定所选顶点", lambda: self.edit(clear=False))
+        self.apply.setToolTip("用当前选区替换全部固定顶点。解算时这些顶点保持在静止帧的世界位置。")
+        layout.addWidget(self.apply)
+        self.select = button("选中固定顶点", self.select_vertices)
+        self.select.setToolTip("在当前布料上选中所有已固定的顶点。")
+        self.clear = button("清除固定", lambda: self.edit(clear=True))
+        self.clear.setToolTip("解除这件布料的全部顶点固定，保留静止帧、跟随权重和其他约束。")
+        layout.addLayout(row(self.select, self.clear))
+        self.notice = role(description(), "note")
+        layout.addWidget(self.notice)
+
+    def vertices(self):
+        if not self.cloth or cmds.getAttr(self.cloth + ".noFixed"):
+            return []
+        return cmds.getAttr(self.cloth + ".fixedVertices") or []
+
+    def message(self, text):
+        self.notice.setText(text)
+        self.notice.setVisible(bool(text))
+
+    def refresh(self, cloth):
+        self.cloth = cloth
+        bound = bool(cloth and cmds.getAttr(cloth + ".restTopology"))
+        count = len(self.vertices()) if bound else 0
+        self.heading.setText("固定顶点 · {} 个".format(count) if bound else "固定顶点")
+        self.apply.setText("用所选顶点替换" if count else "固定所选顶点")
+        self.apply.setEnabled(bound)
+        self.select.setEnabled(bool(count))
+        self.clear.setEnabled(bound and not cmds.getAttr(cloth + ".noFixed"))
+        self.message("请先在 Setup（配置）页绑定静止帧。" if cloth and not bound else "")
+
+    def edit(self, clear):
+        try:
+            options = {"clear": True} if clear else {}
+            count = cmds.pyrSetFixedVertices(cloth=self.cloth, **options)
+            self.refresh_manager(force=True)
+            self.edited.emit("已清除固定顶点。" if clear else "已固定 {} 个顶点。".format(count))
+        except RuntimeError as exc:
+            self.message(scene.guidance(str(exc)))
+
+    def select_vertices(self):
+        try:
+            info = scene.validation_info(cmds.pyrValidate(cloth=self.cloth))
+            if info["topologyHash"] != cmds.getAttr(self.cloth + ".restTopology"):
+                raise RuntimeError("网格拓扑已改变。请清除原有固定顶点，再重新绑定静止帧。")
+            ids = self.vertices()
+            if not ids or min(ids) < 0 or max(ids) >= info["vertices"]:
+                raise RuntimeError("请重新设置固定顶点。")
+            path = om.MSelectionList().add(info["result"]).getDagPath(0)
+            component = om.MFnSingleIndexedComponent()
+            data = component.create(om.MFn.kMeshVertComponent)
+            component.addElements(ids)
+            om.MGlobal.selectCommand(om.MSelectionList().add((path, data)), om.MGlobal.kReplaceList)
+            self.message("")
+        except RuntimeError as exc:
+            self.message(scene.guidance(str(exc)))
 
 
 class Constraints(QtWidgets.QWidget):
@@ -35,10 +105,13 @@ class Constraints(QtWidgets.QWidget):
             content.setContentsMargins(0, 0, 0, 0)
             return content
 
+        self.fixed = FixedVertices(refresh_manager)
+        groups.append(self.fixed)
+        outer.addWidget(self.fixed)
         layout = group()
-        layout.addWidget(section("新建约束 · 请先选布料顶点"))
-        self.kind = combo()
-        for label, key in (("Grab · 抓取", "grab"), ("Attach · 附着", "attach"), ("Pin · 固定到空间", "pin")):
+        layout.addWidget(section("新建约束 · 先选顶点"))
+        self.kind = combo(minimum=5)
+        for label, key in (("Grab · 抓取", "grab"), ("Attach · 附着", "attach"), ("Pin · 弹性固定", "pin")):
             self.kind.addItem(label, key)
         self.create = role(button("创建", self.create_constraint), "primary")
         layout.addLayout(row(self.kind, self.create))
@@ -93,6 +166,8 @@ class Constraints(QtWidgets.QWidget):
             self.reset.show()
 
     def refresh(self, cloth, force=False):
+        if force or cloth != self.cloth:
+            self.fixed.refresh(cloth)
         nodes = ([cloth] + scene.constraints(cloth)) if cloth else []
         selected = tuple(cmds.ls(selection=True, type="pyrConstraint") or [])
         ids = {cmds.ls(n, uuid=True)[0]: n for n in nodes}

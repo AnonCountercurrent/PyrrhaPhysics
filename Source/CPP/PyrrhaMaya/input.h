@@ -43,6 +43,8 @@ void* materialCommand();
 Indices selectedVertices(const Network& n);
 MSyntax bindRestSyntax();
 void* bindRestCommand();
+MSyntax setFixedVerticesSyntax();
+void* setFixedVerticesCommand();
 void* validateCommand();
 MSyntax validateSyntax();
 void* inspectLayersCommand();

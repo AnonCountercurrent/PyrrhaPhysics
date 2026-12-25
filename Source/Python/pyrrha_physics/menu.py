@@ -1,7 +1,10 @@
 """Maya menu entry points, shared with the manager."""
-from maya import cmds
+from maya import cmds, mel, utils
+
+from . import MANAGER_ICON
 
 MENU = "pyrrhaPhysicsMenu"
+MANAGER_COMMAND = "import pyrrha_physics.menu; pyrrha_physics.menu.show()"
 
 
 def show(*_):
@@ -152,11 +155,37 @@ def validate(*_):
     return view.validate()
 
 
+def install_manager_button():
+    """Add the launcher without loading the plug-in or opening a workspace panel."""
+    if cmds.about(batch=True) or not cmds.shelfLayout("Custom", exists=True):
+        return
+    # Maya only loads saved buttons into an empty shelf. Load them before appending.
+    parent = cmds.setParent(query=True)
+    try:
+        mel.eval('loadNamedShelf("Custom")')
+    finally:
+        if parent:
+            cmds.setParent(parent)
+
+    # Maya renames controls when saving a shelf, but preserves the Python command.
+    for child in cmds.shelfLayout("Custom", query=True, childArray=True) or []:
+        button = "Custom|" + child
+        if (cmds.shelfButton(button, exists=True)
+                and cmds.shelfButton(button, query=True, command=True) == MANAGER_COMMAND):
+            # A saved Icon Label is user data, even if it matches the old default.
+            icon = cmds.shelfButton(button, query=True, image1=True)
+            if icon == "pyrrhaPhysics.svg":
+                cmds.shelfButton(button, edit=True, image1=MANAGER_ICON)
+            return
+    cmds.shelfButton(parent="Custom", label="Pyrrha Physics", annotation="Pyrrha Physics Manager",
+                     image1=MANAGER_ICON, sourceType="python", command=MANAGER_COMMAND)
+
+
 def install():
     if cmds.menu(MENU, exists=True):
         cmds.deleteUI(MENU, menu=True)
     menu = cmds.menu(MENU, parent="MayaWindow", label="Pyrrha", tearOff=True)
-    cmds.menuItem(parent=menu, label="Physics Manager", command=show)
+    cmds.menuItem(parent=menu, label="Physics Manager", image=MANAGER_ICON, command=show)
     cmds.menuItem(parent=menu, divider=True)
     cmds.menuItem(parent=menu, label="Create Cloth", command=create_cloth)
     cmds.menuItem(parent=menu, label="Create Collider", command=create_collider)
@@ -174,6 +203,7 @@ def install():
     cmds.menuItem(parent=menu, label="Export Deformation…", command=output_page)
     cmds.menuItem(parent=menu, label="Bake Pose Maps…", command=lambda *_: output_page(poses=True))
     cmds.menuItem(parent=menu, label="Normal Atlas…", command=atlas_window)
+    utils.executeDeferred(install_manager_button)
 
 
 def remove():

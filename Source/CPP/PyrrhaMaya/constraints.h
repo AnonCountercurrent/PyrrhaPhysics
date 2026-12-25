@@ -47,6 +47,9 @@ DriveSample sampleDrives(const std::vector<Binding>& bindings, const Positions& 
 
 MSyntax createConstraintSyntax();
 void* createConstraintCommand();
+MSyntax constraintDisplaySyntax();
+void* constraintDisplayCommand();
+MStatus stopConstraintDisplay();
 MSyntax rebindConstraintSyntax();
 void* rebindConstraintCommand();
 MSyntax pickTargetSyntax();

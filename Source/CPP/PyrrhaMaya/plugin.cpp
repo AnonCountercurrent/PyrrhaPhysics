@@ -8,7 +8,10 @@
 #include "wrap_node.h"
 #include "wrap_review.h"
 #include <pyrrha/version.h>
+#include <maya/MArgList.h>
 #include <maya/MFnPlugin.h>
+#include <maya/MGlobal.h>
+#include <maya/MPxCommand.h>
 #include <iterator>
 
 static_assert(MAYA_API_VERSION / 10000 == 2022, "Expected the Maya 2022 SDK");
@@ -35,6 +38,27 @@ const Node nodes[] = {
     {ClipNode::name, ClipNode::id, ClipNode::create, ClipNode::initialize},
 };
 
+class OpenPhysicsManager final : public MPxCommand
+{
+public:
+    static void* create() { return new OpenPhysicsManager; }
+
+    MStatus doIt(const MArgList& args) override
+    {
+        if(args.length())
+        {
+            MGlobal::displayError("pyrrha_physics_tools takes no arguments.");
+            return MS::kInvalidParameter;
+        }
+        if(MGlobal::mayaState() != MGlobal::kInteractive)
+        {
+            MGlobal::displayError("pyrrha_physics_tools requires an interactive Maya session.");
+            return MS::kFailure;
+        }
+        return MGlobal::executePythonCommand("import pyrrha_physics.menu; pyrrha_physics.menu.show()");
+    }
+};
+
 struct Command
 {
     const char* name;
@@ -42,6 +66,7 @@ struct Command
     MCreateSyntaxFunction syntax;
 };
 const Command commands[] = {
+    {"pyrrha_physics_tools", OpenPhysicsManager::create, nullptr},
     {"pyrCreateCloth", createClothCommand, nullptr},
     {"pyrCreateCollider", createColliderCommand, nullptr},
     {"pyrAttachCache", attachCommand, attachSyntax},
@@ -52,7 +77,9 @@ const Command commands[] = {
     {"pyrBindWrap", bindWrapCommand, bindWrapSyntax},
     {"pyrUnbindWrap", unbindWrapCommand, unbindWrapSyntax},
     {"pyrBindRest", bindRestCommand, bindRestSyntax},
+    {"pyrSetFixedVertices", setFixedVerticesCommand, setFixedVerticesSyntax},
     {"pyrCreateConstraint", createConstraintCommand, createConstraintSyntax},
+    {"pyrConstraintDisplay", constraintDisplayCommand, constraintDisplaySyntax},
     {"pyrPickTarget", pickTargetCommand, pickTargetSyntax},
     {"pyrRebindConstraint", rebindConstraintCommand, rebindConstraintSyntax},
     {"pyrSetWeights", setWeightsCommand, setWeightsSyntax},
@@ -115,6 +142,7 @@ MStatus initializePlugin(MObject object)
 
 MStatus uninitializePlugin(MObject object)
 {
+    if(!pyrrha::maya::stopConstraintDisplay()) return MS::kFailure;
     pyrrha::maya::closeCapture();
     pyrrha::maya::closeSequence();
     pyrrha::maya::closePose();

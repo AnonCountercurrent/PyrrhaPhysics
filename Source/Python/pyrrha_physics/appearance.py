@@ -2,6 +2,53 @@
 from PySide2 import QtCore, QtGui, QtWidgets
 
 
+class _EmblemEngine(QtGui.QIconEngine):
+    """Render the mark without the artwork's dark background at each requested size."""
+
+    def __init__(self, renderer):
+        super().__init__()
+        self.renderer = renderer
+
+    def clone(self):
+        return _EmblemEngine(self.renderer)
+
+    def paint(self, painter, rect, mode, state):
+        bounds = self.renderer.boundsOnElement("layer1")
+        target = QtCore.QRectF(rect)
+        size = bounds.size().scaled(target.size(), QtCore.Qt.KeepAspectRatio)
+        center = target.center()
+        target.setSize(size)
+        target.moveCenter(center)
+        self.renderer.render(painter, "layer1", target)
+
+    def pixmap(self, size, mode, state):
+        # Qt 5's default icon engine does not clear the canvas to transparent.
+        image = QtGui.QPixmap(size)
+        image.fill(QtCore.Qt.transparent)
+        painter = QtGui.QPainter(image)
+        try:
+            self.paint(painter, image.rect(), mode, state)
+        finally:
+            painter.end()
+        return image
+
+
+def manager_icon(png):
+    """Use the matching vector artwork for Qt, keeping the shelf PNG as a fallback."""
+    svg = png.with_suffix(".svg")
+    if svg.is_file():
+        from PySide2 import QtSvg
+        renderer = QtSvg.QSvgRenderer(str(svg))
+        if renderer.isValid() and renderer.elementExists("layer1"):
+            return QtGui.QIcon(_EmblemEngine(renderer))
+    return QtGui.QIcon(QtGui.QPixmap(str(png)))
+
+
+def body_pixels(dpi):
+    """9.3 pt on the current display, with a minimum for low-DPI screens."""
+    return max(13, int(9.3 * dpi / 72 + .5))
+
+
 def text_family(families):
     # Qt 5 can list the same Windows font under either its local or English name.
     return next((name for name in ("Microsoft YaHei", "微软雅黑", "Microsoft YaHei UI", "Noto Sans SC")
@@ -26,11 +73,12 @@ def gap(widget):
 
 
 class ManagerStyle:
-    def __init__(self, manager):
+    def __init__(self, manager, automatic):
         # Derive spacing from Maya just once. The Chinese font has a taller line box.
         unit = manager.fontMetrics().height()
         self.family = text_family(QtGui.QFontDatabase().families())
         native = QtGui.QFontInfo(manager.font()).pixelSize()
+        self.automatic = automatic
         self.pixels = native + 2
         self.applied = None
         self.rules = _RULES % dict(
@@ -42,16 +90,22 @@ class ManagerStyle:
         self.fit(manager, manager.width())
 
     def fit(self, manager, width):
-        # Reserve room for fourteen glyphs and the tab separators in a narrow dock.
-        size = min(self.pixels, max(12, width // 15)) if self.family else 0
-        if size == self.applied:
-            return
-        self.applied = size
+        # Maya rounds the automatic scale to a preset. Use the window's logical
+        # DPI directly in that mode. An explicit Maya scale already sizes native.
+        self.dpi = manager.logicalDpiY()
+        if self.automatic:
+            self.pixels = body_pixels(self.dpi)
+        # Reserve room for sixteen glyphs and the tab separators in a narrow dock.
+        size = min(self.pixels, max(12, width // 17)) if self.family else 0
+        if self.applied == (size, self.pixels):
+            return False
+        self.applied = size, self.pixels
         rules = self.rules
         if self.family:
             detail = max(12, round(size * .9))
             rules += _TYPE % dict(family=self.family, size=size, detail=detail, dialog=self.pixels)
         manager.setStyleSheet(rules)
+        return True
 
 
 # Maya assigns its own font to individual controls. Set the actual text widgets

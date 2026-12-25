@@ -42,7 +42,15 @@ def trigger(label):
             full = "MayaWindow|" + menu.MENU + "|" + item.split("|")[-1]
             pointer = OpenMayaUI.MQtUtil.findMenuItem(full) or OpenMayaUI.MQtUtil.findMenuItem(item)
             assert pointer, full
-            shiboken2.wrapInstance(int(pointer), QtWidgets.QAction).trigger()
+            action = shiboken2.wrapInstance(int(pointer), QtWidgets.QAction)
+            if label == "Physics Manager":
+                assert cmds.menuItem(item, q=True, image=True) == menu.MANAGER_ICON
+                # Maya resolves the icon when it first lays out the menu.
+                parent = next(w for w in action.associatedWidgets() if isinstance(w, QtWidgets.QMenu))
+                parent.ensurePolished()
+                parent.adjustSize()
+                assert not action.icon().pixmap(16, 16).isNull()
+            action.trigger()
             return
     raise AssertionError("No menu action: " + label)
 
@@ -59,6 +67,72 @@ def trigger_submenu(parent, label):
                 shiboken2.wrapInstance(int(pointer), QtWidgets.QAction).trigger()
                 return
     raise AssertionError("Missing submenu " + label)
+
+
+def manager_button():
+    items = cmds.shelfLayout("Custom", q=True, childArray=True) or []
+    matches = [item for item in items if cmds.shelfButton(item, exists=True)
+               and cmds.shelfButton(item, q=True, label=True) == "Pyrrha Physics"]
+    assert len(matches) == 1, matches
+    return matches[0]
+
+
+def check_manager_command():
+    from pyrrha_physics import manager
+    assert manager._view is None
+    cmds.pyrrha_physics_tools()
+    yield 500
+    view = manager._view
+    assert view and view.isVisible()
+    cmds.pyrrha_physics_tools()
+    mel.eval("pyrrha_physics_tools;")
+    yield 250
+    assert manager._view is view and view.isVisible()
+    manager.close()
+    yield 300
+    assert not cmds.workspaceControl(manager.CONTROL, exists=True)
+    mel.eval("pyrrha_physics_tools;")
+    yield 500
+    assert manager._view is not view and manager._view.isVisible()
+    manager.close()
+    yield 300
+    log("pyrrha_physics_tools opened, reused and reopened the Manager from Python and MEL")
+
+
+def check_manager_icon(view):
+    from pyrrha_physics import manager
+    main = shiboken2.wrapInstance(int(OpenMayaUI.MQtUtil.mainWindow()), QtWidgets.QWidget)
+    original = main.windowIcon().cacheKey()
+    assert view.window() is main and view.emblem.isVisible()
+    assert view.emblem.pixmap().hasAlphaChannel()
+    assert view.emblem.geometry().right() < view.heading.x()
+    cmds.workspaceControl(manager.CONTROL, edit=True, floating=True)
+    yield 400
+    host = view.window()
+    assert host is not main and host.windowTitle() == manager.TITLE
+    assert host.windowIcon().cacheKey() == view.emblem.icon.cacheKey()
+    # Request a size beyond the shelf PNG's native 128 px. Qt must render the SVG.
+    for side in (16, 32, 257):
+        icon = host.windowIcon().pixmap(side, side)
+        assert icon.width() == icon.height() == round(side * icon.devicePixelRatioF())
+        image = icon.toImage()
+        assert image.pixelColor(icon.width() - 1, 0).alpha() == 0
+        assert image.pixelColor(icon.width() * 5 // 8, icon.height() * 3 // 8).alpha() > 0
+    log("Transparent SVG rendered at 16, 32 and 257 px on the floating Manager")
+    assert view.isVisible() and not view.emblem.isVisible()
+    assert main.windowIcon().cacheKey() == original
+    other = cmds.workspaceControl("PyrrhaTestPeer", label="Peer", retain=False)
+    cmds.workspaceControl(other, edit=True, dockToControl=(manager.CONTROL, "right"))
+    yield 400
+    assert view.emblem.isVisible() and view.window().windowIcon().cacheKey() != view.emblem.icon.cacheKey()
+    cmds.deleteUI(other)
+    yield 400
+    assert not view.emblem.isVisible() and view.window().windowIcon().cacheKey() == view.emblem.icon.cacheKey()
+    cmds.workspaceControl(manager.CONTROL, edit=True, dockToMainWindow=("right", True))
+    yield 400
+    assert view.window() is main and view.emblem.isVisible()
+    assert main.windowIcon().cacheKey() == original
+    log("Manager emblem follows dock and float without changing Maya's icon")
 
 
 def steps():
@@ -78,7 +152,11 @@ def steps():
     callback = om.MCommandMessage.addCommandOutputCallback(message)
     scale = float(mel.eval("mayaDpiSetting -q -realScaleValue"))
     log("Maya real UI scale {}".format(scale))
-    assert abs(scale - float(os.environ["PYRRHA_GUI_SCALE"])) < 0.02
+    requested = os.environ["PYRRHA_GUI_SCALE"]
+    if requested == "auto":
+        assert mel.eval("mayaDpiSetting -q -mode") == 0
+    else:
+        assert abs(scale - float(requested)) < 0.02
     log("MEL: " + mel.eval("whatIs pyrrhaCreateMenu"))
     pyrrha_physics.load_plugin()
     log("immediate menu=" + str(cmds.menu("pyrrhaPhysicsMenu", exists=True)))
@@ -88,7 +166,7 @@ def steps():
     assert cmds.menu(menu.MENU, exists=True)
     if os.environ.get("PYRRHA_GUI_SUITE") == "Appearance":
         from appearance_ui import checks
-        yield from checks(root, log, screenshot)
+        yield from checks(root, log, screenshot, scale)
         return
     if os.environ.get("PYRRHA_GUI_SUITE") == "Resolution":
         from resolution_ui import checks
@@ -218,6 +296,10 @@ def steps():
         from paint_ui import experiment
         yield from experiment(root, log)
         return
+    if os.environ.get("PYRRHA_GUI_SUITE") == "ConstraintDisplay":
+        from constraint_display_ui import checks
+        yield from checks(root, log, screenshot)
+        return
     if os.environ.get("PYRRHA_GUI_SUITE") == "NativePaint":
         from native_paint import experiment
         yield from experiment(root, log)
@@ -249,15 +331,48 @@ def steps():
     if os.environ.get("PYRRHA_GUI_SUITE") == "Constraints":
         yield from constraint_steps(project)
         return
+    yield from check_manager_command()
+    from PySide2.QtTest import QTest
+    shelves = mel.eval("$tmp = $gShelfTopLevel")
+    active = cmds.shelfTabLayout(shelves, q=True, selectTab=True)
+    button = manager_button()
+    assert cmds.shelfButton(button, q=True, image1=True) == "pyrrhaPhysics.png"
+    assert not cmds.shelfButton(button, q=True, imageOverlayLabel=True)
+    cmds.shelfButton(button, edit=True, imageOverlayLabel="Pyrrha")
+    menu.install_manager_button()
+    assert cmds.shelfButton(button, q=True, imageOverlayLabel=True) == "Pyrrha"
+    cmds.shelfButton(button, edit=True, image1="pyrrhaPhysics.svg")
+    menu.install()
+    yield 500
+    assert cmds.shelfTabLayout(shelves, q=True, selectTab=True) == active
+    assert manager_button() == button
+    assert cmds.shelfButton(button, q=True, image1=True) == "pyrrhaPhysics.png"
+    assert cmds.shelfButton(button, q=True, imageOverlayLabel=True) == "Pyrrha"
+    cmds.shelfButton(button, edit=True, imageOverlayLabel="Cloth")
+    menu.install_manager_button()
+    assert cmds.shelfButton(button, q=True, imageOverlayLabel=True) == "Cloth"
+    cmds.shelfButton(button, edit=True, imageOverlayLabel="")
+    menu.install_manager_button()
+    assert not cmds.shelfButton(button, q=True, imageOverlayLabel=True)
+    log("Shelf Icon Label preserved on reinstall and legacy icon upgrade")
+    cmds.shelfTabLayout(shelves, edit=True, selectTab="Custom")
+    yield 350
+    layout = OpenMayaUI.MQtUtil.findLayout(shelves)
+    screenshot(shiboken2.wrapInstance(int(layout), QtWidgets.QWidget), "00-custom-shelf")
+    pointer = OpenMayaUI.MQtUtil.findControl(button)
+    assert pointer and manager._view is None
+    QTest.mouseClick(shiboken2.wrapInstance(int(pointer), QtWidgets.QWidget), QtCore.Qt.LeftButton)
+    yield 700
+    view = manager._view
+    assert view and view.isVisible()
+    yield from check_manager_icon(view)
+    cmds.shelfTabLayout(shelves, edit=True, selectTab=active)
     transform, source = swatch()
     trigger("Create Cloth")
     cloth = only("pyrCloth")
     solver = only("pyrSolver")
     trigger("Physics Manager")
     yield 700
-    view = manager._view
-    assert view and view.isVisible()
-    trigger("Physics Manager")
     assert manager._view is view
     screenshot(view, "01-setup")
     for role in ("Cloth", "Material", "Cache", "Solver"):
@@ -450,10 +565,53 @@ def physical_steps(project):
         yield 100
     assert controller.probe.device, controller.probe.issue
     log("GPU " + controller.probe.device)
-    view.tabs.setCurrentIndex(0)
-    assert view.bind.isVisible() and view.bind.isEnabled()
+    cloth = only("pyrCloth")
+    fixed = view.constraints.fixed
+    view.tabs.setCurrentIndex(view.CONSTRAINTS)
+    assert not fixed.apply.isEnabled() and "绑定静止帧" in fixed.notice.text()
+    view.tabs.setCurrentIndex(view.SETUP)
+    assert view.bind.isVisible() and view.bind.isEnabled() and view.bind.text() == "绑定静止帧"
+    # prepare() left two vertices selected. Binding must ignore them.
     view.bind.click()
     yield 500
+    assert view.tabs.currentIndex() == view.SETUP
+    assert "静止帧 1" in view.rest_help.text() and cmds.getAttr(cloth + ".noFixed")
+    assert "第 1 帧" in view.status.text()
+    assert not view.validate() and "固定顶点" in view.check_label.text(), view.check_label.text()
+    view.tabs.setCurrentIndex(view.CONSTRAINTS)
+    assert fixed.apply.isEnabled() and not fixed.clear.isEnabled() and not fixed.select.isEnabled()
+    fixed.apply.click()
+    assert "2 个" in fixed.heading.text() and fixed.clear.isEnabled() and fixed.select.isEnabled()
+    assert view.status.text() == "已固定 2 个顶点。"
+    assert cmds.getAttr(cloth + ".fixedVertices") == [0, 16]
+    assert view.tabs.currentIndex() == view.CONSTRAINTS
+    cmds.select(clear=True)
+    fixed.apply.click()
+    assert "部分顶点" in fixed.notice.text() and cmds.getAttr(cloth + ".fixedVertices") == [0, 16]
+    fixed.select.click()
+    assert sorted(cmds.ls(sl=True, flatten=True)) == ["panel.vtx[0]", "panel.vtx[16]"]
+    cmds.select(output() + ".vtx[1]")
+    fixed.apply.click()
+    assert cmds.getAttr(cloth + ".fixedVertices") == [1]
+    cmds.undo()
+    yield 550
+    assert "2 个" in fixed.heading.text()
+    fixed.clear.click()
+    assert cmds.getAttr(cloth + ".noFixed") and "0 个" in fixed.heading.text()
+    assert view.status.text() == "已清除固定顶点。"
+    cmds.undo()
+    yield 550
+    assert "2 个" in fixed.heading.text()
+    cmds.redo()
+    yield 550
+    assert "0 个" in fixed.heading.text()
+    cmds.undo()
+    yield 550
+    view.tabs.setCurrentIndex(view.SETUP)
+    view.bind.click()
+    assert view.tabs.currentIndex() == view.SETUP and cmds.getAttr(cloth + ".fixedVertices") == [0, 16]
+    log("Setup bound only the rest frame. Constraints set, selected, replaced and cleared vertices with undo/redo.")
+    view.tabs.setCurrentIndex(view.SIMULATION)
     assert view.mode.currentIndex() == 1 and view.run_button.text() == "解算"
     assert view.substeps.value() == 4
     view.substeps.setValue(5)
@@ -567,10 +725,13 @@ def constraint_steps(project):
     while task.probe.process.state() != QtCore.QProcess.NotRunning:
         yield 100
     assert task.probe.device
-    view.unpinned.click()
+    cmds.select(clear=True)
+    view.tabs.setCurrentIndex(view.SETUP)
+    view.bind.click()
     yield 400
     panel = view.constraints
-    assert view.tabs.currentIndex() == view.CONSTRAINTS
+    assert view.tabs.currentIndex() == view.SETUP
+    view.tabs.setCurrentIndex(view.CONSTRAINTS)
     assert panel.node == cloth and cmds.getAttr(cloth + ".noFixed")
     cmds.select(shape + ".vtx[0:6]")
     panel.selected.click()

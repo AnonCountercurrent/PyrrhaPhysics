@@ -75,7 +75,7 @@ class Forces(Settings):
     def __init__(self, controller, refresh):
         super().__init__(controller, refresh)
         self.solver = self.cloth = None
-        self.method = combo()
+        self.method = combo(minimum=5)
         self.method.addItem("对角 · 默认", 0)
         self.method.addItem("MAS · 多层", 1)
         self.method.setToolTip("共享的有限元预条件器。MAS 有时能加快求解，切换可能改变褶皱。")

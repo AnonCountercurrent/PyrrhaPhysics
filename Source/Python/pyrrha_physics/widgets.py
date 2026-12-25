@@ -43,13 +43,15 @@ def align_labels(*forms):
               for form in forms for i in range(form.rowCount())]
     for label in labels:
         label.ensurePolished()
+        # A previous alignment can otherwise keep the larger display's minimum.
+        label.setMinimumWidth(0)
     width = max(label.sizeHint().width() for label in labels)
     for label in labels:
         label.setMinimumWidth(width)
 
 
-def combo():
+def combo(minimum=8):
     widget = QtWidgets.QComboBox()
     widget.setSizeAdjustPolicy(QtWidgets.QComboBox.AdjustToMinimumContentsLengthWithIcon)
-    widget.setMinimumContentsLength(8)
+    widget.setMinimumContentsLength(minimum)
     return widget

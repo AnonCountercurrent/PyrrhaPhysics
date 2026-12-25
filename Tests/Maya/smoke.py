@@ -6,7 +6,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-from maya import cmds, standalone
+from maya import cmds, mel, standalone
 
 
 def check_module(root, version):
@@ -33,8 +33,16 @@ def check_module(root, version):
         path = cmds.pluginInfo("PyrrhaMaya", query=True, path=True)
         assert Path(path).resolve() == root / "plug-ins" / "PyrrhaMaya.mll"
         assert cmds.pluginInfo("PyrrhaMaya", query=True, version=True) == version
+        assert "pyrrha_physics_tools" in cmds.pluginInfo("PyrrhaMaya", query=True, command=True)
+        try:
+            cmds.pyrrha_physics_tools()
+        except RuntimeError:
+            pass
+        else:
+            raise AssertionError("Manager command must reject standalone sessions")
         cmds.unloadPlugin("PyrrhaMaya")
         assert not cmds.pluginInfo("PyrrhaMaya", query=True, loaded=True)
+        assert not mel.eval('exists "pyrrha_physics_tools"')
 
     worker = package.worker_path()
     assert worker == root / "worker" / "PyrrhaWorker.exe"

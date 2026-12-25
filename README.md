@@ -49,10 +49,19 @@ pyrrha_physics.load_plugin()
 print(pyrrha_physics.worker_path())
 ```
 
+Once `PyrrhaMaya` is loaded in interactive Maya, other tools can open or
+focus the Physics Manager with `maya.cmds.pyrrha_physics_tools()` in Python
+or `pyrrha_physics_tools;` in MEL. The command takes no arguments.
+
 Alternatively, use `./Tools/Open-Maya2022.ps1 -Project "<project root>"`.
 It opens an isolated Maya session with the staged module and Manager.
 Add `-Scene "scenes/example.mb"` for a trusted scene in that project.
 Use `-Check` to verify loading in a separate test process and then exit.
+
+Loading the plug-in adds a **Pyrrha** button to Maya's **Custom** shelf.
+Click the red emblem to open or focus the same panel as
+**Pyrrha > Physics Manager**. The active shelf stays selected. If you
+removed the Custom shelf, use the menu instead.
 
 ### 3. Optional native worker
 
@@ -131,16 +140,17 @@ configurations Maya 2022 and the OS use different code pages.
 
 Stage the [optional CUDA worker](Docs/CudaDevelopment.md). After **Create Cloth**
 open the Manager and check that the CUDA probe displays a device. The narrow
-layout uses 配置 (Setup), 材质 (Materials), 约束 (Constraints), 运行 (Simulation) and 缓存 (Cache).
+layout uses 配置 (Setup), 材质 (Materials), 约束 (Constraints), 运行 (Simulation),
+缓存 (Cache), 回绑 (Wrap), 输出 (Output) and 调试 (Debug).
 
 1. Set the range and go to its start frame. Switch playback to the input.
    The shape at this frame defines the stress-free surface, initially at rest.
    Use clean, consistently wound non-degenerate triangles.
-2. Select some vertices on the result and bind the rest pose in Setup.
-   These pins stay at constant world positions. Rebind after a topology
-   change. Alternatively choose **绑定静止帧 · 无硬固定点** when supporting
-   the garment with animated targets. The original input remains available
-   for comparison.
+2. Click **绑定静止帧** in Setup. This ignores the selection and keeps
+   existing fixed vertices when the topology is unchanged. In Constraints,
+   select some vertices on the cloth and click **固定所选顶点** to hold them
+   at their world positions from the rest frame. If animated targets or
+   other constraints support the cloth, you can skip fixing vertices.
 3. Each cloth starts with a new physical material. In Materials you can
    assign an existing scene node and inspect the affected garments before
    editing it in the Attribute Editor. **仅此件独立** copies the values and
@@ -180,13 +190,30 @@ garment or use the Manager's selector to submit and inspect a specific cloth.
 Each cloth is currently simulated independently. The physical materials
 have no effect on render shaders.
 
+## Manage fixed vertices
+
+The **固定顶点** section at the top of Constraints shows the count for
+the current cloth. Click **选中固定顶点** to inspect the set in Maya.
+Adjust the selection and click **用所选顶点替换** to replace the entire set.
+**清除固定** releases all fixed vertices. Both edits support undo and leave
+the rest frame, follow weights and constraint nodes intact. If the topology
+changes, clear the old set, bind the new rest pose and select vertices again.
+Run a new solve to see edits in the cache.
+
+In Maya Python, use `cmds.pyrBindRest(cloth=cloth, restOnly=True)` to bind
+just the rest frame, `cmds.pyrSetFixedVertices(cloth=cloth)` to replace the
+set from the selection and `cmds.pyrSetFixedVertices(cloth=cloth, clear=True)`
+to clear it. For compatibility, the original `pyrBindRest` call still binds
+the rest pose and fixes the selection together. Its `noFixed=True` option
+still clears any fixed vertices while binding.
+
 ## Animate constraints
 
 Use the **Constraints** page or **Pyrrha > Create Constraint**. Select
 vertices on the cloth, then choose a type.
 
 - **Pin** starts at strength 1 and holds the points near their world
-  positions at creation. Hard pins from Setup take precedence.
+  positions at creation. Fixed vertices in Constraints take precedence.
 - **Attach** starts at 1. **Grab** starts at 0. For either, select a
   non-instanced locator, transform or joint and click **使用当前选择**.
   The binding uses the target transform at the creation frame, even if
@@ -205,6 +232,30 @@ one point contribute additively, so check the individual tracking errors
 in `drives.csv`. The solver samples at each substep. Changes in triangle
 order require rebinding and new weights. Neither brushes nor curve edits
 start a simulation.
+
+### Show constraints during playback
+
+On **Debug (调试)**, enable **在视口显示约束** for the active garment.
+Use a standard Viewport 2.0 panel. You can switch tabs, change the selection
+or play the timeline without entering a paint tool.
+
+- Red marks fixed vertices. These take precedence over soft constraints.
+- Yellow marks the current Pin vertex. When it moves away from its world-space
+  binding position, an orange cross marks that fixed point and a dashed
+  yellow line connects it to the vertex.
+- Green marks Grab and Attach. Solid green segments
+  connect the displayed vertices to their current targets, including the
+  binding offsets. A dashed line leads from the weighted center of these
+  targets to the controller origin. Coincident endpoints have no line.
+- A positive weight gives a marker. Its brightness tracks weight times
+  the current strength. A dim hollow marker indicates zero strength.
+  Dense groups use small points and hollow diamonds. Use **绘制权重** to
+  examine a single channel or the input follow map.
+
+The overlay reads live settings on the displayed simulation mesh.
+After editing constraints, solve and mount a new cache to update the motion.
+The overlay skips panels with another render override. It closes with the
+Manager and resets when you open or create a scene.
 
 ### Inspect or update a binding
 

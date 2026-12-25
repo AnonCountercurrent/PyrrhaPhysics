@@ -22,6 +22,7 @@ add_library(PyrrhaMaya MODULE Source/CPP/PyrrhaMaya/plugin.cpp
     Source/CPP/PyrrhaMaya/binding.cpp
     Source/CPP/PyrrhaMaya/material.cpp
     Source/CPP/PyrrhaMaya/constraints.cpp
+    Source/CPP/PyrrhaMaya/constraint_display.cpp
     Source/CPP/PyrrhaMaya/rebind_constraint.cpp
     Source/CPP/PyrrhaMaya/weights.cpp
     Source/CPP/PyrrhaMaya/weight_geometry.cpp
@@ -64,6 +65,8 @@ install(DIRECTORY Source/Python/pyrrha_physics Source/Python/pyrrha_sequence DES
         FILES_MATCHING PATTERN "*.py" PATTERN "__pycache__" EXCLUDE)
 install(DIRECTORY Source/MEL/ DESTINATION PyrrhaPhysics/scripts
         FILES_MATCHING PATTERN "*.mel")
+install(FILES Source/Icons/pyrrhaPhysics.png Source/Icons/pyrrhaPhysics.svg
+        DESTINATION PyrrhaPhysics/icons)
 
 if(BUILD_TESTING)
     add_subdirectory(Tests/Maya)

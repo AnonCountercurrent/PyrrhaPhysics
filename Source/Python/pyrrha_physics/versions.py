@@ -95,7 +95,7 @@ class Versions(QtWidgets.QWidget):
 
     def fit(self, width):
         # Reserve space for the longer paired commands even before a pair is selected.
-        required = 2 * self.fontMetrics().horizontalAdvance("挂载所选两件") + 6 * gap(self)
+        required = 2 * self.mount.fontMetrics().horizontalAdvance("挂载所选两件") + 6 * gap(self)
         box = QtWidgets.QBoxLayout
         for group in (self.mount_row, self.inspect_row):
             group.setDirection(box.TopToBottom if width < required else box.LeftToRight)

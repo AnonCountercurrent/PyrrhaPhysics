@@ -50,6 +50,10 @@ def test(project):
     assert cmds.pyrBindRest(cloth=a) == 1
     cmds.select(sb + ".vtx[2:3]")
     assert cmds.pyrBindRest() == 2
+    expect_error(lambda: cmds.pyrSetFixedVertices(cloth=a))
+    assert cmds.pyrBindRest(cloth=a, restOnly=True) == 1
+    assert cmds.pyrSetFixedVertices(cloth=b, clear=True) == 0
+    assert cmds.pyrSetFixedVertices(cloth=b) == 2
     assert cmds.getAttr(a + ".fixedVertices") == [0]
     assert cmds.getAttr(b + ".fixedVertices") == [2, 3]
     menu.select_related("Cache")

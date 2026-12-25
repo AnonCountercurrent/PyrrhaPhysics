@@ -5,11 +5,12 @@ from maya import cmds, mel, OpenMayaUI
 from PySide2 import QtCore, QtWidgets
 import shiboken2
 
-from . import appearance, paint, review, scene, tasks, wrap_scene, resolution
+from . import MANAGER_ICON, _module_root, appearance, paint, review, scene, tasks, wrap_scene, resolution
 from .appearance import role, section
 from .wraps import Wraps
 from .materials import Materials
 from .constraints import Constraints
+from .debug import DebugPanel
 from .environment import Forces, Colliders, identity
 from .widgets import align_labels, button, combo, description, fields, row
 from .versions import Versions
@@ -17,6 +18,7 @@ from .output import Output
 from .watch import InputWatch
 
 CONTROL = "PyrrhaPhysicsWorkspaceControl"
+TITLE = "Pyrrha Physics"
 _view = None
 
 
@@ -24,7 +26,7 @@ def show():
     if cmds.workspaceControl(CONTROL, exists=True):
         cmds.workspaceControl(CONTROL, edit=True, restore=True)
     else:
-        cmds.workspaceControl(CONTROL, label="Pyrrha Physics", retain=False,
+        cmds.workspaceControl(CONTROL, label=TITLE, retain=False,
                               dockToMainWindow=("right", True), initialWidth=360,
                               minimumWidth=230, loadImmediately=True,
                               uiScript="from pyrrha_physics import manager; manager.restore()")
@@ -52,6 +54,57 @@ def close():
     if cmds.workspaceControl(CONTROL, exists=True):
         cmds.deleteUI(CONTROL)
     _view = None
+
+
+class ManagerEmblem(QtWidgets.QLabel):
+    """Use the native title bar only when the Manager owns the floating window."""
+
+    def __init__(self, panel):
+        super().__init__(panel)
+        self.host = None
+        self.icon = appearance.manager_icon(_module_root() / "icons" / MANAGER_ICON)
+        if self.icon.isNull():
+            self.hide()
+            return
+        panel.installEventFilter(self)
+
+    def fit(self, heading):
+        if self.icon.isNull():
+            return
+        heading.ensurePolished()
+        side = max(16, heading.fontMetrics().height())
+        self.setFixedSize(side, side)
+        self.setPixmap(self.icon.pixmap(self.size()))
+
+    def eventFilter(self, panel, event):
+        # Maya reparents an ancestor of the panel when docking or undocking.
+        if event.type() == QtCore.QEvent.Show and self.host is None:
+            self.attach()
+        elif event.type() == QtCore.QEvent.Hide and self.host is not None:
+            if shiboken2.isValid(self.host):
+                self.host.windowTitleChanged.disconnect(self._title_changed)
+                self._title_changed("")
+            self.host = None
+        return False
+
+    def attach(self):
+        window = self.window()
+        main = OpenMayaUI.MQtUtil.mainWindow()
+        if window is self.parentWidget() or shiboken2.getCppPointer(window)[0] == main:
+            self.show()
+            return
+        self.host = window
+        self.original = window.windowIcon()
+        window.windowTitleChanged.connect(self._title_changed)
+        self._title_changed(window.windowTitle())
+
+    def _title_changed(self, title):
+        # Maya clears the title when another workspace control shares the window.
+        if title == TITLE:
+            self.host.setWindowIcon(self.icon)
+        elif self.host.windowIcon().cacheKey() == self.icon.cacheKey():
+            self.host.setWindowIcon(self.original)
+        self.setVisible(title != TITLE)
 
 
 def number():
@@ -89,13 +142,14 @@ def scene_nodes(cloth=None):
 
 
 class Manager(QtWidgets.QWidget):
-    SETUP, MATERIALS, CONSTRAINTS, SIMULATION, CACHE, WRAP, OUTPUT = range(7)
+    SETUP, MATERIALS, CONSTRAINTS, SIMULATION, CACHE, WRAP, OUTPUT, DEBUG = range(8)
 
     def __init__(self):
         super().__init__()
         self.setObjectName("PyrrhaPhysicsManager")
         self.gap = appearance.gap(self)
-        self.appearance = appearance.ManagerStyle(self)
+        automatic = mel.eval("mayaDpiSetting -q -mode") == 0
+        self.appearance = appearance.ManagerStyle(self, automatic)
         self.controller = tasks.instance()
         self.nodes = {}
         self.signature = None
@@ -110,17 +164,19 @@ class Manager(QtWidgets.QWidget):
         inset = self.gap * 2
         header = QtWidgets.QVBoxLayout()
         header.setContentsMargins(inset, self.gap, inset, 0)
+        self.emblem = ManagerEmblem(self)
         self.heading = role(description(), "heading")
         self.locate = button("定位", self.select_solver)
         self.locate.setToolTip("在场景中选择当前解算器。")
-        title = row(self.heading, self.locate)
-        title.setStretch(0, 1)
+        title = row(self.emblem, self.heading, self.locate)
+        title.setStretch(1, 1)
         header.addLayout(title)
         self.cloth_box = combo()
         self.cloth_box.setToolTip("选择当前衣件。在运行页可将两件衣服一起解算。")
         self.cloth_box.activated[int].connect(self.switch_cloth)
         header.addWidget(self.cloth_box)
         layout.addLayout(header)
+        self.emblem.fit(self.heading)
         self.tabs = QtWidgets.QTabWidget()
         self.tabs.setDocumentMode(True)
         self.tabs.tabBar().setExpanding(True)
@@ -137,6 +193,8 @@ class Manager(QtWidgets.QWidget):
         self.page("Wrap").addWidget(self.wraps)
         self.output = Output(self.controller,self.versions,lambda:self.tabs.setCurrentIndex(self.CACHE))
         self.page("Output").addWidget(self.output)
+        self.debug = DebugPanel()
+        self.page("Debug").addWidget(self.debug)
         self.wraps.export_result.clicked.connect(lambda:self.open_output(self.wraps.node))
         footer = role(QtWidgets.QFrame(), "footer")
         controls = QtWidgets.QVBoxLayout(footer)
@@ -145,6 +203,7 @@ class Manager(QtWidgets.QWidget):
         self.current = role(description(), "playback")
         self.progress = QtWidgets.QProgressBar()
         self.status = description()
+        self.constraints.fixed.edited.connect(self.status.setText)
         self.cancel = button("取消", self.controller.cancel)
         self.log = button("任务目录", self.open_job)
         controls.addWidget(self.current)
@@ -175,17 +234,22 @@ class Manager(QtWidgets.QWidget):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        if not hasattr(self, "tabs"):
-            return
-        self.appearance.fit(self, event.size().width())
         if hasattr(self, "versions"):
-            bar = self.style().pixelMetric(QtWidgets.QStyle.PM_ScrollBarExtent)
-            self.versions.fit(event.size().width() - 4 * self.gap - bar)
-        labels = ("Setup", "Materials", "Constraints", "Simulation", "Cache", "Wrap", "Output")
+            self.fit_layout()
+
+    def fit_layout(self):
+        width = self.width()
+        if self.appearance.fit(self, width):
+            self.emblem.fit(self.heading)
+            align_labels(self.simulation_form, self.forces.form)
+            self.fit_tree_header()
+        bar = self.style().pixelMetric(QtWidgets.QStyle.PM_ScrollBarExtent)
+        self.versions.fit(width - 4 * self.gap - bar)
+        labels = ("Setup", "Materials", "Constraints", "Simulation", "Cache", "Wrap", "Output", "Debug")
         metrics = self.tabs.tabBar().fontMetrics()
         needed = sum(metrics.horizontalAdvance(name) + 4 * self.gap for name in labels)
-        if event.size().width() < max(390, needed):
-            labels = ("配置", "材质", "约束", "运行", "缓存", "回绑", "输出")
+        if width < max(390, needed):
+            labels = ("配置", "材质", "约束", "运行", "缓存", "回绑", "输出", "调试")
         if self.tabs.tabText(0) == labels[0]:
             return
         for index, name in enumerate(labels):
@@ -204,6 +268,12 @@ class Manager(QtWidgets.QWidget):
         self.tabs.addTab(scroll, name)
         return layout
 
+    def fit_tree_header(self):
+        header = self.tree.header()
+        header.ensurePolished()
+        title = self.tree.headerItem().text(0)
+        self.tree.setColumnWidth(0, header.fontMetrics().horizontalAdvance(title) + 4 * self.gap)
+
     def _setup_page(self):
         page = self.page("Setup")
         self.tree = QtWidgets.QTreeWidget()
@@ -212,11 +282,11 @@ class Manager(QtWidgets.QWidget):
         self.tree.setAlternatingRowColors(True)
         self.tree.header().setStretchLastSection(False)
         self.tree.header().setSectionResizeMode(1, QtWidgets.QHeaderView.Stretch)
-        self.tree.setColumnWidth(0, self.fontMetrics().horizontalAdvance("场景关系") + 4 * self.gap)
         self.tree.itemClicked.connect(self.select_item)
         self.tree.itemDoubleClicked.connect(self.edit_item)
         self.tree.setMaximumHeight(self.fontMetrics().height() * 13)
         page.addWidget(self.tree, 1)
+        self.fit_tree_header()
         self.setup_help = role(description(), "note")
         page.addWidget(self.setup_help)
         self.create = role(button("创建布料", self.create_cloth), "primary")
@@ -225,13 +295,11 @@ class Manager(QtWidgets.QWidget):
         page.addLayout(row(self.create, self.add_collider))
         self.collisions = Colliders(self.controller, self.refresh)
         page.addWidget(self.collisions)
-        self.pin_help = role(description("回到起始帧，切换至输入，选中要固定的顶点。"), "note")
-        self.bind = button("绑定静止帧与固定点", self.bind_rest)
-        page.addWidget(self.pin_help)
+        self.rest_help = role(description(), "note")
+        self.bind = button("绑定静止帧", self.bind_rest)
+        self.bind.setToolTip("用起始帧的输入网格作为布料的自然形态。保留已有的固定顶点和其他约束。")
+        page.addWidget(self.rest_help)
         page.addWidget(self.bind)
-        self.unpinned = button("绑定静止帧 · 无硬固定点", lambda: self.bind_rest(free=True))
-        self.unpinned.setToolTip("依靠动画跟随或软约束支撑衣件。会移除该件既有的世界硬固定点。")
-        page.addWidget(self.unpinned)
         page.addStretch()
 
     def _simulation_page(self):
@@ -245,7 +313,7 @@ class Manager(QtWidgets.QWidget):
         self.end = number()
         for widget in (self.start, self.end):
             widget.editingFinished.connect(self.edit_range)
-        self.quality = combo()
+        self.quality = combo(minimum=5)
         for count, label in ((2,"快测"),(4,"预览"),(6,"标准"),(8,"精细")):
             self.quality.addItem("{} · {} 子步".format(label,count),count)
         self.quality.addItem("自定义",None)
@@ -261,6 +329,7 @@ class Manager(QtWidgets.QWidget):
                       (self.quality_label, self.quality), (self.steps_label, self.substeps))
         page.addLayout(form)
         page.addWidget(self.forces)
+        self.simulation_form = form
         align_labels(form, self.forces.form)
         self.range_button = button("取播放范围", self.playback_range)
         page.addWidget(section("检查与运行"))
@@ -311,7 +380,7 @@ class Manager(QtWidgets.QWidget):
 
     def binding_controls(self):
         available = bool(self.controller.probe.device and self.nodes.get("Cloth"))
-        for widget in (self.bind, self.unpinned, self.pin_help):
+        for widget in (self.bind, self.rest_help):
             widget.setVisible(available)
 
     def clear_resolution(self):
@@ -331,20 +400,19 @@ class Manager(QtWidgets.QWidget):
         self.steps_label.setVisible(solve)
         self.check_label.setText("请检查当前帧和输入。")
         self.explanation.setText(
-            "起始帧为自然形态，初速度为零。硬固定点保持世界位置。用跟随权重指定由输入动画驱动的区域。"
+            "起始帧为自然形态，初速度为零。固定顶点保持世界位置。用跟随权重指定由输入动画驱动的区域。"
             if solve else "诊断按帧增加高度，用于检查数据传递，不模拟布料。")
         self.run_button.setText("解算" if solve else "运行诊断")
         self.joint.setVisible(solve and self.cloth_box.count() > 1 and bool(self.nodes.get("Cloth")))
 
-    def bind_rest(self, free=False):
+    def bind_rest(self):
         try:
-            count = cmds.pyrBindRest(cloth=self.nodes["Cloth"], **({"noFixed": True} if free else {}))
+            frame = cmds.pyrBindRest(cloth=self.nodes["Cloth"], restOnly=True)
             self.refresh(force=True)
             self.mode.setCurrentIndex(1)
-            self.tabs.setCurrentIndex(self.CONSTRAINTS if free else self.SIMULATION)
-            self.status.setText("已绑定静止帧 · 无硬固定点" if free else "已绑定 {} 个世界固定点".format(count))
+            self.status.setText("已将第 {} 帧绑定为静止帧。".format(frame))
         except RuntimeError as exc:
-            self.status.setText("绑定失败 · " + str(exc))
+            self.status.setText("绑定失败 · " + scene.guidance(str(exc)))
 
     def set_quality(self,index):
         steps = self.quality.itemData(index)
@@ -511,6 +579,9 @@ class Manager(QtWidgets.QWidget):
     def refresh(self, force=False):
         if not force and (not self.isVisible() or self.controller.phase == "capture"):
             return
+        # A dock can cross displays without resizing. Reuse the existing refresh.
+        if self.appearance.dpi != self.logicalDpiY():
+            self.fit_layout()
         choices = scene.garments()
         selection = tuple(cmds.ls(selection=True, long=True, objectsOnly=True) or [])
         if self.selection_key != selection and self.controller.phase != "capture":
@@ -568,14 +639,13 @@ class Manager(QtWidgets.QWidget):
                 self.sync_quality()
                 bound = cmds.getAttr(nodes["Cloth"] + ".restTopology")
                 if bound:
-                    count = (0 if cmds.getAttr(nodes["Cloth"] + ".noFixed")
-                             else len(cmds.getAttr(nodes["Cloth"] + ".fixedVertices") or []))
                     frame = cmds.getAttr(nodes["Cloth"] + ".restFrame")
-                    self.pin_help.setText("静止帧 {} · {} 个世界固定点。重新绑定请先切到输入。".format(frame, count))
+                    self.rest_help.setText("静止帧 {} · 在 Constraints（约束）页固定顶点。".format(frame))
                 else:
-                    self.pin_help.setText("回到起始帧，切换至输入，选中要固定的顶点。")
+                    self.rest_help.setText("回到起始帧 {}，切换至输入。无需选择顶点。".format(values[0]))
             self.controls()
             self.versions.reload()
+        self.debug.refresh(nodes.get("Cloth"), force or changed)
         self.forces.refresh(nodes, force=force or changed)
         self.collisions.refresh(force=force or changed)
         if self.tabs.currentIndex() == self.WRAP:
@@ -622,10 +692,11 @@ class Manager(QtWidgets.QWidget):
         editable = bool(self.nodes.get("Solver")) and task.phase != "capture"
         self.materials.setEnabled(task.phase != "capture")
         self.constraints.setEnabled(editable)
+        self.debug.setEnabled(editable)
         self.wraps.setEnabled(editable)
         self.forces.setEnabled(editable)
         self.collisions.setEnabled(editable)
-        self.unpinned.setEnabled(editable and not task.active)
+        self.constraints.fixed.setEnabled(editable and not task.active)
         self.bind.setEnabled(editable and not task.active)
         self.add_collider.setEnabled(editable and not task.active)
         self.mode.setEnabled(not task.active)

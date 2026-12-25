@@ -4,6 +4,8 @@ from pathlib import Path
 
 from maya import cmds
 
+MANAGER_ICON = "pyrrhaPhysics.png"
+
 
 def _module_root():
     return Path(cmds.getModulePath(moduleName="PyrrhaPhysics")).resolve()

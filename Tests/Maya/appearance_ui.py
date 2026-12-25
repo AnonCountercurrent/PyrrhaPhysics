@@ -10,7 +10,7 @@ from layer_failure_ui import mounted
 from pressure_solve import stamp
 
 
-PAGES = ("setup", "materials", "constraints", "simulation", "cache", "wrap", "output")
+PAGES = ("setup", "materials", "constraints", "simulation", "cache", "wrap", "output", "debug")
 
 
 def fingerprint(widget):
@@ -66,10 +66,25 @@ def check_type(panel, page, log):
         assert info.family() == expected, (page, widget, info.family(), expected)
         assert info.pixelSize() == (size if widget in body else small), (page, widget, info.pixelSize())
     assert size >= small >= 12
+    if page == "regular-simulation":
+        if os.environ["PYRRHA_GUI_SCALE"] == "auto":
+            target = max(13, round(9.3 * panel.logicalDpiY() / 72))
+        else:
+            target = panel.fontInfo().pixelSize() + 2
+        assert size == target, (panel.logicalDpiY(), size, target)
     assert panel.heading.fontInfo().bold() and not panel.quality_label.fontInfo().bold()
 
 
 def measure(panel, page, log):
+    assert panel.emblem.isVisible() and not panel.emblem.pixmap().isNull()
+    side = max(16, panel.heading.fontMetrics().height())
+    assert panel.emblem.size() == QtCore.QSize(side, side)
+    assert not panel.emblem.hasScaledContents()
+    pixmap = panel.emblem.pixmap()
+    assert pixmap.width() == round(side * pixmap.devicePixelRatioF())
+    assert pixmap.toImage().pixelColor(pixmap.width() - 1, 0).alpha() == 0
+    assert panel.emblem.geometry().right() < panel.heading.x()
+    assert panel.heading.geometry().right() < panel.locate.x()
     area = panel.tabs.currentWidget()
     bar = panel.tabs.tabBar()
     short = []
@@ -83,6 +98,9 @@ def measure(panel, page, log):
     overflow = area.horizontalScrollBar().maximum()
     if page.endswith("-simulation"):
         check_type(panel, page, log)
+        gravity = panel.forces.form.labelForField(panel.forces.gravity)
+        label_width = gravity.fontMetrics().horizontalAdvance(gravity.text())
+        assert abs(gravity.minimumWidth() - label_width) <= 2, (page, gravity.minimumWidth(), label_width)
     log("{} width={} scroll-x={} scroll-y={} tab-right={}/{} buttons={}".format(
         page, panel.width(), overflow, area.verticalScrollBar().maximum(),
         bar.tabRect(bar.count()-1).right(), bar.width(), short))
@@ -96,6 +114,10 @@ def measure(panel, page, log):
             assert not view.horizontalScrollBar().maximum(), (
                 page, view, view.viewport().size(), view.horizontalScrollBar().maximum(),
                 view.visualRect(view.model().index(0, 0)))
+    if panel.tree.isVisible():
+        header = panel.tree.header()
+        title = panel.tree.headerItem().text(0)
+        assert header.fontMetrics().horizontalAdvance(title) + 2 * panel.gap <= header.sectionSize(0)
     if page == "regular-cache":
         assert not area.verticalScrollBar().maximum()
     if page.endswith("-simulation") and page != "tight-simulation":
@@ -110,8 +132,9 @@ def scene_state():
             cmds.file(q=True, modified=True), cmds.undoInfo(q=True, undoName=True))
 
 
-def checks(root, log, shot):
+def checks(root, log, shot, scale):
     from pyrrha_physics import appearance, manager, scene
+    assert [appearance.body_pixels(dpi) for dpi in (96, 120, 144, 168, 192)] == [13, 16, 19, 22, 25]
     assert appearance.text_family([]) is None
     assert appearance.text_family(["Microsoft YaHei UI"]) == "Microsoft YaHei UI"
     assert appearance.text_family(["Noto Sans SC", "微软雅黑"]) == "微软雅黑"
@@ -148,7 +171,6 @@ def checks(root, log, shot):
     assert panel is manager.show()
     log("font={} unit={} dpi={}".format(panel.font().toString(), panel.fontMetrics().height(),
                                          panel.logicalDpiY()))
-    scale = float(os.environ["PYRRHA_GUI_SCALE"])
     sizes = [(tag, round(width * scale), round(700 * scale))
              for tag, width in (("regular", 356), ("narrow", 230), ("wide", 520))]
     # An existing dock can retain its pixel width after increasing Maya's font scale.
@@ -198,7 +220,7 @@ def checks(root, log, shot):
     again.refresh(force=True)
     yield 400
     assert not again.locate.isEnabled()
-    assert not again.tree.isVisible() and not again.pin_help.isVisible()
+    assert not again.tree.isVisible() and not again.rest_help.isVisible()
     shot(again, "empty-setup")
     measure(again, "empty-setup", log)
     again.tabs.setCurrentIndex(again.CACHE)
