@@ -11,6 +11,7 @@ from .diagnostics import single_line
 from .environment import identity
 from .pose_page import PosePage
 from .widgets import button, combo, description, fields, row
+from .i18n import tr
 
 
 def frame_number():
@@ -23,7 +24,7 @@ def frame_number():
 
 
 def label(mesh):
-    return (wrap_scene.parent(mesh) or "缺失").rsplit("|",1)[-1]
+    return (wrap_scene.parent(mesh) or tr("缺失")).rsplit("|",1)[-1]
 
 
 def bold(text):
@@ -37,12 +38,12 @@ def bold(text):
 def hint(error):
     text = str(error)
     for key,message in (
-            ("frame rate","请将 Maya 帧率设为缓存帧率。"),
-            ("within the mounted","帧段须在缓存内，起始帧不能晚于结束帧。"),
-            ("Wrap unavailable","请在回绑页核对目标、启用状态和间隔。"),
-            ("unavailable","请在缓存页重新挂载可用版本。"),
-            ("UV set","目标缺少所选 UV，请重选 UV 集。"),
-            ("Insufficient space","工程所在磁盘空间不足，请缩短帧段或清理空间。")):
+            ("frame rate",tr("请将 Maya 帧率设为缓存帧率。")),
+            ("within the mounted",tr("帧段须在缓存内，起始帧不能晚于结束帧。")),
+            ("Wrap unavailable",tr("请在回绑页核对目标、启用状态和间隔。")),
+            ("unavailable",tr("请在缓存页重新挂载可用版本。")),
+            ("UV set",tr("目标缺少所选 UV，请重选 UV 集。")),
+            ("Insufficient space",tr("工程所在磁盘空间不足，请缩短帧段或清理空间。"))):
         if key in text:
             return message
     return single_line(text)
@@ -116,7 +117,7 @@ class Output(QtWidgets.QWidget):
         form.addWidget(self.target)
         for choice in (self.uv,self.space,self.target):
             choice.setMinimumContentsLength(4)
-        self.full.setFixedWidth(self.fontMetrics().horizontalAdvance("全段")+18)
+        self.full.setSizePolicy(QtWidgets.QSizePolicy.Fixed, QtWidgets.QSizePolicy.Fixed)
         interval = row(self.start,QtWidgets.QLabel("至"),self.end,self.full)
         interval.setSpacing(4)
         interval.setStretch(0,1)
@@ -143,6 +144,16 @@ class Output(QtWidgets.QWidget):
         self.poses.setVisible(self.mode.currentIndex()==1)
         self.form.setVisible(False)
         self.result_changed()
+
+    def translate_controls(self):
+        self.mode.setTabText(0, tr("变形序列"))
+        self.mode.setTabText(1, tr("姿势烘焙"))
+        for index, (_, _, mesh, _, mode) in enumerate(self.options):
+            caption = tr("解算网格" if mode is None else "回绑")
+            self.target.setItemText(index, caption + " · " + label(mesh))
+        if self.uv.count():
+            self.uv.setItemText(0, tr("当前 UV 集"))
+        self.poses.translate_controls()
 
     def switch(self, mode):
         self.clear()
@@ -172,7 +183,7 @@ class Output(QtWidgets.QWidget):
             self.target.setCurrentIndex(pos)
         else:
             self.clear()
-            self.notice("找不到原目标。请核对衣件和回绑关系。")
+            self.notice(tr("找不到原目标。请核对衣件和回绑关系。"))
 
     def changed_target(self,*_):
         self.clear()
@@ -180,10 +191,10 @@ class Output(QtWidgets.QWidget):
         item = self.chosen()
         self.unchecked.setVisible(bool(item and item[4]==0))
         self.uv.clear()
-        self.uv.addItem("当前 UV 集",None)
+        self.uv.addItem(tr("当前 UV 集"),None)
         if item:
             node,_,mesh,_,mode = item
-            self.target.setToolTip(node+"\n"+(mesh or "请修复网格连接。"))
+            self.target.setToolTip(node+"\n"+(mesh or tr("请修复网格连接。")))
             if mesh:
                 for name in cmds.polyUVSet(mesh,query=True,allUVSets=True) or []:
                     self.uv.addItem(name,name)
@@ -246,7 +257,7 @@ class Output(QtWidgets.QWidget):
             self.target.blockSignals(True)
             self.target.clear()
             for node,uid,mesh,_,mode in items:
-                caption = ("解算网格" if mode is None else "回绑") + " · " + label(mesh)
+                caption = (tr("解算网格") if mode is None else tr("回绑")) + " · " + label(mesh)
                 self.target.addItem(caption,uid)
             self.target.setCurrentIndex(max(0,self.target.findData(selected)))
             self.target.blockSignals(False)
@@ -255,7 +266,7 @@ class Output(QtWidgets.QWidget):
                 try:
                     local = Path(path)
                     if local.is_absolute() or ".." in local.parts:
-                        raise ValueError("请重新挂载当前工程中的缓存。")
+                        raise ValueError(tr("请重新挂载当前工程中的缓存。"))
                     self.doc = scene.result_summary(scene.project()/local,identity(cloth))
                 except (OSError,TypeError,KeyError,ValueError) as exc:
                     self.source.setToolTip(str(exc))
@@ -271,19 +282,19 @@ class Output(QtWidgets.QWidget):
         if self.doc:
             doc = self.doc
             tag = self.versions.labels.get(path,doc["jobId"][:8])
-            mode = "诊断数据" if doc["backend"]=="diagnostic.offset" else "布料解算"
-            self.source.setText("{} · {} · {} – {} 帧\n{:g} fps · {:,} 点".format(
+            mode = tr("诊断数据") if doc["backend"]=="diagnostic.offset" else tr("布料解算")
+            self.source.setText(tr("{} · {} · {} – {} 帧\n{:g} fps · {:,} 点").format(
                 tag,mode,doc["startFrame"],doc["endFrame"],doc["fps"],doc["vertexCount"]))
             self.source.setToolTip(cloth+"\n"+path)
             stamp = self.versions.fingerprint if self.versions.checked_backend==doc["backend"] else None
-            self.fresh.setText(("输入已核对" if stamp==doc["inputHash"] else "输入已过期") if stamp else "输入待核对")
+            self.fresh.setText((tr("输入已核对") if stamp==doc["inputHash"] else tr("输入已过期")) if stamp else tr("输入待核对"))
         else:
-            self.source.setText("请先选择一件布料。" if not cloth else
-                                ("请挂载完整的缓存。" if not path or enabled else "请在缓存页切到缓存回放。"))
-            self.fresh.setText("未选用缓存")
+            self.source.setText(tr("请先选择一件布料。") if not cloth else
+                                (tr("请挂载完整的缓存。") if not path or enabled else tr("请在缓存页切到缓存回放。")))
+            self.fresh.setText(tr("未选用缓存"))
         if self.request and not self.request.current():
             self.clear()
-            self.notice("场景有变动，请重新检查输出。")
+            self.notice(tr("场景有变动，请重新检查输出。"))
         self.buttons()
 
     def settings(self):
@@ -297,27 +308,27 @@ class Output(QtWidgets.QWidget):
             key = self.key
             self.refresh()
             if key!=self.key or self.controller.active or not self.doc or not self.chosen():
-                raise RuntimeError("目标或版本已变，请核对后重试。")
+                raise RuntimeError(tr("目标或版本已变，请核对后重试。"))
             node,_,mesh,_,mode = self.chosen()
             self.request = delivery.Request(node,self.abc.isChecked(),**self.settings())
             self.destroyed.connect(self.request.close)
             info = self.request.info
             target = info["mesh"]
-            uv = target["uvSet"] if target["uvCount"] else "无 UV"
+            uv = target["uvSet"] if target["uvCount"] else tr("无 UV")
             if target["uvCount"] and target["missingUvCorners"]:
-                uv += "（部分缺失）"
+                uv += tr("（部分缺失）")
             lines = [
-                "{} → {} · {:,} 点".format(node,label(mesh),target["vertexCount"]),
+                tr("{} → {} · {:,} 点").format(node,label(mesh),target["vertexCount"]),
                 "{} – {} · {} · {}".format(info["startFrame"],info["endFrame"],uv,self.space.currentText())]
             if info["includeBindPose"]:
-                lines.append("另存第 {} 帧输入".format(info["bindFrame"]))
+                lines.append(tr("另存第 {} 帧输入").format(info["bindFrame"]))
             if mode==0:
-                lines.append("未检查回绑间隔")
+                lines.append(tr("未检查回绑间隔"))
             elif mode is not None:
-                lines.append("输出时逐帧核对回绑间隔")
+                lines.append(tr("输出时逐帧核对回绑间隔"))
             size = (target["bytes"]+info["sampleBytes"]*info["sampleCount"])/1048576
             amount = "{:.2f} MiB".format(size) if size>=0.01 else "{:.1f} KiB".format(size*1024)
-            lines.append("序列数据 "+amount + (" + Alembic" if self.request.alembic else ""))
+            lines.append(tr("序列数据 ")+amount + (" + Alembic" if self.request.alembic else ""))
             self.notice("\n".join(lines),mesh+"\n"+info["source"]["jobId"])
             self.buttons()
         except (RuntimeError,OSError,ValueError,TypeError,KeyError) as exc:
@@ -328,7 +339,7 @@ class Output(QtWidgets.QWidget):
         request = self.request
         try:
             if not request or self.chosen()[0]!=request.node or not request.current():
-                raise RuntimeError("目标或动画已变，请重新检查输出。")
+                raise RuntimeError(tr("目标或动画已变，请重新检查输出。"))
             self.controller.start_export(request)
             self.clear()
         except (RuntimeError,OSError,ValueError,TypeError,KeyError) as exc:
@@ -346,15 +357,15 @@ class Output(QtWidgets.QWidget):
         self.recent.setVisible(available)
         if available:
             info = out.export.info
-            label = "最近输出" if out.same_scene() else "其他场景的输出"
-            text = "{} · {}\n{} – {} 帧 · {:,} 点".format(
+            label = tr("最近输出") if out.same_scene() else tr("其他场景的输出")
+            text = tr("{} · {}\n{} – {} 帧 · {:,} 点").format(
                 label,out.mesh.rsplit("|",2)[-2],info["startFrame"],info["endFrame"],info["mesh"]["vertexCount"])
             if out.receipt:
-                text += "\n回读最大误差 {:.6g} mm".format(out.receipt["worldErrorMm"])
+                text += tr("\n回读最大误差 {:.6g} mm").format(out.receipt["worldErrorMm"])
                 if "gapLowerMm" in out.receipt:
-                    text += "\n间隔下界 {:.6f} mm".format(out.receipt["gapLowerMm"])
+                    text += tr("\n间隔下界 {:.6f} mm").format(out.receipt["gapLowerMm"])
                 if out.receipt["changedTriangles"]:
-                    text += "\n{} 帧重新三角化".format(out.receipt["changedTriangles"])
+                    text += tr("\n{} 帧重新三角化").format(out.receipt["changedTriangles"])
             self.recent.setText(text)
             self.recent.setToolTip(str(out.sequence))
             self.open_sequence.setToolTip(str(out.sequence.parent))
@@ -366,8 +377,8 @@ class Output(QtWidgets.QWidget):
         path = out.package if abc else (out.sequence.parent if out.sequence else None)
         try:
             if not path or not path.is_dir():
-                raise OSError("找不到最近输出，请检查工程位置。")
+                raise OSError(tr("找不到最近输出，请检查工程位置。"))
             os.startfile(str(path))
         except OSError as exc:
-            self.recent.setText("无法打开输出目录，请检查文件位置。")
+            self.recent.setText(tr("无法打开输出目录，请检查文件位置。"))
             self.recent.setToolTip(str(exc))

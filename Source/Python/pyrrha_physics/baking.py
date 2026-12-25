@@ -11,25 +11,26 @@ from .delivery import owner
 from .environment import identity
 from .locate import handle, node_name
 from .watch import InputWatch
+from .i18n import tr
 
 
 def executable():
     path = worker_path().with_name("PyrrhaBakeWorker.exe")
     if not path.is_file():
-        raise RuntimeError("请先安装配套烘焙程序 PyrrhaBakeWorker.exe。")
+        raise RuntimeError(tr("请先安装配套烘焙程序 PyrrhaBakeWorker.exe。"))
     return str(path)
 
 
 def checksum(path):
     if path.stat().st_size != 65:
-        raise ValueError("校验文件不完整。")
+        raise ValueError(tr("校验文件不完整。"))
     return path.read_text(encoding="ascii").strip()
 
 
 def digest(value):
     if (not isinstance(value, str) or len(value) != 64 or
             set(value).difference("0123456789abcdef")):
-        raise ValueError("烘焙程序返回的指纹无效。")
+        raise ValueError(tr("烘焙程序返回的指纹无效。"))
     return value
 
 
@@ -39,7 +40,7 @@ class Request:
         self.node = node
         self.cloth = owner(node)
         if not self.cloth or self.cloth != scene.current():
-            raise RuntimeError("请选择当前衣件或它的回绑目标。")
+            raise RuntimeError(tr("请选择当前衣件或它的回绑目标。"))
         self.project = scene.project().resolve()
         self.cache = scene.cache_for(self.cloth)
         self.ref = handle(node)
@@ -48,11 +49,11 @@ class Request:
             raw = settings.get("receive_input", False)
             self.shape = wrap_scene.source(node, "inMesh" if raw else "resultShape")
             if not raw and cmds.getAttr(node + ".contactMode") == 0:
-                raise RuntimeError("请先在回绑页检查间隔，或选择回绑前的蒙皮。")
+                raise RuntimeError(tr("请先在回绑页检查间隔，或选择回绑前的蒙皮。"))
         else:
             target = settings.get("target")
             if not target or not cmds.objExists(target):
-                raise RuntimeError("请选择一张独立的低模网格。")
+                raise RuntimeError(tr("请选择一张独立的低模网格。"))
             if cmds.nodeType(target) == "mesh":
                 names = cmds.ls(target, long=True)
             else:
@@ -60,17 +61,17 @@ class Request:
                                            type="mesh", fullPath=True)
             self.shape = names[0] if names and len(names) == 1 else None
         if not self.source or not self.shape:
-            raise RuntimeError("请核对高模缓存与目标网格的连接。")
+            raise RuntimeError(tr("请核对高模缓存与目标网格的连接。"))
         self.watch = InputWatch()
 
     def begin(self):
         try:
             if not self.same_scene() or scene.current() != self.cloth:
-                raise RuntimeError("衣件已改变，请重新选择。")
+                raise RuntimeError(tr("衣件已改变，请重新选择。"))
             info = self.capture.begin()
             if (info["receiver"]["shapeId"] != identity(self.shape)
                     or info["source"]["shapeId"] != identity(self.source)):
-                raise RuntimeError("实际采集对象已改变，请重新选择。")
+                raise RuntimeError(tr("实际采集对象已改变，请重新选择。"))
             self.watch.reset(dict(Input=self.shape, Driver=self.source, Cloth=self.cloth,
                                   Target=self.node, Mounted=self.cache))
             return info
@@ -126,7 +127,7 @@ class Baking(QtCore.QObject):
 
     def begin(self, request):
         if self.active:
-            raise RuntimeError("已有烘焙任务。")
+            raise RuntimeError(tr("已有烘焙任务。"))
         executable()
         info = request.begin()
         if self.request:
@@ -144,9 +145,9 @@ class Baking(QtCore.QObject):
 
     def confirm(self, review):
         if not self.ready() or review != self.review:
-            raise RuntimeError("衣件、动画或审核信息有变，请重新采集并检查。")
+            raise RuntimeError(tr("衣件、动画或审核信息有变，请重新采集并检查。"))
         if checksum(self.snapshot.with_suffix(".sha256")) != self.report["snapshotSha256"]:
-            raise RuntimeError("姿势快照已改变，请重新采集。")
+            raise RuntimeError(tr("姿势快照已改变，请重新采集。"))
         self._start("render", ["--expect", self.report["snapshotSha256"], "--review", review])
 
     def cancel(self):
@@ -159,7 +160,7 @@ class Baking(QtCore.QObject):
             (self.snapshot.parent / ("cancel-" + self.token + ".request")).touch(exist_ok=False)
             self.cancel_pending = True
         except OSError as exc:
-            self.message = "写入取消请求失败 · " + str(exc)
+            self.message = tr("写入取消请求失败 · ") + str(exc)
         self.changed.emit()
 
     def _tick(self):
@@ -168,13 +169,13 @@ class Baking(QtCore.QObject):
             if self.completed < self.total:
                 self.frame = job.info["frames"][self.completed]
                 self.completed = job.step()
-                self.message = "第 {} 帧".format(self.frame)
+                self.message = tr("第 {} 帧").format(self.frame)
                 self.changed.emit()
                 return
             path = job.finish()
             parent = self.request.project / "data" / "pyrrha" / "bakes" / job.token
             if path.name != "snapshot.json" or not path.parent.samefile(parent):
-                raise RuntimeError("工程已切换，请重新采集。")
+                raise RuntimeError(tr("工程已切换，请重新采集。"))
             self.snapshot = path
             self._start("inspect", [])
             self.changed.emit()
@@ -215,18 +216,18 @@ class Baking(QtCore.QObject):
                 record = json.loads(line)
                 phase = record["phase"]
                 if self._reply is not None:
-                    raise ValueError("烘焙程序返回了多份结果。")
+                    raise ValueError(tr("烘焙程序返回了多份结果。"))
                 if phase in ("complete", "failed", "cancelled"):
                     self._reply = record
                     continue
                 if phase not in ("validating", "mapping", "rasterizing", "inspecting",
                                  "rendering", "verifying", "publishing"):
-                    raise ValueError("未知的烘焙阶段。")
+                    raise ValueError(tr("未知的烘焙阶段。"))
                 self.phase = phase
                 self.completed = max(0, min(self.total, int(record["completed"])))
                 if phase in ("inspecting", "rendering", "verifying"):
                     self.frame = int(record["frame"])
-                    self.message = "第 {} 帧".format(self.frame)
+                    self.message = tr("第 {} 帧").format(self.frame)
                 else:
                     self.message = ""
                     self.frame = None
@@ -244,20 +245,20 @@ class Baking(QtCore.QObject):
         info = self.request.capture.info
         if (report["capture"] != info or report["snapshotSha256"] != checksum(self.snapshot.with_suffix(".sha256"))
                 or [p["frame"] for p in report["samples"]] != info["frames"]):
-            raise ValueError("烘焙程序返回了其他姿势或目标。")
+            raise ValueError(tr("烘焙程序返回了其他姿势或目标。"))
         if self.operation == "inspect":
             self.review = review
             self.report = report
-            self._end("reviewed", "请核对低模和各帧风险后再烘焙。")
+            self._end("reviewed", tr("请核对低模和各帧风险后再烘焙。"))
             return
         folder = self.snapshot.parent / "textures"
         batch = digest(result["batchSha256"])
         if (review != self.review or report != self.report or checksum(folder / "batch.sha256") != batch
                 or not (folder / "batch.json").is_file()):
-            raise ValueError("交付的贴图与已检查快照不一致。")
+            raise ValueError(tr("交付的贴图与已检查快照不一致。"))
         self.output = folder
         self.batch = batch
-        self._end("baked", "已核对 {} 组姿势贴图".format(self.total))
+        self._end("baked", tr("已核对 {} 组姿势贴图").format(self.total))
 
     def _finished(self, code, status):
         if self.process is None:
@@ -265,7 +266,7 @@ class Baking(QtCore.QObject):
         try:
             self._read()
             if self._error or self._buffer:
-                raise ValueError(self._error or "烘焙程序意外停止。")
+                raise ValueError(self._error or tr("烘焙程序意外停止。"))
             result = self._reply or {}
             if status == QtCore.QProcess.NormalExit:
                 if code == 2 and result.get("phase") == "cancelled":
@@ -275,7 +276,7 @@ class Baking(QtCore.QObject):
                     self._accept(result)
                     return
             detail = bytes(self.process.readAllStandardError()).decode("utf-8", "replace").strip()
-            self._end("failed", result.get("message") or detail or "烘焙程序异常退出")
+            self._end("failed", result.get("message") or detail or tr("烘焙程序异常退出"))
         except (KeyError, TypeError, ValueError, OSError, RuntimeError) as exc:
             self._end("failed", str(exc))
 
@@ -288,7 +289,7 @@ class Baking(QtCore.QObject):
             self.completed = self.total
             self.frame = None
         if phase == "failed" and self.frame is not None:
-            message = "第 {} 帧 · {}".format(self.frame, message)
+            message = tr("第 {} 帧 · {}").format(self.frame, message)
         if phase == "failed":
             self.review = None
         if not self.review or self.output:

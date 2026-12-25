@@ -10,6 +10,7 @@ from PySide2 import QtCore
 from . import map_files, map_material, map_meta as meta
 from .atlas_meta import current, require
 from .clip_run import _find
+from .i18n import tr
 
 
 LABELS = dict(materialChecking="核对贴图预览", materialReview="请确认预览材质",
@@ -92,7 +93,7 @@ class MaterialTask(QtCore.QObject):
             count = cmds.pyrCheckMapPreview(sample=self._audit)
             require(count == self.completed+1, "现场核对顺序异常。")
             self.completed = count
-            self.message = "第 {:g} 帧".format(doc["firstFrame"]+(count-1)/doc["substeps"])
+            self.message = tr("第 {:g} 帧").format(doc["firstFrame"]+(count-1)/doc["substeps"])
             self.changed.emit()
             return
         self._check()
@@ -109,7 +110,7 @@ class MaterialTask(QtCore.QObject):
                 and 0 <= capture["maxPointDifferenceMm"] <= 1.e-6, "预览与烘焙接收面不同。")
         self.proof = proof
         self.approval = uuid4().hex
-        self._end("materialReview", "请确认只更换独立预览的材质。")
+        self._end("materialReview", tr("请确认只更换独立预览的材质。"))
 
     def confirm(self, approval):
         require(approval and self.approval == approval, "请先核对同一预览。")
@@ -118,7 +119,7 @@ class MaterialTask(QtCore.QObject):
             self.approval = None
             self._check()
             self._confirm_scene(final=False)
-            self.phase, self.message = "materialFiles", "正在逐文件核对。"
+            self.phase, self.message = "materialFiles", tr("正在逐文件核对。")
             self.completed, self.total = 0, self._report["count"]
             self._mail, self._stop = Queue(), Event()
             Thread(target=map_files.scan, args=(self.ref, self._report, self._mail, self._stop),
@@ -149,11 +150,11 @@ class MaterialTask(QtCore.QObject):
             if kind == "progress":
                 if not self.cancel_pending:
                     self.completed = item
-                    self.message = "第 {} 帧".format(self._report["firstFrame"]+item-1)
+                    self.message = tr("第 {} 帧").format(self._report["firstFrame"]+item-1)
                     self.changed.emit()
                 continue
             if self.cancel_pending or self.maps.stale:
-                self._end("cancelled", "已停止，未安装材质。")
+                self._end("cancelled", tr("已停止，未安装材质。"))
                 return
             if kind == "failed":
                 raise RuntimeError(item)
@@ -163,7 +164,7 @@ class MaterialTask(QtCore.QObject):
             self._confirm_scene(final=True)
             map_files.validate(item)
             self.result = map_material.install(self.ref, self._report)
-            self._end("materialApplied", "已更换独立预览的材质，可一次撤销。")
+            self._end("materialApplied", tr("已更换独立预览的材质，可一次撤销。"))
             return
 
     def _tick(self):
@@ -171,7 +172,7 @@ class MaterialTask(QtCore.QObject):
             if self._mail is not None:
                 self._poll()
             elif self.maps.stale:
-                self._end("cancelled", "场景或工程已切换，请重新核对。")
+                self._end("cancelled", tr("场景或工程已切换，请重新核对。"))
             else:
                 self._sample()
         except Exception as exc:
@@ -185,7 +186,7 @@ class MaterialTask(QtCore.QObject):
             self._stop.set()
             self.changed.emit()
         else:
-            self._end("cancelled", "已停止，未安装材质。")
+            self._end("cancelled", tr("已停止，未安装材质。"))
 
     def release(self):
         require(not self.active, "请先停止材质任务。")
@@ -196,7 +197,7 @@ class MaterialTask(QtCore.QObject):
                 pass
         self._audit = self.approval = self.proof = self._mail = self._stop = None
         if self.phase == "materialReview":
-            self.phase, self.message = "idle", "请重新核对独立预览。"
+            self.phase, self.message = "idle", tr("请重新核对独立预览。")
 
     def _end(self, phase, message):
         self.timer.stop()

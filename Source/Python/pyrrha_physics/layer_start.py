@@ -2,6 +2,7 @@
 import math
 
 from . import layer_result
+from .i18n import tr
 
 
 def validate(report):
@@ -46,7 +47,7 @@ def validate(report):
         if report["clear"] is not (report["layersClear"] and all(r["clear"] for r in rows)):
             raise ValueError()
     except (KeyError, ValueError, TypeError, IndexError, OverflowError):
-        raise ValueError("缺少完整的起始接触检查，请加载与管理器配套的 Maya 插件。") from None
+        raise ValueError(tr("缺少完整的起始接触检查，请加载与管理器配套的 Maya 插件。")) from None
     return report
 
 
@@ -58,18 +59,18 @@ def rows(report):
 
 def name(item):
     if item["member"] is None:
-        return "A 与 B"
+        return tr("A 与 B")
     parts = item["source"].split("|")
     body = parts[-2] if len(parts) >= 3 else item["collider"]
-    return "{} 与 {}".format("AB"[item["member"]], body)
+    return tr("{} 与 {}").format("AB"[item["member"]], body)
 
 
 def faces(report, item):
     a, b = report["members"]
     if item["member"] is None:
-        return "{} 面 {} 和 {} 面 {}".format(a["cloth"], report["firstFace"], b["cloth"], report["secondFace"])
+        return tr("{} 面 {} 和 {} 面 {}").format(a["cloth"], report["firstFace"], b["cloth"], report["secondFace"])
     cloth = (a, b)[item["member"]]
-    return "{} 面 {} 和 {} 面 {}".format(cloth["cloth"], item["clothFace"], item["collider"], item["colliderFace"])
+    return tr("{} 面 {} 和 {} 面 {}").format(cloth["cloth"], item["clothFace"], item["collider"], item["colliderFace"])
 
 
 def distance(value):
@@ -86,6 +87,6 @@ def reading(item, key):
 
 def warning(report):
     near = rows(report)[0]
-    return ("起始帧 {} 的间距 {} mm，需大于 {} mm。请分开{}。").format(
+    return (tr("起始帧 {} 的间距 {} mm，需大于 {} mm。请分开{}。")).format(
         report["members"][0]["start"], reading(near, "gapMm"), reading(near, "requiredMm"),
         faces(report, near))

@@ -1,5 +1,7 @@
 # PyrrhaPhysics
 
+English | [Japanese](README.ja.md) | [Simplified Chinese](README.zh-CN.md)
+
 An open-source GPU-accelerated physics simulation framework for high-fidelity cloth animation and offline production workflows.
 
 The Maya 2022 diagnostic pipeline samples animation, runs a standalone
@@ -63,6 +65,18 @@ Click the red emblem to open or focus the same panel as
 **Pyrrha > Physics Manager**. The active shelf stays selected. If you
 removed the Custom shelf, use the menu instead.
 
+#### Panel language
+
+Open **Pyrrha > Physics Manager**. Use the language selector in the upper
+right to switch between English, Japanese and Simplified Chinese. The panel
+initially follows Maya's UI language and uses English for other locales.
+Maya remembers your choice across sessions. Narrow docks use shorter tabs
+or a page selector. Hover over a short tab for its full name.
+
+The setting applies to the eight Manager pages. Maya menus, the Attribute
+Editor, separate tools and raw worker messages may use a different language.
+Scene names, commands and cache paths stay unchanged.
+
 ### 3. Optional native worker
 
 See [CUDA development build](Docs/CudaDevelopment.md) for the isolated
@@ -78,7 +92,7 @@ The standalone worker build installs [PyrrhaBakeWorker](Docs/PoseBaking.md).
 It inspects and bakes selected physical poses into tangent-space normal maps,
 risk masks and surface deviation measurements for a matching low mesh.
 
-To adjust a direct receiver at one chosen frame, use **单帧拟合…** after
+To adjust a direct receiver at one chosen frame, use **Fit Pose…** after
 inspection. The [static pose fitting workflow](Docs/PoseFit.md) checks
 captured targets, self clearance and fit error. Review the largest errors
 and confirm installation for an undoable Maya blend shape. The
@@ -86,9 +100,9 @@ and confirm installation for an undoable Maya blend shape. The
 range of independently fitted frames. Its optional checked motion mode
 preserves the integer fits and tests clearance between sampled poses
 against the captured targets and nonadjacent cloth faces. Use
-**连续拟合与预览…** to [fit a frame range, reopen a clip and review it in Maya](Docs/FitClip.md#motion-preview-in-the-manager)
+**Fit and Preview Clip…** to [fit a frame range, reopen a clip and review it in Maya](Docs/FitClip.md#motion-preview-in-the-manager)
 without replacing the receiver's animation.
-Choose **连续贴图…** to [bake and preview a fitted sequence](Docs/ClipMaps.md#maya-window).
+Choose **Clip Maps…** to [bake and preview a fitted sequence](Docs/ClipMaps.md#maya-window).
 The material connects to the independent preview and can be undone in one step.
 
 For two or more finished RGB16 maps use **Pyrrha > Normal Atlas…**.
@@ -139,22 +153,22 @@ configurations Maya 2022 and the OS use different code pages.
 ## Simulate a cloth
 
 Stage the [optional CUDA worker](Docs/CudaDevelopment.md). After **Create Cloth**
-open the Manager and check that the CUDA probe displays a device. The narrow
-layout uses 配置 (Setup), 材质 (Materials), 约束 (Constraints), 运行 (Simulation),
-缓存 (Cache), 回绑 (Wrap), 输出 (Output) and 调试 (Debug).
+open the Manager and check that the CUDA probe displays a device. The eight
+pages are Setup, Materials, Constraints, Simulation, Cache, Wrap, Output
+and Debug.
 
 1. Set the range and go to its start frame. Switch playback to the input.
    The shape at this frame defines the stress-free surface, initially at rest.
    Use clean, consistently wound non-degenerate triangles.
-2. Click **绑定静止帧** in Setup. This ignores the selection and keeps
+2. Click **Bind Rest Frame** in Setup. This ignores the selection and keeps
    existing fixed vertices when the topology is unchanged. In Constraints,
-   select some vertices on the cloth and click **固定所选顶点** to hold them
+   select some vertices on the cloth and click **Fix Selected Vertices** to hold them
    at their world positions from the rest frame. If animated targets or
    other constraints support the cloth, you can skip fixing vertices.
 3. Each cloth starts with a new physical material. In Materials you can
    assign an existing scene node and inspect the affected garments before
-   editing it in the Attribute Editor. **仅此件独立** copies the values and
-   reconnects only this garment in one undoable operation. **另存为** keeps
+   editing it in the Attribute Editor. **Make Unique** copies the values and
+   reconnects only this garment in one undoable operation. **Save As…** keeps
    an unused copy. Presets are starting values without measured calibration.
    Edit full thickness in mm on the cloth. Surface density in g/m²,
    stretch in Pa, the shear parameter and bending in N·m belong to the
@@ -165,19 +179,19 @@ layout uses 配置 (Setup), 材质 (Materials), 约束 (Constraints), 运行 (Si
    tracking and sample distances to the visible mesh. Discrete distance
    checks cannot certify the space between samples. In Setup, choose a
    collider to edit the radius in mm or its friction coefficient (default
-   0.35, zero for frictionless contact). Clear 启用 to omit the model
-   from capture without deleting it. 选择模型 selects its input.
-5. Choose 布料解算 · CUDA in Simulation, check, run and explicitly mount
+   0.35, zero for frictionless contact). Clear **Enabled** to omit the model
+   from capture without deleting it. **Select Mesh** selects its input.
+5. Choose **Cloth Simulation · CUDA** in Simulation, check, run and explicitly mount
    the desired output under Cache. Changing bending, thickness or
    editing shared parameters requires a new solve to see the new motion.
    Old versions remain available without recalculation. A frame change
    never updates the stored version.
 
-In Simulation, **重力 Y** sets the common vertical acceleration in m/s²
-(default -9.81, zero for no gravity). Clear **本件自碰撞** only when
+In Simulation, **Gravity Y** sets the common vertical acceleration in m/s²
+(default -9.81, zero for no gravity). Clear **Self-collision** only when
 allowing the garment to pass through itself is acceptable. External
 contacts remain enabled. These and the collider settings are static
-for a solve. The preconditioner selector (预条件器) defaults to diagonal.
+for a solve. The **Preconditioner** selector defaults to diagonal.
 Selecting MAS explicitly can reduce solve time on larger meshes at the
 cost of more setup work and potentially different folds. The Cache list
 shows the recorded method for each result. The Cache overlay reports the recorded radius and friction
@@ -187,15 +201,15 @@ use a tighter linear solve tolerance. See [physical jobs](Docs/PhysicalJobs.md).
 
 One solver owns the shared range, substep count and colliders. Select a
 garment or use the Manager's selector to submit and inspect a specific cloth.
-Each cloth is currently simulated independently. The physical materials
+By default each cloth runs independently. Use **Solve Pair…** for two garments. The physical materials
 have no effect on render shaders.
 
 ## Manage fixed vertices
 
-The **固定顶点** section at the top of Constraints shows the count for
-the current cloth. Click **选中固定顶点** to inspect the set in Maya.
-Adjust the selection and click **用所选顶点替换** to replace the entire set.
-**清除固定** releases all fixed vertices. Both edits support undo and leave
+The **Fixed Vertices** section at the top of Constraints shows the count for
+the current cloth. Click **Select Fixed** to inspect the set in Maya.
+Adjust the selection and click **Replace with Selection** to replace the entire set.
+**Clear Fixed** releases all fixed vertices. Both edits support undo and leave
 the rest frame, follow weights and constraint nodes intact. If the topology
 changes, clear the old set, bind the new rest pose and select vertices again.
 Run a new solve to see edits in the cache.
@@ -215,12 +229,12 @@ vertices on the cloth, then choose a type.
 - **Pin** starts at strength 1 and holds the points near their world
   positions at creation. Fixed vertices in Constraints take precedence.
 - **Attach** starts at 1. **Grab** starts at 0. For either, select a
-  non-instanced locator, transform or joint and click **使用当前选择**.
+  non-instanced locator, transform or joint and click **Use Selection**.
   The binding uses the target transform at the creation frame, even if
   you pick it at a different time. Each vertex keeps its own offset.
   When a valid previous cache is visible, the displayed pose supplies
   the binding positions.
-- **跟随输入** drives the selected region from the animated input mesh.
+- **Follow Input** drives the selected region from the animated input mesh.
   Fill the selection or the whole garment and set the strength.
 
 Use **K** to key the strength. On an animated strength, editing its value
@@ -235,7 +249,7 @@ start a simulation.
 
 ### Show constraints during playback
 
-On **Debug (调试)**, enable **在视口显示约束** for the active garment.
+On **Debug**, enable **Show Constraints in Viewport** for the active garment.
 Use a standard Viewport 2.0 panel. You can switch tabs, change the selection
 or play the timeline without entering a paint tool.
 
@@ -249,7 +263,7 @@ or play the timeline without entering a paint tool.
   targets to the controller origin. Coincident endpoints have no line.
 - A positive weight gives a marker. Its brightness tracks weight times
   the current strength. A dim hollow marker indicates zero strength.
-  Dense groups use small points and hollow diamonds. Use **绘制权重** to
+  Dense groups use small points and hollow diamonds. Use **Paint Weights** to
   examine a single channel or the input follow map.
 
 The overlay reads live settings on the displayed simulation mesh.
@@ -259,9 +273,9 @@ Manager and resets when you open or create a scene.
 
 ### Inspect or update a binding
 
-Choose a Pin, Attach or Grab on **Constraints**. Use **到绑定帧** to go
+Choose a Pin, Attach or Grab on **Constraints**. Use **Go to Bind Frame** to go
 to its original frame. Select input animation or mount a suitable cache,
-then click **检查绑定**. Check the source, sample frame and substeps. A
+then click **Check Binding**. Check the source, sample frame and substeps. A
 fractional cache time holds the preceding whole frame. A cache from an
 earlier solve can still be useful if you want that specific pose.
 
@@ -273,7 +287,7 @@ applying strength. Changes to a controller at bind time can leave an offset
 even after updating the points. Pick the target again only if you want to
 replace its inverse matrix too.
 
-**确认更新布点** replaces all positions in this constraint, including
+**Update Bind Positions** replaces all positions in this constraint, including
 zero-weight points that may be painted later. The original binding time,
 target, weights, strength keys and mounted cache are preserved. Maya undo
 and redo restore the two sets of positions. This edit can change folds
@@ -292,7 +306,7 @@ After a failed solve, the Manager identifies known failure types and
 offers a jump to the reported time and object while their original
 scene identities are valid. This leaves the previous cache mounted.
 
-Select a physical version in Cache and click **查看解算指标** to read
+Select a physical version in Cache and click **Solver Metrics** to read
 its optional contact and drive tables. The view lists maximum tracking
 errors, minimum clearances after subtracting contact radii, coverage
 and release times. These are discrete solver samples. A jump to a
@@ -301,28 +315,28 @@ diagnostic records independent of position-cache verification.
 New physical jobs with colliders include a [contact recording](Docs/ContactRecording.md)
 with integer-frame targets and observed positions.
 
-Use **查看碰撞体** in Cache to inspect the **mounted** version in
+Use **View Colliders** in Cache to inspect the **mounted** version in
 Viewport 2.0. The version label on the button identifies the recording.
 Pick a collider and an integer frame. Magenta shows the animation as
 sampled during the job. Cyan shows the solved surface. Yellow lines
 show the optionally magnified difference from target to solved position.
 Both surfaces and the reported maximum in millimeters keep their true
 scale. In dual mode each edge is split between the two surfaces.
-Use **仅最大值** to isolate the largest vector. Press **Q** to leave.
+Use **Peak Only** to isolate the largest vector. Press **Q** to leave.
 Missing or corrupt contact data does not invalidate the cloth result.
 
 ## Paint a weight map
 
 Use **Pyrrha > Paint Weights** to pick Follow Input or a specific
 constraint on the active garment. Each entry includes its node name
-and linked target, if any. You can also use **绘制权重** on the
+and linked target, if any. You can also use **Paint Weights** on the
 Constraints page. The tool draws temporary grayscale weights over the
 simulation output in Viewport 2.0. It does not change a mesh color set,
 material or construction history.
 
 - The outer ring indicates radius in centimeters. The inner ring is the
   full-opacity region. The falloff follows the mesh edges from the hit
-  triangle. Use **仅选中顶点** to restrict edits to vertices selected
+  triangle. Use **Selected Vertices Only** to restrict edits to vertices selected
   on this garment before entering the tool.
 - Choose replace, add (with positive or negative values) or smooth.
   A stroke uses the largest coverage at each vertex. Moving slowly
@@ -404,13 +418,14 @@ NumPy is not distributed or loaded into Maya by this project.
 - For the opt-in GUI test use a fresh PowerShell process and run
   `./Tests/Maya/run_gui.ps1 -Project "<test project>" -Scale 1`.
   This launches and closes its own Maya session. Repeat with `-Scale 1.5`
-  to inspect a scaled display. Use `-Physics -Suite Environment` to test
-  gravity, contact controls and comparison against recorded settings.
+  to inspect a scaled display. Use `-Suite Languages` to check all three panel
+  languages, narrow layouts and saved preferences.
+  Use `-Physics -Suite Environment` to test gravity, contact controls and comparison against recorded settings.
   Add `-Physics` to the full suite to include CUDA and contact
   playback. Add `-Suite Paint` to run real Viewport 2.0 input, overlay
   and large-mesh checks. Logs and captures stay in the test project.
 - Run `Tests/Maya/benchmark.py` with Maya 2022 mayapy and the staged module
-  on MAYA_MODULE_PATH. An optional argument names a new JSON file for the
+  on `MAYA_MODULE_PATH`. An optional argument names a new JSON file for the
   report. It measures the 100,000-point diagnostic path including host I/O.
 
 ## Source layout

@@ -5,23 +5,24 @@ from PySide2 import QtCore, QtWidgets
 
 from .diagnostics import single_line
 from .widgets import button, description, row
+from .i18n import tr
 
 
 def hint(reason):
     raw = single_line(reason)
     message = raw.lower()
     for keys, text in (
-            (("overlapping receiver uv",), "请拆开重叠的 UV，再检查目标。"),
-            (("uv",), "请检查所选 UV 的面角、退化和范围，使用单块 0–1 UV。"),
-            (("singular", "basis", "tangent", "normal"), "请检查硬边、切线和退化面。"),
-            (("checksum", "snapshot changed", "review mismatch"), "快照或缓存发生变化，请重新采集。"),
+            (("overlapping receiver uv",), tr("请拆开重叠的 UV，再检查目标。")),
+            (("uv",), tr("请检查所选 UV 的面角、退化和范围，使用单块 0–1 UV。")),
+            (("singular", "basis", "tangent", "normal"), tr("请检查硬边、切线和退化面。")),
+            (("checksum", "snapshot changed", "review mismatch"), tr("快照或缓存发生变化，请重新采集。")),
             (("receiver grid", "source triangle", "receiver vertex", "receiver triangle",
               "material triangle", "anchor", "material point"),
-             "请确认高模来自低模的线性细分，再检查绑定帧和细分分母。"),
-            (("cache", "frame rate"), "请检查缓存版本、回放状态和场景帧率。"),
-            (("contact", "wrap"), "请到回绑页检查目标、接触间隔和修正上限。"),
-            (("insufficient space",), "磁盘空间不足，请缩小尺寸或减少帧数。"),
-            (("scene changed", "input edited"), "采集期间场景已改变，请重新检查。")):
+             tr("请确认高模来自低模的线性细分，再检查绑定帧和细分分母。")),
+            (("cache", "frame rate"), tr("请检查缓存版本、回放状态和场景帧率。")),
+            (("contact", "wrap"), tr("请到回绑页检查目标、接触间隔和修正上限。")),
+            (("insufficient space",), tr("磁盘空间不足，请缩小尺寸或减少帧数。")),
+            (("scene changed", "input edited"), tr("采集期间场景已改变，请重新检查。"))):
         if any(key in message for key in keys):
             return text + ("\n" + raw if raw else "")
     return raw
@@ -41,15 +42,15 @@ def summary(report):
     far = sum(s["beyondThreshold"] for s in data)
     tex = info["texture"]
     lines = [
-        "{} 帧 · {} · 细分分母 {}".format(len(data), info["receiver"]["uvSet"], m["denominator"]),
-        "{:,} → {:,} 面 · 每帧覆盖 {:,} 像素".format(m["cells"], info["receiver"]["triangles"], m["covered"]),
-        "Z ≤ 0 占 {:.3%} · 超 {:g} mm 占 {:.2%}".format(back/total, tex["deviationMm"], far/total)]
+        tr("{} 帧 · {} · 细分分母 {}").format(len(data), info["receiver"]["uvSet"], m["denominator"]),
+        tr("{:,} → {:,} 面 · 每帧覆盖 {:,} 像素").format(m["cells"], info["receiver"]["triangles"], m["covered"]),
+        tr("Z ≤ 0 占 {:.3%} · 超 {:g} mm 占 {:.2%}").format(back/total, tex["deviationMm"], far/total)]
     if m["missedIslands"] or m["missedReceiver"] or m["missedSource"] or m["contestedPadding"]:
-        lines.append("有漏采或扩边争用，请查看明细。")
+        lines.append(tr("有漏采或扩边争用，请查看明细。"))
     if back:
-        lines.append("请保留 RGB 三通道，避免仅从 XY 重建正 Z。")
+        lines.append(tr("请保留 RGB 三通道，避免仅从 XY 重建正 Z。"))
     if far:
-        lines.append("形状偏差最大 {:.2f} mm，法线图无法修正轮廓。".format(
+        lines.append(tr("形状偏差最大 {:.2f} mm，法线图无法修正轮廓。").format(
             max(s["maxDistanceMm"] for s in data)))
     return "\n".join(lines)
 
@@ -57,23 +58,23 @@ def summary(report):
 def detail(report, target, source):
     info = report["capture"]
     dst, tex, m = info["receiver"], info["texture"], report["mapping"]
-    kind = {"mesh": "独立低模", "wrapInput": "原始蒙皮", "wrapOutput": "回绑输出"}[dst["kind"]]
+    kind = {"mesh": tr("独立低模"), "wrapInput": tr("原始蒙皮"), "wrapOutput": tr("回绑输出")}[dst["kind"]]
     return "\n".join((
-        "高模  {}    {:,} 点    {} 面".format(source, info["source"]["vertices"], m["cells"]),
-        "{}  {}    {:,} 点    {} 面".format(kind, target, dst["vertices"], dst["triangles"]),
-        "物理版本  " + info["source"]["jobId"],
-        "{}    {} × {}    RGB{}    绿通道{}    扩边 {} px".format(
+        tr("高模  {}    {:,} 点    {} 面").format(source, info["source"]["vertices"], m["cells"]),
+        tr("{}  {}    {:,} 点    {} 面").format(kind, target, dst["vertices"], dst["triangles"]),
+        tr("物理版本  ") + info["source"]["jobId"],
+        tr("{}    {} × {}    RGB{}    绿通道{}    扩边 {} px").format(
             dst["uvSet"], tex["width"], tex["height"], tex["bits"],
-            "反向" if tex["invertGreen"] else "正向", tex["padding"]),
-        "材料对应    分母 {}    {:,} 锚点    最大误差 {:.6g} mm".format(
+            tr("反向") if tex["invertGreen"] else tr("正向"), tex["padding"]),
+        tr("材料对应    分母 {}    {:,} 锚点    最大误差 {:.6g} mm").format(
             m["denominator"], m["anchors"], m["maxErrorMm"]),
-        "UV    {} 岛    {} 条缝    {} 个镜像面    覆盖 {:,} px".format(
+        tr("UV    {} 岛    {} 条缝    {} 个镜像面    覆盖 {:,} px").format(
             m["islands"], m["seams"], m["mirrored"], m["covered"]),
-        "无像素中心    高模 {} 面    低模 {} 面    整岛 {}".format(
+        tr("无像素中心    高模 {} 面    低模 {} 面    整岛 {}").format(
             m["missedSource"], m["missedReceiver"], m["missedIslands"]),
-        "扩边    {:,} px    跨岛争用 {:,} px".format(m["padded"], m["contestedPadding"]),
-        "接触间隔来自所选帧的回绑检查。" if dst["kind"] == "wrapOutput" else
-        "接收面未检查接触间隔。几何偏差指同一材料位置在高低模间的距离。"))
+        tr("扩边    {:,} px    跨岛争用 {:,} px").format(m["padded"], m["contestedPadding"]),
+        tr("接触间隔来自所选帧的回绑检查。") if dst["kind"] == "wrapOutput" else
+        tr("接收面未检查接触间隔。几何偏差指同一材料位置在高低模间的距离。")))
 
 
 class Frames(QtCore.QAbstractTableModel):
@@ -81,8 +82,8 @@ class Frames(QtCore.QAbstractTableModel):
         super().__init__(parent)
         self.samples = report["samples"]
         threshold = report["capture"]["texture"]["deviationMm"]
-        self.headers = ["帧", "Z ≤ 0 像素", "超 {:g} mm 像素".format(threshold), "平均偏差 mm",
-                        "最大偏差 mm", "间隔下界 mm", "最大修正 mm", "法线反向像素"]
+        self.headers = [tr("帧"), tr("Z ≤ 0 像素"), tr("超 {:g} mm 像素").format(threshold), tr("平均偏差 mm"),
+                        tr("最大偏差 mm"), tr("间隔下界 mm"), tr("最大修正 mm"), tr("法线反向像素")]
 
     def rowCount(self, parent=QtCore.QModelIndex()):
         return 0 if parent.isValid() else len(self.samples)
@@ -104,7 +105,7 @@ class Frames(QtCore.QAbstractTableModel):
         values = (str(entry["frame"]), "{:,}".format(stat["nonPositiveZ"]),
                   "{:,}".format(stat["beyondThreshold"]), "{:.4f}".format(stat["meanDistanceMm"]),
                   "{:.4f}".format(stat["maxDistanceMm"]),
-                  "{:.4f}".format(contact["lowerMm"]) if contact else "未检查",
+                  "{:.4f}".format(contact["lowerMm"]) if contact else tr("未检查"),
                   "{:.4f}".format(contact["maxMm"]) if contact else "—",
                   "{:,}".format(stat["opposedNormals"]))
         return values[index.column()]
@@ -113,7 +114,7 @@ class Frames(QtCore.QAbstractTableModel):
 class Details(QtWidgets.QDialog):
     def __init__(self, parent, report, target, source, folder):
         super().__init__(parent)
-        self.setWindowTitle("姿势烘焙 · 逐帧复核")
+        self.setWindowTitle(tr("姿势烘焙 · 逐帧复核"))
         self.setAttribute(QtCore.Qt.WA_DeleteOnClose)
         self.folder = folder
         self.table = QtWidgets.QTableView()
@@ -126,15 +127,15 @@ class Details(QtWidgets.QDialog):
         self.table.setHorizontalScrollMode(QtWidgets.QAbstractItemView.ScrollPerPixel)
         self.table.resizeColumnsToContents()
         self.table.selectRow(0)
-        self.note = description("选择一帧可查看该帧文件。" if folder else "检查报告 · 尚未生成贴图")
+        self.note = description(tr("选择一帧可查看该帧文件。") if folder else tr("检查报告 · 尚未生成贴图"))
         layout = QtWidgets.QVBoxLayout(self)
         layout.addWidget(description(detail(report, target, source)))
         layout.addWidget(self.table, 1)
         layout.addWidget(self.note)
         if folder:
-            layout.addLayout(row(button("打开帧目录", lambda: self.locate(False)),
-                                 button("复制法线路径", lambda: self.locate(True))))
-        layout.addWidget(button("关闭", self.close))
+            layout.addLayout(row(button(tr("打开帧目录"), lambda: self.locate(False)),
+                                 button(tr("复制法线路径"), lambda: self.locate(True))))
+        layout.addWidget(button(tr("关闭"), self.close))
         screen = QtWidgets.QApplication.desktop().availableGeometry(parent)
         width = max(860, self.table.horizontalHeader().length()+70)
         height = max(570, self.fontMetrics().lineSpacing()*26)
@@ -143,16 +144,16 @@ class Details(QtWidgets.QDialog):
     def locate(self, copy):
         index = self.table.currentIndex()
         if not index.isValid():
-            self.note.setText("请先选择一帧。")
+            self.note.setText(tr("请先选择一帧。"))
             return
         frame = self.model.samples[index.row()]["frame"]
         path = self.folder / ("frame-{}".format(frame)) / "normal.png"
         try:
             if not path.is_file():
-                raise OSError("贴图已移走。")
+                raise OSError(tr("贴图已移走。"))
             if copy:
                 QtWidgets.QApplication.clipboard().setText(str(path))
-                self.note.setText("已复制第 {} 帧的法线路径。".format(frame))
+                self.note.setText(tr("已复制第 {} 帧的法线路径。").format(frame))
             else:
                 os.startfile(str(path.parent))
         except OSError as exc:

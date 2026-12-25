@@ -5,12 +5,13 @@ from maya.api import OpenMaya as om
 
 from . import scene
 from .locate import handle, node_name
+from .i18n import tr
 
 
 def inspect(faces=False):
     cloth = scene.current()
     if not cloth:
-        raise RuntimeError("请先选择衣件。")
+        raise RuntimeError(tr("请先选择衣件。"))
     options = {"conflictFaces": True} if faces else {}
     result = cmds.pyrValidate(physics=True, resolution=True, cloth=cloth, **options)
     info = scene.validation_info(result[:-1])
@@ -21,13 +22,13 @@ def inspect(faces=False):
 def summary(info):
     if "minimumMm" not in info:
         return ""
-    text = "起始帧 {} · 最小三角高 {:.5g} mm · 布厚 {:.5g} mm".format(
+    text = tr("起始帧 {} · 最小三角高 {:.5g} mm · 布厚 {:.5g} mm").format(
         info["start"], info["minimumMm"], info["thicknessMm"])
     if info["count"]:
-        text += "\n{} 个面过密，最小的是面 {}。请调整局部网格，保留布厚所需的间隙。".format(
+        text += tr("\n{} 个面过密，最小的是面 {}。请调整局部网格，保留布厚所需的间隙。").format(
             info["count"], info["worst"])
     if info["borderline"]:
-        text += "\n{} 个面接近临界值，仍需检查建场结果。".format(info["borderline"])
+        text += tr("\n{} 个面接近临界值，仍需检查建场结果。").format(info["borderline"])
     return text
 
 
@@ -45,11 +46,11 @@ class Location:
 
     def current(self, faces=False):
         if not node_name(self.cloth) or node_name(self.cloth) != scene.current():
-            raise RuntimeError("场景或衣件已变更，请重新检查。")
+            raise RuntimeError(tr("场景或衣件已变更，请重新检查。"))
         info = inspect(faces)
         if (info["source"] != node_name(self.source) or info["result"] != node_name(self.result)
                 or self.signature(info) != self.key or not info["count"]):
-            raise RuntimeError("检查结果已变化，请重新检查。")
+            raise RuntimeError(tr("检查结果已变化，请重新检查。"))
         return info
 
     def select(self):
@@ -60,7 +61,7 @@ class Location:
         # topology before building a single undoable selection.
         info = self.current(faces=True)
         if cmds.currentTime(query=True) != info["start"]:
-            raise RuntimeError("时间已变化，请重新检查。")
+            raise RuntimeError(tr("时间已变化，请重新检查。"))
         path = om.MSelectionList().add(info["result"]).getDagPath(0)
         components = om.MFnSingleIndexedComponent()
         data = components.create(om.MFn.kMeshPolygonComponent)

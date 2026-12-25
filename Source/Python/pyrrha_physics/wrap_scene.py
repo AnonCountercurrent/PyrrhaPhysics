@@ -5,6 +5,7 @@ from maya import cmds
 
 from .environment import identity
 from .locate import node_name
+from .i18n import tr
 
 
 def bindings(cloth=None):
@@ -66,7 +67,7 @@ def surfaces(node):
     for index,line in enumerate(records.splitlines()):
         values = line.split()
         if len(values)!=3:
-            raise RuntimeError("验收面记录损坏，请重新指定。")
+            raise RuntimeError(tr("验收面记录损坏，请重新指定。"))
         mesh = source(node,"obstacleMesh[{}]".format(index))
         items.append((values[0],mesh if identity(mesh)==values[0] else None))
     return items
@@ -76,17 +77,17 @@ def problem_mesh(obj,indices):
     # Reject stale issue lists even when a new mesh has the same name.
     mesh = node_name(obj)
     if not mesh or identity(mesh) is None or not indices:
-        raise RuntimeError("原目标已变更，请重新检查。")
+        raise RuntimeError(tr("原目标已变更，请重新检查。"))
     count = cmds.polyEvaluate(mesh,vertex=True)
     if max(indices)>=count:
-        raise RuntimeError("目标点数已变，请重新检查。")
+        raise RuntimeError(tr("目标点数已变，请重新检查。"))
     cmds.select([mesh+".vtx[{}]".format(i) for i in indices],replace=True)
 
 
 def issue_summary(lines):
-    labels = {"region":"无匹配区域","direction":"朝向不符","distance":"超出距离","ambiguous":"候选面过近"}
+    labels = {"region":tr("无匹配区域"),"direction":tr("朝向不符"),"distance":tr("超出距离"),"ambiguous":tr("候选面过近")}
     types = {}
     for line in lines:
         reason = line.split()[1]
         types[reason] = types.get(reason,0)+1
-    return " · ".join("{} {} 点".format(labels[k],v) for k,v in types.items())
+    return " · ".join(tr("{} {} 点").format(labels[k],v) for k,v in types.items())

@@ -8,6 +8,7 @@ from PySide2 import QtCore, QtGui, QtWidgets
 from . import compare_run, failure, layer_failure, layer_result, layer_scene, review, scene
 from .appearance import gap, role, section
 from .widgets import row
+from .i18n import tr
 
 
 class Versions(QtWidgets.QWidget):
@@ -95,7 +96,7 @@ class Versions(QtWidgets.QWidget):
 
     def fit(self, width):
         # Reserve space for the longer paired commands even before a pair is selected.
-        required = 2 * self.mount.fontMetrics().horizontalAdvance("挂载所选两件") + 6 * gap(self)
+        required = 2 * self.mount.fontMetrics().horizontalAdvance(tr("挂载所选两件")) + 6 * gap(self)
         box = QtWidgets.QBoxLayout
         for group in (self.mount_row, self.inspect_row):
             group.setDirection(box.TopToBottom if width < required else box.LeftToRight)
@@ -116,23 +117,23 @@ class Versions(QtWidgets.QWidget):
         try:
             target = scene.current()
             if (not target or scene.cache_for(target) != self.cache_node or self.controller.active):
-                raise RuntimeError("当前衣件已变化或正在运行任务。")
+                raise RuntimeError(tr("当前衣件已变化或正在运行任务。"))
             review.stop()
             cmds.pyrDetachLayers(cloth=target)
             self.reload()
         except RuntimeError as exc:
-            self.info.setText("解除失败 · " + str(exc))
+            self.info.setText(tr("解除失败 · ") + str(exc))
 
     def toggle(self, enabled):
         try:
             if (not self.cache_node or scene.cache_for(scene.current()) != self.cache_node or
                     self.controller.phase == "capture"):
-                raise RuntimeError("请在采集结束后刷新当前衣件。")
+                raise RuntimeError(tr("请在采集结束后刷新当前衣件。"))
             if not enabled:
                 review.stop()
             cmds.setAttr(self.cache_node + ".enabled", enabled)
         except RuntimeError as exc:
-            self.info.setText("切换失败 · 请确认缓存可编辑且当前衣件未改变。")
+            self.info.setText(tr("切换失败 · 请确认缓存可编辑且当前衣件未改变。"))
             self.info.setToolTip(str(exc))
         self.review.sync()
         self.update_buttons()
@@ -154,19 +155,19 @@ class Versions(QtWidgets.QWidget):
         bound = bool(self.cache_node and cmds.objExists(self.cache_node)
                      and cmds.getAttr(self.cache_node + ".layerGroup"))
         can_attach = not bound or joint
-        self.mount.setText("挂载所选两件" if joint else "挂载所选版本")
+        self.mount.setText(tr("挂载所选两件") if joint else tr("挂载所选版本"))
         self.mount.setEnabled(bool(selected) and self.controller.phase != "capture" and can_attach)
-        self.mount.setToolTip("" if can_attach else "切换至独立版本前，先解除两件挂载。")
+        self.mount.setToolTip("" if can_attach else tr("切换至独立版本前，先解除两件挂载。"))
         self.detach.setVisible(bound)
         self.detach.setEnabled(not self.controller.active)
-        self.source.setText("本件输入" if bound else "输入")
+        self.source.setText(tr("本件输入") if bound else tr("输入"))
         version = self.labels.get(self.current, "")
-        label = "本件缓存" if bound else "缓存"
+        label = tr("本件缓存") if bound else tr("缓存")
         self.cache.setText((label + " " + version).rstrip())
-        self.check.setText("核对所选两件" if joint else ("核对当前两件" if self.current in self.joints else "核对输入"))
+        self.check.setText(tr("核对所选两件") if joint else (tr("核对当前两件") if self.current in self.joints else tr("核对输入")))
         self.check.setEnabled((joint or self.current in self.backends) and not self.controller.active)
         self.browse.setEnabled(bool(selected))
-        self.metrics.setText("查看联合间距…" if joint else "查看解算指标")
+        self.metrics.setText(tr("查看联合间距…") if joint else tr("查看解算指标"))
         self.metrics.setVisible(has_metrics)
         self.metrics.setEnabled(not joint or self.controller.phase != "capture")
         enabled = bool(self.cache_node and cmds.objExists(self.cache_node)
@@ -187,7 +188,7 @@ class Versions(QtWidgets.QWidget):
         try:
             target = scene.current()
             if not target or scene.cache_for(target) != self.cache_node:
-                raise RuntimeError("当前衣件已变化，请刷新版本。")
+                raise RuntimeError(tr("当前衣件已变化，请刷新版本。"))
             review.stop()
             if path in self.joints:
                 self.fresh(path)
@@ -196,16 +197,16 @@ class Versions(QtWidgets.QWidget):
                 cmds.pyrAttachCache(path, cloth=target)
             self.reload()
         except layer_result.ERRORS as exc:
-            self.info.setText("挂载失败 · " + str(exc))
+            self.info.setText(tr("挂载失败 · ") + str(exc))
 
     def fresh(self, path):
         old = self.joints[path]
         if (scene.current() is None or scene.cache_for(scene.current()) != self.cache_node
                 or layer_scene.uid(scene.current()) != old.doc["clothId"]):
-            raise ValueError("衣件已更改，请刷新版本。")
+            raise ValueError(tr("衣件已更改，请刷新版本。"))
         value = layer_result.record(scene.project() / path, old.doc["clothId"])
         if value != old:
-            raise ValueError("文件已更改，请刷新版本。")
+            raise ValueError(tr("文件已更改，请刷新版本。"))
         return value
 
     def compare(self):
@@ -216,10 +217,10 @@ class Versions(QtWidgets.QWidget):
                 self.controller.start_layers(*names, compare=True)
                 return
             if self.current not in self.backends:
-                raise RuntimeError("当前版本不可用，请先挂载完整缓存。")
+                raise RuntimeError(tr("当前版本不可用，请先挂载完整缓存。"))
             self.controller.start(compare=True, physics=self.backends[self.current] == "uipc.cuda")
         except layer_result.ERRORS as exc:
-            self.info.setText("核对失败 · " + str(exc))
+            self.info.setText(tr("核对失败 · ") + str(exc))
 
     def inspect(self):
         from .report_dialog import Report
@@ -237,7 +238,7 @@ class Versions(QtWidgets.QWidget):
                 self.report = Report(self,self.controller,selected,self.labels[selected])
             self.report.show()
         except layer_result.ERRORS as exc:
-            self.info.setText("无法打开此版指标，请刷新版本列表。")
+            self.info.setText(tr("无法打开此版指标，请刷新版本列表。"))
             self.info.setToolTip(str(exc))
 
     def inspect_failures(self, job_id=None):
@@ -254,7 +255,7 @@ class Versions(QtWidgets.QWidget):
             self.failure_dialog = FailureDialog(self, history, job_id)
             self.failure_dialog.show()
         except failure.ERRORS as exc:
-            self.info.setText("无法打开失败记录，请刷新后重试。" + str(exc))
+            self.info.setText(tr("无法打开失败记录，请刷新后重试。") + str(exc))
 
     def check_motion(self):
         from . import motion
@@ -268,7 +269,7 @@ class Versions(QtWidgets.QWidget):
             self.motion_dialog = MotionDialog(self,source,self.labels.get(source.relative,""))
             self.motion_dialog.show()
         except motion.ERRORS as exc:
-            self.info.setText("无法检查当前缓存。"+str(exc))
+            self.info.setText(tr("无法检查当前缓存。")+str(exc))
 
     def inspect_differences(self, other_job=None):
         from .compare_dialog import CompareDialog
@@ -280,7 +281,7 @@ class Versions(QtWidgets.QWidget):
             self.difference_dialog = CompareDialog(self, other_job)
             self.difference_dialog.show()
         except compare_run.ERRORS as exc:
-            self.info.setText("无法比较缓存。" + str(exc))
+            self.info.setText(tr("无法比较缓存。") + str(exc))
         return self.difference_dialog
 
     def open_directory(self):
@@ -303,7 +304,7 @@ class Versions(QtWidgets.QWidget):
         cloth = scene.current()
         if not self.cache_node or not cloth:
             self.review.bind(None, None, "")
-            self.info.setText("请先创建布料。")
+            self.info.setText(tr("请先创建布料。"))
             self.update_buttons()
             return
         self.current = cmds.getAttr(self.cache_node + ".manifestPath") or ""
@@ -344,7 +345,7 @@ class Versions(QtWidgets.QWidget):
             if relative == self.current:
                 mounted = doc
             compatible = doc.get("topologyHash") == topology and topology is not None
-            status = ["当前" if self.current == relative else "未挂载"]
+            status = [tr("当前") if self.current == relative else tr("未挂载")]
             partner = ""
             if joint:
                 self.joints[relative] = joint
@@ -355,26 +356,26 @@ class Versions(QtWidgets.QWidget):
                     compatible = False
                     partner = joint.peer["clothId"][:12]
             if not compatible:
-                status.append("衣件或拓扑不匹配" if joint else "拓扑或连接不匹配")
+                status.append(tr("衣件或拓扑不匹配") if joint else tr("拓扑或连接不匹配"))
             elif joint:
                 matched = joint.matches(self.sample.fingerprints)
-                status.append("两件待核对" if matched is None else ("两件已核对" if matched else "联合版已过期"))
+                status.append(tr("两件待核对") if matched is None else (tr("两件已核对") if matched else tr("联合版已过期")))
             elif self.fingerprint and self.checked_backend == doc["backend"]:
                 matched = doc.get("inputHash") == self.fingerprint
-                status.append("已核对" if matched else "已过期")
+                status.append(tr("已核对") if matched else tr("已过期"))
                 if not matched and doc["schemaVersion"] in (2, 3, 4):
-                    status.append("旧版求解设置")
+                    status.append(tr("旧版求解设置"))
             else:
-                status.append("待核对")
-            kind = "诊断"
+                status.append(tr("待核对"))
+            kind = tr("诊断")
             if doc["backend"] == "uipc.cuda":
                 schema = doc["layers"]["memberSchema"] if joint else doc["schemaVersion"]
-                kind = ("联合" if joint else "解算") + (" MAS" if schema == 6 else " 对角")
+                kind = (tr("联合") if joint else tr("解算")) + (" MAS" if schema == 6 else tr(" 对角"))
             # Keep the frame range together when the list wraps on a narrow dock.
             title = "{} · {}  {}\u2060–\u2060{}\n{}".format(
                 label, kind, doc["startFrame"], doc["endFrame"], " · ".join(status))
             if joint:
-                title += "\n配对  " + partner
+                title += tr("\n配对  ") + partner
             item = QtWidgets.QListWidgetItem(title)
             if relative == self.current:
                 item.setForeground(QtGui.QColor("#add9e6"))
@@ -388,11 +389,11 @@ class Versions(QtWidgets.QWidget):
             self.items.addItem(item)
             if relative == selected:
                 self.items.setCurrentItem(item)
-        self.history.setText("失败记录 · {} 项…".format(len(self.failures)))
+        self.history.setText(tr("失败记录 · {} 项…").format(len(self.failures)))
         self.review.bind(cloth, mounted, self.labels.get(self.current, ""))
         if self.current and self.current not in self.labels:
-            self.items.insertItem(0, "当前 · 缺失或已损坏\n" + Path(self.current).parent.name[:8])
+            self.items.insertItem(0, tr("当前 · 缺失或已损坏\n") + Path(self.current).parent.name[:8])
         if self.items.currentRow() < 0 and self.items.count():
             self.items.setCurrentRow(0)
-        self.info.setText("已完成 {} 版 · 未完成 {} 项".format(len(candidates), unfinished))
+        self.info.setText(tr("已完成 {} 版 · 未完成 {} 项").format(len(candidates), unfinished))
         self.update_buttons()

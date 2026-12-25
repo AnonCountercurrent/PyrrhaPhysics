@@ -5,6 +5,7 @@ from pathlib import Path
 from PySide2 import QtCore
 
 from . import worker_path
+from .i18n import tr
 
 
 def location():
@@ -19,13 +20,13 @@ def environment():
     root = location()
     executable = root / "PyrrhaCudaWorker.exe"
     if not executable.is_file():
-        raise RuntimeError("CUDA Worker 未安装。诊断与缓存回放仍可用。")
+        raise RuntimeError(tr("CUDA Worker 未安装。诊断与缓存回放仍可用。"))
     paths = [Path(p) for p in (root / "runtime.txt").read_text(encoding="utf-8").splitlines() if p]
     if len(paths) != 3 or any(not p.is_absolute() or not p.is_dir() for p in paths):
-        raise RuntimeError("CUDA 运行目录无效，请检查 Worker 安装。")
+        raise RuntimeError(tr("CUDA 运行目录无效，请检查 Worker 安装。"))
     for module in ("uipc_core", "uipc_geometry", "uipc_constitution", "uipc_backend_cuda"):
         if not (paths[0] / (module + ".dll")).is_file():
-            raise RuntimeError("缺少原生模块 " + module)
+            raise RuntimeError(tr("缺少原生模块 ") + module)
     if (paths[2] / "x64").is_dir():
         paths.insert(2, paths[2] / "x64")
     env = QtCore.QProcessEnvironment.systemEnvironment()
@@ -80,7 +81,7 @@ class Probe(QtCore.QObject):
             self.changed.emit()
 
     def _stop(self):
-        self.issue = "CUDA 检查超时。"
+        self.issue = tr("CUDA 检查超时。")
         self.process.kill()
 
     def _finished(self, code, status):
@@ -91,5 +92,5 @@ class Probe(QtCore.QObject):
             self.device = line[len("uipc.cuda "):]
         else:
             error = bytes(self.process.readAllStandardError()).decode("utf-8", "replace").strip()
-            self.issue = self.issue or error or "CUDA 检查退出，代码 {}".format(code)
+            self.issue = self.issue or error or tr("CUDA 检查退出，代码 {}").format(code)
         self.changed.emit()

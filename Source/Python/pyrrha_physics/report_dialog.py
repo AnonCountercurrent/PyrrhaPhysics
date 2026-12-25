@@ -6,6 +6,7 @@ from PySide2 import QtCore, QtWidgets
 from . import diagnostics, scene
 from .locate import Targets
 from .widgets import button, description, row
+from .i18n import tr
 
 
 class Report(QtWidgets.QDialog):
@@ -17,14 +18,14 @@ class Report(QtWidgets.QDialog):
         self.controller = controller
         self.relative = relative
         self.targets = Targets(cloth,doc["fps"])
-        self.setWindowTitle("Pyrrha · {} · {} 解算指标".format(cloth,label))
+        self.setWindowTitle(tr("Pyrrha · {} · {} 解算指标").format(cloth,label))
         self.setAttribute(QtCore.Qt.WA_DeleteOnClose)
         self.resize(max(570,self.fontMetrics().horizontalAdvance("模")*41),self.fontMetrics().height()*26)
         layout = QtWidgets.QVBoxLayout(self)
-        self.note = description("正在读取该版本的任务记录…")
+        self.note = description(tr("正在读取该版本的任务记录…"))
         layout.addWidget(self.note)
         self.table = QtWidgets.QTreeWidget()
-        self.table.setHeaderLabels(["对象 / 指标","值","帧"])
+        self.table.setHeaderLabels([tr("对象 / 指标"),tr("值"),tr("帧")])
         self.table.setAlternatingRowColors(True)
         self.table.setUniformRowHeights(True)
         head = self.table.header()
@@ -33,8 +34,8 @@ class Report(QtWidgets.QDialog):
         for col in (1,2):
             head.setSectionResizeMode(col,QtWidgets.QHeaderView.ResizeToContents)
         layout.addWidget(self.table)
-        self.jump = button("跳到该帧",lambda:self.act(True))
-        self.pick = button("定位对象",lambda:self.act(False))
+        self.jump = button(tr("跳到该帧"),lambda:self.act(True))
+        self.pick = button(tr("定位对象"),lambda:self.act(False))
         layout.addLayout(row(self.jump,self.pick))
         self.hint = description()
         layout.addWidget(self.hint)
@@ -64,18 +65,18 @@ class Report(QtWidgets.QDialog):
             self.populate()
         except (OSError,ValueError,TypeError,KeyError,IndexError,OverflowError,csv.Error,AttributeError) as exc:
             self.timer.stop()
-            self.note.setText("指标文件缺失或不完整。请在任务目录检查对应记录。")
+            self.note.setText(tr("指标文件缺失或不完整。请在任务目录检查对应记录。"))
             self.note.setToolTip(str(exc))
 
     def populate(self):
-        self.note.setText("按子步测量，余量已扣除双方厚度半径。软约束边缘可能出现较大偏差。"
-                          if self.values else "此版本没有运动碰撞体或约束的子步记录。")
+        self.note.setText(tr("按子步测量，余量已扣除双方厚度半径。软约束边缘可能出现较大偏差。")
+                          if self.values else tr("此版本没有运动碰撞体或约束的子步记录。"))
         groups = {}
         for index,value in enumerate(self.values):
             uid = value.identity
             if uid not in groups:
-                kind = {"follow":"动画跟随","grab":"抓取","pin":"固定","attach":"附着",
-                        "collider":"碰撞"}.get(value.kind,value.kind)
+                kind = {"follow":tr("动画跟随"),"grab":tr("抓取"),"pin":tr("固定"),"attach":tr("附着"),
+                        "collider":tr("碰撞")}.get(value.kind,value.kind)
                 title = "{} · {}".format(kind,self.targets.name(uid) or uid[:8])
                 group = QtWidgets.QTreeWidgetItem([title])
                 group.setToolTip(0,uid)
@@ -104,13 +105,13 @@ class Report(QtWidgets.QDialog):
         self.pick.setEnabled(allowed)
         hint = ""
         if value and not allowed:
-            hint = "当前对象、场景或采集状态不允许定位。请核实所选版本。"
+            hint = tr("当前对象、场景或采集状态不允许定位。请核实所选版本。")
         elif value:
             cache = scene.cache_for(scene.current())
             attached = (cache and cmds.getAttr(cache+".enabled") and
                         cmds.getAttr(cache+".manifestPath") == self.relative)
-            hint = ("已挂载此版本。子帧指标来自求解过程，布料缓存只保存整帧。" if attached else
-                    "此版本未在回放。跳帧只更改时间，不切换缓存。")
+            hint = (tr("已挂载此版本。子帧指标来自求解过程，布料缓存只保存整帧。") if attached else
+                    tr("此版本未在回放。跳帧只更改时间，不切换缓存。"))
         self.hint.setText(hint)
 
     def act(self, jump):

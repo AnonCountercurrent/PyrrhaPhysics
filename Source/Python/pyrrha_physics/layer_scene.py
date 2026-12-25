@@ -5,12 +5,13 @@ from maya.api import OpenMaya as om
 from . import scene
 from .locate import handle, node_name
 from .watch import InputWatch
+from .i18n import tr
 
 
 def uid(node):
     values = cmds.ls(node, uuid=True) or []
     if len(values) != 1:
-        raise ValueError("找不到唯一的衣件。")
+        raise ValueError(tr("找不到唯一的衣件。"))
     return values[0]
 
 
@@ -67,7 +68,7 @@ def add_triangle(selection, shape, index, corners):
     mesh = om.MFnMesh(path)
     if (not 0 <= index < mesh.numPolygons or len(corners) != 3
             or list(mesh.getPolygonVertices(index)) != list(corners)):
-        raise ValueError("显示网格的面序与采集不一致。")
+        raise ValueError(tr("显示网格的面序与采集不一致。"))
     fn = om.MFnSingleIndexedComponent()
     component = fn.create(om.MFn.kMeshPolygonComponent)
     fn.addElement(index)
@@ -89,12 +90,12 @@ def select_start(garments, report, item):
     if (uid(body) != item["colliderId"] or not cmds.getAttr(body + ".enabled") or
             len(sources) != 1 or cmds.ls(sources[0], long=True) != [item["source"]] or
             cloth["clothId"] != members[i]["clothId"] or cloth["topologyHash"] != members[i]["topologyHash"]):
-        raise ValueError("衣件或碰撞体已变化，请重新检查。")
+        raise ValueError(tr("衣件或碰撞体已变化，请重新检查。"))
     selection = om.MSelectionList()
     add_triangle(selection, cloth["result"], item["clothFace"], item["clothCorners"])
     add_triangle(selection, item["source"], item["colliderFace"], item["colliderCorners"])
     if abs(cmds.currentTime(q=True) - frame) > 1.e-6:
-        raise ValueError("时间已变化，请重试。")
+        raise ValueError(tr("时间已变化，请重试。"))
     om.MGlobal.selectCommand(selection, om.MGlobal.kReplaceList)
 
 
@@ -106,15 +107,15 @@ def select_faces(garments, expected, faces, frame, group=None):
     selection = om.MSelectionList()
     for name, garment, topology, index in zip(names, garments, expected, faces):
         if name != uid(garment):
-            raise ValueError("衣件已变化，请重新检查。")
+            raise ValueError(tr("衣件已变化，请重新检查。"))
         info = scene.validation_info(cmds.pyrValidate(cloth=garment))
         if info["topologyHash"] != topology or not 0 <= index < info["triangles"]:
-            raise ValueError("当前帧的面序与记录不一致。")
+            raise ValueError(tr("当前帧的面序与记录不一致。"))
         source = om.MSelectionList().add(info["source"]).getDagPath(0)
         corners = om.MFnMesh(source).getPolygonVertices(index)
         add_triangle(selection, info["result"], index, corners)
     if abs(cmds.currentTime(q=True) - frame) > 1e-6:
-        raise ValueError("时间已变化，请重试。")
+        raise ValueError(tr("时间已变化，请重试。"))
     if group:
         require_playback(garments, group, True)
     om.MGlobal.selectCommand(selection, om.MGlobal.kReplaceList)
@@ -125,6 +126,6 @@ def require_playback(garments, group, evaluated=False):
         cache = scene.cache_for(garment)
         if (not cache or cmds.getAttr(cache + ".layerGroup") != group
                 or not cmds.getAttr(cache + ".enabled")):
-            raise ValueError("请先挂载此联合版本，并让两件都显示缓存。")
+            raise ValueError(tr("请先挂载此联合版本，并让两件都显示缓存。"))
         if evaluated and cmds.getAttr(cache + ".outStatus") != "cache":
-            raise ValueError("至少一件已回退到输入，请核对缓存。")
+            raise ValueError(tr("至少一件已回退到输入，请核对缓存。"))

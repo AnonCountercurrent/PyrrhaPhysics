@@ -1,0 +1,93 @@
+"""Language, identity and layout checks in an isolated Maya session."""
+import re
+from string import Formatter
+
+from maya import cmds
+from PySide2 import QtWidgets
+
+from fixture import swatch
+
+
+def fields(text):
+    return [(key, spec, conversion) for _, key, spec, conversion in Formatter().parse(text)
+            if key is not None]
+
+
+def checks(root, log, shot):
+    from pyrrha_physics import i18n, manager, menu
+    for source, translations in i18n.MESSAGES.items():
+        assert len(translations) == 2
+        for value in translations:
+            assert value and fields(value) == fields(source), source
+        assert not re.search("[一-鿿ぁ-ヿ]", translations[0]), source
+
+    cmds.optionVar(stringValue=(i18n.OPTION, "unknown"))
+    swatch()
+    cloth = menu.create_cloth()
+    panel = manager.show()
+    yield 500
+    assert panel.language.currentData() == "en"
+    solver = panel.nodes["Solver"]
+    panel.tabs.setCurrentIndex(panel.SIMULATION)
+    panel.mode.setCurrentIndex(1 if panel.controller.probe.device else 0)
+    panel.materials.preset.setCurrentIndex(2)
+    initial = (panel.mode.currentIndex(), panel.start.value(), panel.end.value(), panel.substeps.value())
+    expected = {"ja": ("クロス作成", "シミュレーション", "ソルバ"),
+                "zh": ("创建布料", "运行", "解算器"), "en": ("Create Cloth", "Simulation", "Solver")}
+    for code in ("ja", "zh", "en", "ja"):
+        panel.tabs.setCurrentIndex(panel.SIMULATION)
+        panel.language.setCurrentIndex(panel.language.findData(code))
+        yield 120
+        assert panel.tabs.currentIndex() == panel.SIMULATION
+        assert panel.materials.preset.currentIndex() == 2
+        assert initial == (panel.mode.currentIndex(), panel.start.value(), panel.end.value(), panel.substeps.value())
+        assert panel.nodes["Cloth"] == cloth and panel.nodes["Solver"] == solver
+        create, simulation, role = expected[code]
+        assert panel.create.text() == create, panel.create.text()
+        assert panel.tree_items["Solver"].text(0) == role
+        assert panel.tree_items["Solver"].text(1) == solver
+        panel.setFixedSize(900, 695)
+        yield 100
+        assert panel.tabs.tabText(panel.SIMULATION) == simulation
+        for width in (355, 230):
+            panel.setFixedSize(width, 710)
+            yield 120
+            assert panel.tabs.tabToolTip(panel.SIMULATION) == simulation
+            assert panel.language.isVisible()
+            assert panel.language.width() >= panel.language.minimumSizeHint().width()
+            assert panel.heading.geometry().right() < panel.locate.x()
+            assert panel.page_picker.isVisible() or panel.tabs.tabBar().isVisible()
+            if panel.page_picker.isVisible():
+                assert panel.page_picker.currentText() == simulation
+            shot(panel, "{}-{}".format(code, width))
+        panel.mode.setCurrentIndex(0)
+        assert panel.validate(), panel.check_label.text()
+        assert {"en": "frames", "ja": "フレーム", "zh": "帧"}[code] in panel.check_label.text()
+        panel.mode.setCurrentIndex(initial[0])
+        panel.setFixedSize(355, 730)
+        for index in range(panel.tabs.count()):
+            panel.tabs.setCurrentIndex(index)
+            yield 80
+            if code == "en":
+                for control in panel.findChildren(QtWidgets.QWidget):
+                    if not control.isVisible() or control is panel.language:
+                        continue
+                    for text in (control.toolTip(), control.text() if isinstance(
+                            control, (QtWidgets.QLabel, QtWidgets.QAbstractButton)) else ""):
+                        assert not re.search("[一-鿿ぁ-ヿ]", text), text
+                    if isinstance(control, QtWidgets.QComboBox):
+                        for i in range(control.count()):
+                            assert not re.search("[一-鿿ぁ-ヿ]", control.itemText(i)), control.itemText(i)
+            area = panel.tabs.currentWidget()
+            assert not area.horizontalScrollBar().maximum(), (code, index)
+            log("{} {} scroll {}".format(code, index, area.horizontalScrollBar().maximum()))
+        panel.select_item(panel.tree_items["Solver"], 0)
+        assert cmds.ls(selection=True) == [solver]
+        log("Checked " + code)
+    manager.close()
+    yield 300
+    panel = manager.show()
+    yield 400
+    assert panel.language.currentData() == "ja" and panel.create.text() == "クロス作成"
+    assert "UI error" not in (root / "steps.log").read_text(encoding="utf-8")
+    manager.close()

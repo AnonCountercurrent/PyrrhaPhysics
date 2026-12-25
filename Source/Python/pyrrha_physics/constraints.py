@@ -6,6 +6,7 @@ from PySide2 import QtCore, QtWidgets
 from . import paint, rebind, scene
 from .appearance import role, section
 from .widgets import button, combo, description, fields, row
+from .i18n import tr
 
 
 def fraction(initial):
@@ -53,19 +54,19 @@ class FixedVertices(QtWidgets.QWidget):
         self.cloth = cloth
         bound = bool(cloth and cmds.getAttr(cloth + ".restTopology"))
         count = len(self.vertices()) if bound else 0
-        self.heading.setText("固定顶点 · {} 个".format(count) if bound else "固定顶点")
-        self.apply.setText("用所选顶点替换" if count else "固定所选顶点")
+        self.heading.setText(tr("固定顶点 · {} 个").format(count) if bound else tr("固定顶点"))
+        self.apply.setText(tr("用所选顶点替换") if count else tr("固定所选顶点"))
         self.apply.setEnabled(bound)
         self.select.setEnabled(bool(count))
         self.clear.setEnabled(bound and not cmds.getAttr(cloth + ".noFixed"))
-        self.message("请先在 Setup（配置）页绑定静止帧。" if cloth and not bound else "")
+        self.message(tr("请先在 Setup（配置）页绑定静止帧。") if cloth and not bound else "")
 
     def edit(self, clear):
         try:
             options = {"clear": True} if clear else {}
             count = cmds.pyrSetFixedVertices(cloth=self.cloth, **options)
             self.refresh_manager(force=True)
-            self.edited.emit("已清除固定顶点。" if clear else "已固定 {} 个顶点。".format(count))
+            self.edited.emit(tr("已清除固定顶点。") if clear else tr("已固定 {} 个顶点。").format(count))
         except RuntimeError as exc:
             self.message(scene.guidance(str(exc)))
 
@@ -73,10 +74,10 @@ class FixedVertices(QtWidgets.QWidget):
         try:
             info = scene.validation_info(cmds.pyrValidate(cloth=self.cloth))
             if info["topologyHash"] != cmds.getAttr(self.cloth + ".restTopology"):
-                raise RuntimeError("网格拓扑已改变。请清除原有固定顶点，再重新绑定静止帧。")
+                raise RuntimeError(tr("网格拓扑已改变。请清除原有固定顶点，再重新绑定静止帧。"))
             ids = self.vertices()
             if not ids or min(ids) < 0 or max(ids) >= info["vertices"]:
-                raise RuntimeError("请重新设置固定顶点。")
+                raise RuntimeError(tr("请重新设置固定顶点。"))
             path = om.MSelectionList().add(info["result"]).getDagPath(0)
             component = om.MFnSingleIndexedComponent()
             data = component.create(om.MFn.kMeshVertComponent)
@@ -184,11 +185,11 @@ class Constraints(QtWidgets.QWidget):
         labels = []
         for n in nodes:
             if n == cloth:
-                labels.append("跟随输入 · " + n)
+                labels.append(tr("跟随输入 · ") + n)
             else:
                 kind = cmds.getAttr(n + ".constraintType", asString=True)
                 target = scene.target_for(n)
-                suffix = (" → " + (target.split("|")[-1] if target else "待拾取")) if kind != "Pin" else ""
+                suffix = (" → " + (target.split("|")[-1] if target else tr("待拾取"))) if kind != "Pin" else ""
                 labels.append("{} · {}{}".format(kind, n, suffix))
         signature = (cloth, tuple(ids), labels)
         self.cloth = cloth
@@ -206,7 +207,7 @@ class Constraints(QtWidgets.QWidget):
     def choose(self, node):
         if not node or self.channels.findData(node) < 0:
             self.node = self.attribute = None
-            self.binding.setText("请选择一件布料。")
+            self.binding.setText(tr("请选择一件布料。"))
             self.notice.hide()
             self.go_bind.hide()
             self.inspect_bind.hide()
@@ -230,20 +231,20 @@ class Constraints(QtWidgets.QWidget):
         self.go_bind.setVisible(not follow)
         self.inspect_bind.setVisible(not follow)
         self.reset.hide()
-        label = "上游动画 · 按子步跟随"
+        label = tr("上游动画 · 按子步跟随")
         if not follow:
-            label = "绑定帧 {:g} · ".format(cmds.getAttr(node + ".bindFrame"))
+            label = tr("绑定帧 {:g} · ").format(cmds.getAttr(node + ".bindFrame"))
             if needs_target:
                 target = scene.target_for(node)
                 self.locate.setEnabled(bool(target))
-                label += target or "请选择手部控制器或 Locator，再拾取目标。"
+                label += target or tr("请选择手部控制器或 Locator，再拾取目标。")
             else:
-                label += "世界位置软约束"
+                label += tr("世界位置软约束")
         self.binding.setText(label)
-        self.map_label.setText("{} / {} / {}".format(self.cloth, "动画输入" if follow else node,
-                                                    "跟随权重" if follow else
-                                                    ("抓取权重" if cmds.getAttr(node + ".constraintType") == 2
-                                                     else "约束权重")))
+        self.map_label.setText("{} / {} / {}".format(self.cloth, tr("动画输入") if follow else node,
+                                                    tr("跟随权重") if follow else
+                                                    (tr("抓取权重") if cmds.getAttr(node + ".constraintType") == 2
+                                                     else tr("约束权重"))))
         self.read_strength()
         live = paint.current()
         if live and live != node:
@@ -273,7 +274,7 @@ class Constraints(QtWidgets.QWidget):
         try:
             selection = cmds.ls(selection=True, long=True) or []
             if len(selection) != 1 or not cmds.objectType(selection[0], isAType="transform"):
-                raise RuntimeError("只选一个控制器、关节或 Locator。")
+                raise RuntimeError(tr("只选一个控制器、关节或 Locator。"))
             cmds.undoInfo(openChunk=True, chunkName="Pick Pyrrha target")
             try:
                 cmds.pyrPickTarget(constraint=self.node, target=selection[0])
@@ -281,7 +282,7 @@ class Constraints(QtWidgets.QWidget):
             finally:
                 cmds.undoInfo(closeChunk=True)
             self.refresh_manager(force=True)
-            self.message("已按绑定帧记录目标偏移。")
+            self.message(tr("已按绑定帧记录目标偏移。"))
         except RuntimeError as exc:
             self.error(exc)
 
@@ -310,11 +311,11 @@ class Constraints(QtWidgets.QWidget):
         try:
             if cmds.connectionInfo(self.attribute, isDestination=True):
                 if not cmds.keyframe(self.attribute, q=True, keyframeCount=True):
-                    raise RuntimeError("强度由其他节点控制，请在属性编辑器检查输入连接。")
+                    raise RuntimeError(tr("强度由其他节点控制，请在属性编辑器检查输入连接。"))
                 cmds.setKeyframe(self.attribute, value=value)
             else:
                 cmds.setAttr(self.attribute, value)
-            self.message("已改强度，请核对旧缓存。")
+            self.message(tr("已改强度，请核对旧缓存。"))
         except RuntimeError as exc:
             self.error(exc)
         self.read_strength()
@@ -322,7 +323,7 @@ class Constraints(QtWidgets.QWidget):
     def set_key(self):
         try:
             cmds.setKeyframe(self.attribute, value=cmds.getAttr(self.attribute))
-            self.message("已在第 {:g} 帧记录强度。".format(cmds.currentTime(q=True)))
+            self.message(tr("已在第 {:g} 帧记录强度。").format(cmds.currentTime(q=True)))
             self.read_strength()
         except RuntimeError as exc:
             self.error(exc)
@@ -331,7 +332,7 @@ class Constraints(QtWidgets.QWidget):
         try:
             mode = {"selectedVertices": True} if selected else {"allVertices": True}
             count = cmds.pyrSetWeights(node=self.node, value=self.weight.value(), **mode)
-            self.message("已更新 {} 个顶点，请核对旧缓存。".format(count))
+            self.message(tr("已更新 {} 个顶点，请核对旧缓存。").format(count))
         except RuntimeError as exc:
             self.error(exc)
 
@@ -339,6 +340,6 @@ class Constraints(QtWidgets.QWidget):
         try:
             cmds.pyrSetWeights(node=self.cloth, value=0, allVertices=True, resetTopology=True)
             self.reset.hide()
-            self.message("跟随权重已清零，请重新设置。")
+            self.message(tr("跟随权重已清零，请重新设置。"))
         except RuntimeError as exc:
             self.error(exc)

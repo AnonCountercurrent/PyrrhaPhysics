@@ -4,19 +4,20 @@ from PySide2 import QtWidgets
 
 from .locate import handle, node_name
 from .widgets import button, description, row
+from .i18n import tr
 
 
 def guidance(error):
     detail = str(error)
-    for phrase, action in (("Different material", "结果材质与原网格不一致。请先保存并统一两边的材质分配。"),
-                           ("vertex edits", "结果上有顶点偏移。请先保存这部分修改。"),
-                           ("custom attribute", "请先保留并移走结果上的自定义属性。"),
-                           ("external connection", "请先处理下列外部连接，解除不会代为删除。"),
-                           ("expected mesh output", "请先保存并移走结果上的下游变形或历史。"),
-                           ("Unlock", "请先核对并解锁相关属性。")):
+    for phrase, action in (("Different material", tr("结果材质与原网格不一致。请先保存并统一两边的材质分配。")),
+                           ("vertex edits", tr("结果上有顶点偏移。请先保存这部分修改。")),
+                           ("custom attribute", tr("请先保留并移走结果上的自定义属性。")),
+                           ("external connection", tr("请先处理下列外部连接，解除不会代为删除。")),
+                           ("expected mesh output", tr("请先保存并移走结果上的下游变形或历史。")),
+                           ("Unlock", tr("请先核对并解锁相关属性。"))):
         if phrase in detail:
             return action+"\n"+detail
-    return "无法解除。请核对原网格、结果及连接。\n"+detail
+    return tr("无法解除。请核对原网格、结果及连接。\n")+detail
 
 
 def selection():
@@ -50,23 +51,23 @@ class ConfirmRemoval(QtWidgets.QWidget):
     def review(self,node):
         info = cmds.pyrUnbindWrap(node=node,checkOnly=True)
         self.snapshot = (info,[handle(n) for n in [node]+info[:2]],selection())
-        self.paths.setText("恢复 {}\n移除 {}\n节点 {}".format(
+        self.paths.setText(tr("恢复 {}\n移除 {}\n节点 {}").format(
             info[0].replace("|","\u200b|"),info[1].replace("|","\u200b|"),node))
         self.paths.setToolTip("\n".join(info[:2]))
         notes = []
         if info[2]=="legacy":
-            notes.append("早期场景未记录结果 ID。请核实上方形状路径。")
+            notes.append(tr("早期场景未记录结果 ID。请核实上方形状路径。"))
         if info[3:]:
-            notes.append("将断开并保留动画曲线 " + "、".join(p.split(".")[0] for p in info[3:]))
+            notes.append(tr("将断开并保留动画曲线 ") + "、".join(p.split(".")[0] for p in info[3:]))
         self.notes.setText("\n".join(notes))
         self.notes.setVisible(bool(notes))
 
     def apply(self,node):
         if not self.snapshot:
-            raise RuntimeError("请重新选择回绑并检查。")
+            raise RuntimeError(tr("请重新选择回绑并检查。"))
         info,refs,previous = self.snapshot
         self.snapshot = None
         if (selection()!=previous or [node_name(ref) for ref in refs]!=[node]+info[:2] or
                 cmds.pyrUnbindWrap(node=node,checkOnly=True)!=info):
-            raise RuntimeError("对象或选择已变化，请重新核对。")
+            raise RuntimeError(tr("对象或选择已变化，请重新核对。"))
         return cmds.pyrUnbindWrap(node=node,resultShape=info[1])

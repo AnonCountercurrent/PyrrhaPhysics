@@ -9,14 +9,15 @@ from typing import NamedTuple
 from maya import cmds
 
 from . import scene
+from .i18n import tr
 
 
 ERRORS = (OSError, RuntimeError, ValueError, TypeError, KeyError, IndexError, OverflowError, RecursionError)
 
 
-def require(ok, reason="联合版本的两份记录不一致。"):
+def require(ok, reason=None):
     if not ok:
-        raise ValueError(reason)
+        raise ValueError(reason or tr("联合版本的两份记录不一致。"))
 
 
 def valid_id(value):
@@ -29,12 +30,12 @@ def digest(value):
 
 def _direct(root, path):
     expected = root.resolve(strict=True) / path.relative_to(root)
-    require(path.resolve(strict=True) == expected and path.is_file(), "联合缓存路径被重定向。")
+    require(path.resolve(strict=True) == expected and path.is_file(), tr("联合缓存路径被重定向。"))
 
 
 def _document(root, path):
     _direct(root, path)
-    require(path.stat().st_size <= 128 * 1024 * 1024, "联合清单过大。")
+    require(path.stat().st_size <= 128 * 1024 * 1024, tr("联合清单过大。"))
     data = path.read_bytes()
     doc = json.loads(data.decode("utf-8"))
     require(isinstance(doc, dict))
@@ -141,10 +142,10 @@ class Record(NamedTuple):
         names = []
         for doc in (self.doc, self.peer):
             matches = cmds.ls(doc["clothId"], type="pyrCloth", long=True) or []
-            require(len(matches) == 1, "缺少联合版本中的一件衣服。")
+            require(len(matches) == 1, tr("缺少联合版本中的一件衣服。"))
             info = scene.validation_info(cmds.pyrValidate(cloth=matches[0]))
             require(info["clothId"] == doc["clothId"] and info["topologyHash"] == doc["topologyHash"],
-                    matches[0] + " 的拓扑或身份与联合版本不符。")
+                    matches[0] + tr(" 的拓扑或身份与联合版本不符。"))
             names.append(matches[0])
         return tuple(names)
 
@@ -180,7 +181,7 @@ def record(path, cloth_id):
     require(type(index) is int and index in (0, 1))
     checks = [own, partner] if index == 0 else [partner, own]
     require(receipt == dict(schemaVersion=1, groupId=group.name, mappingHash=checksum, results=checks),
-            "共同完成记录与两件结果不符。")
+            tr("共同完成记录与两件结果不符。"))
     _check(path, doc, peer, mapping, checksum, index)
     _check(other, peer, doc, mapping, checksum, 1-index)
     return Record(path, doc, peer, mapping)

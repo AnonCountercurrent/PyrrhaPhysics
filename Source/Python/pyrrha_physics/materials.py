@@ -5,6 +5,7 @@ from PySide2 import QtWidgets
 from . import scene
 from .appearance import role, section
 from .widgets import button, combo, description, row
+from .i18n import tr
 
 
 # Numeric starting points only. These have not been calibrated to fabric samples.
@@ -27,7 +28,7 @@ def users(material):
 
 
 def summary(values):
-    return ("面密度 {:g} g/m² · 拉伸 {:g} Pa\n剪切 {:g} · 弯曲 {:g} N·m").format(*values)
+    return (tr("面密度 {:g} g/m² · 拉伸 {:g} Pa\n剪切 {:g} · 弯曲 {:g} N·m")).format(*values)
 
 
 class Materials(QtWidgets.QWidget):
@@ -82,12 +83,12 @@ class Materials(QtWidgets.QWidget):
         self.cloth, self.current = cloth, current
         valid = bool(current) or bool(cloth and not cmds.getAttr(cloth + ".requiresMaterial")
                                       and not cmds.connectionInfo(cloth + ".material", isDestination=True))
-        label = current or ("旧版内置参数" if valid else "请指定物理材质")
+        label = current or (tr("旧版内置参数") if valid else tr("请指定物理材质"))
         signature = (cloth, current, label, choices)
         if signature != self.snapshot or force:
             self.snapshot = signature
             self.notice.hide()
-            self.heading.setText("{}  ·  {}".format(cloth, label) if cloth else "请创建或选择布料。")
+            self.heading.setText("{}  ·  {}".format(cloth, label) if cloth else tr("请创建或选择布料。"))
             self.create.setEnabled(bool(cloth))
             self.save.setEnabled(valid)
             self.separate.setEnabled(valid)
@@ -106,7 +107,7 @@ class Materials(QtWidgets.QWidget):
         if valid:
             self.info.setText(summary(properties(node)))
             names = users(node)
-            self.usage.setText("影响 {} 件布料\n{}".format(len(names), "、".join(names)).rstrip())
+            self.usage.setText(tr("影响 {} 件布料\n{}").format(len(names), "、".join(names)).rstrip())
         else:
             self.info.clear()
             self.usage.clear()
@@ -114,11 +115,11 @@ class Materials(QtWidgets.QWidget):
     def change(self, **flags):
         try:
             if self.cloth != scene.current():
-                raise RuntimeError("衣件已变更，请重新选择。")
+                raise RuntimeError(tr("衣件已变更，请重新选择。"))
             node = cmds.pyrSetMaterial(cloth=self.cloth, **flags)
             self.refresh_manager(force=True)
             self.list.setCurrentText(node)
-            self.notice.setText(("已另存 · " if "saveAs" in flags else "已应用 · ") + node)
+            self.notice.setText((tr("已另存 · ") if "saveAs" in flags else tr("已应用 · ")) + node)
         except RuntimeError as exc:
             self.notice.setText(str(exc))
         self.notice.show()
@@ -133,7 +134,7 @@ class Materials(QtWidgets.QWidget):
         self.change(useMaterial=self.list.currentText())
 
     def save_as(self):
-        name, ok = QtWidgets.QInputDialog.getText(self, "另存物理材质", "场景节点名称")
+        name, ok = QtWidgets.QInputDialog.getText(self, tr("另存物理材质"), tr("场景节点名称"))
         if ok and name.strip():
             self.change(saveAs=name.strip())
 

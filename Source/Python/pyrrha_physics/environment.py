@@ -7,6 +7,7 @@ from PySide2 import QtCore, QtWidgets
 from . import scene
 from .appearance import role
 from .widgets import button, combo, description, fields, row
+from .i18n import tr
 
 
 def identity(node):
@@ -31,11 +32,11 @@ def populate(edit, value, changed):
 
 def write(node, expected, attr, value):
     if not node or not expected or identity(node) != expected:
-        raise RuntimeError("对象已更换，请重新选择。")
+        raise RuntimeError(tr("对象已更换，请重新选择。"))
     plug = node+"."+attr
     if cmds.getAttr(plug) != value:
         if not cmds.getAttr(plug, settable=True):
-            raise RuntimeError("属性已锁定或被连接，请检查属性编辑器。")
+            raise RuntimeError(tr("属性已锁定或被连接，请检查属性编辑器。"))
         cmds.setAttr(plug, value)
 
 
@@ -64,7 +65,7 @@ class Settings(QtWidgets.QWidget):
                 value = widget.isChecked()
             write(node, self.ids.get(key), attr, value)
         except (RuntimeError, ValueError) as exc:
-            message = "请填写有限数值。" if minimum is None else "请填写不小于 {:g} 的有限数值。".format(minimum)
+            message = tr("请填写有限数值。") if minimum is None else tr("请填写不小于 {:g} 的有限数值。").format(minimum)
             self.note.setText(str(exc) if isinstance(exc, RuntimeError) else message)
             self.note.show()
         finally:
@@ -157,7 +158,7 @@ class Colliders(Settings):
             if len(shapes)==1:
                 cmds.select(shapes[0],replace=True)
                 return
-        self.note.setText("请检查外物的输入网格连接。")
+        self.note.setText(tr("请检查外物的输入网格连接。"))
         self.note.show()
 
     def refresh(self, force=False):
@@ -169,7 +170,7 @@ class Colliders(Settings):
                 self.choose_id = choices[0][0]
             self.items.clear()
             for uid, name, enabled in choices:
-                self.items.addItem(name if enabled else "已停用 · " + name, uid)
+                self.items.addItem(name if enabled else tr("已停用 · ") + name, uid)
         index = self.items.findData(self.choose_id) if self.choose_id else -1
         self.items.setCurrentIndex(index)
         self.node = choices[index][1] if index>=0 else None
@@ -180,7 +181,7 @@ class Colliders(Settings):
             self.note.hide()
             for item in (self.radius, self.friction):
                 item.setModified(False)
-        self.count.setText("已启用 {} / {} 个碰撞体".format(sum(e for _,_,e in choices),len(choices)))
+        self.count.setText(tr("已启用 {} / {} 个碰撞体").format(sum(e for _,_,e in choices),len(choices)))
         self.active.setEnabled(self.node is not None)
         self.locate.setEnabled(self.node is not None)
         enabled = bool(self.node and choices[index][2])
@@ -191,7 +192,7 @@ class Colliders(Settings):
             self.radius.clear()
             self.friction.clear()
             if choices:
-                self.note.setText("请在列表中选择碰撞体。")
+                self.note.setText(tr("请在列表中选择碰撞体。"))
                 self.note.show()
             return
         for widget, attr in ((self.radius, "radiusMm"),(self.friction,"friction")):

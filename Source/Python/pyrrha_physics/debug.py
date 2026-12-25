@@ -6,6 +6,7 @@ from PySide2 import QtCore, QtWidgets
 from . import scene
 from .appearance import role, section
 from .widgets import description
+from .i18n import tr
 
 
 class DebugPanel(QtWidgets.QWidget):
@@ -33,14 +34,6 @@ class ConstraintDisplay:
         layout.addWidget(self.toggle)
         self.legend = description()
         self.legend.setTextFormat(QtCore.Qt.RichText)
-        self.legend.setText(
-            '<span style="color:#ff626b">● 固定顶点</span><br><br>'
-            '<span style="color:#ffce44">● Pin 当前顶点</span> &nbsp; '
-            '<span style="color:#ff9844">＋ 固定点</span><br>'
-            '拉开时，黄虚线连接顶点和绑定位置。<br><br>'
-            '<span style="color:#58eba0">● Grab / Attach</span><br>'
-            '绿实线指向目标位置，绿虚线连接控制器。<br><br>'
-            '亮度随强度和权重变化，空心表示已松开。')
         self.legend.hide()
         layout.addWidget(self.legend)
         self.notice = role(description(), "note")
@@ -53,6 +46,17 @@ class ConstraintDisplay:
         # Keep the checkbox on so the manager restores the overlay after the write.
         self.callbacks.extend(om.MSceneMessage.addCallback(event, self.detach)
                               for event in (om.MSceneMessage.kBeforeSave, om.MSceneMessage.kBeforeExport))
+
+    def translate_legend(self):
+        self.legend.setText(
+            '<span style="color:#ff626b">● {}</span><br><br>'
+            '<span style="color:#ffce44">● Pin {}</span> &nbsp; '
+            '<span style="color:#ff9844">＋ {}</span><br>{}<br><br>'
+            '<span style="color:#58eba0">● Grab / Attach</span><br>{}<br><br>{}'.format(
+                tr("固定顶点"), tr("当前顶点"), tr("固定点"),
+                tr("拉开时，黄虚线连接顶点和绑定位置。"),
+                tr("绿实线指向目标位置，绿虚线连接控制器。"),
+                tr("亮度随强度和权重变化，空心表示已松开。")))
 
     def change(self):
         if self.toggle.isChecked():
@@ -86,13 +90,13 @@ class ConstraintDisplay:
             return
         try:
             if not hasattr(cmds, "pyrConstraintDisplay"):
-                raise RuntimeError("请重启 Maya 加载支持约束显示的新版插件。")
+                raise RuntimeError(tr("请重启 Maya 加载支持约束显示的新版插件。"))
             options = {"refresh": True} if refresh else {}
             scale = self.toggle.fontMetrics().height() / 17.0
             warning = cmds.pyrConstraintDisplay(cloth=cloth, scale=scale, **options)
             self.active = True
             self.legend.show()
-            self.notice.setText("部分标记已隐藏。" + scene.guidance(warning) if warning else "")
+            self.notice.setText(tr("部分标记已隐藏。") + scene.guidance(warning) if warning else "")
             self.notice.setVisible(bool(warning))
         except RuntimeError as exc:
             self.reset()

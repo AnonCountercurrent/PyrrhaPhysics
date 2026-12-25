@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 
 from maya import cmds
+from .i18n import tr
 
 
 _active_id = None
@@ -16,7 +17,7 @@ def garments():
 def choose(node):
     global _active_id
     if not node or not cmds.objExists(node) or cmds.nodeType(node) != "pyrCloth":
-        raise RuntimeError("请选择一件布料。")
+        raise RuntimeError(tr("请选择一件布料。"))
     _active_id = cmds.ls(node, uuid=True)[0]
     return node
 
@@ -96,33 +97,33 @@ def colliders(active_only=False):
 
 def guidance(message):
     for condition, action in (
-        ("Use a standard Viewport 2.0 panel", "请使用未启用其他渲染覆盖的 Viewport 2.0 视口。"),
-        ("Show the simulation output", "请先显示解算输出网格，并关闭模板显示。"),
-        ("Select vertices on this cloth", "退出绘制，先选这件布料上的顶点，再启用选区。"),
-        ("Mesh topology or weights changed", "绘制期间输入已改变，请检查拓扑和权重图后重试。"),
-        ("Choose an editable, unlocked", "请使用可编辑的本地布料并解锁权重属性。"),
-        ("Binding preview changed", "布面、权重、缓存或控制器发生变化，请重新检查。"),
-        ("valid cached frame", "请选择有效的缓存帧，或切回输入动画。"),
-        ("Cache output differs", "当前布面与磁盘缓存不符，请先核对回放。"),
-        ("Mounted cache identity", "当前缓存与布料不符，请重新核对版本。"),
-        ("Missing constraint target", "在约束页选中对应约束，选择控制器后点「使用当前选择」。"),
-        ("Target changed", "在约束页重新拾取目标，更新绑定偏移。"),
-        ("Bind the rest pose first", "请回到起始帧，在 Setup（配置）页绑定静止帧。"),
-        ("solver start frame", "请切到起始帧，在 Setup（配置）页绑定静止帧。"),
-        ("Switch playback to input", "请先在 Cache（缓存）页切回输入动画。"),
-        ("Clear old fixed vertices", "网格拓扑已改变，请重新绑定静止帧。如有固定顶点，先在约束页清除。"),
-        ("editable cloth with unlocked", "请使用本地布料，并解锁需要修改的属性。"),
-        ("Select some, but not all", "请选择当前布料上的部分顶点。"),
-        ("Choose vertices from the corresponding mesh", "请只选择当前布料上的顶点。"),
-        ("Expected only vertices of", "选区包含其他网格，请只选择当前布料上的顶点。"),
-        ("Missing fixed vertex array", "请在约束页重新设置或清除固定顶点。"),
-        ("provide soft targets", "请在 Constraints（约束）页固定顶点、设置跟随权重或创建约束。"),
-        ("Set the input follow weights", "请先在约束页选择跟随输入，为布料顶点设置权重。"),
-        ("Follow topology changed", "点序已变动，请在约束页清空跟随图并重新设置。"),
-        ("Constraint topology changed", "点序已变动，请重建对应约束。"),
-        ("singular transform", "检查目标和上级变换的缩放，避免零缩放。"),
-        ("material. Assign", "请在材质页重新指定物理材质。"),
-        ("Triangle indices changed", "请检查该帧是否改变了三角索引或点序。"),
+        ("Use a standard Viewport 2.0 panel", tr("请使用未启用其他渲染覆盖的 Viewport 2.0 视口。")),
+        ("Show the simulation output", tr("请先显示解算输出网格，并关闭模板显示。")),
+        ("Select vertices on this cloth", tr("退出绘制，先选这件布料上的顶点，再启用选区。")),
+        ("Mesh topology or weights changed", tr("绘制期间输入已改变，请检查拓扑和权重图后重试。")),
+        ("Choose an editable, unlocked", tr("请使用可编辑的本地布料并解锁权重属性。")),
+        ("Binding preview changed", tr("布面、权重、缓存或控制器发生变化，请重新检查。")),
+        ("valid cached frame", tr("请选择有效的缓存帧，或切回输入动画。")),
+        ("Cache output differs", tr("当前布面与磁盘缓存不符，请先核对回放。")),
+        ("Mounted cache identity", tr("当前缓存与布料不符，请重新核对版本。")),
+        ("Missing constraint target", tr("在约束页选中对应约束，选择控制器后点「使用当前选择」。")),
+        ("Target changed", tr("在约束页重新拾取目标，更新绑定偏移。")),
+        ("Bind the rest pose first", tr("请回到起始帧，在 Setup（配置）页绑定静止帧。")),
+        ("solver start frame", tr("请切到起始帧，在 Setup（配置）页绑定静止帧。")),
+        ("Switch playback to input", tr("请先在 Cache（缓存）页切回输入动画。")),
+        ("Clear old fixed vertices", tr("网格拓扑已改变，请重新绑定静止帧。如有固定顶点，先在约束页清除。")),
+        ("editable cloth with unlocked", tr("请使用本地布料，并解锁需要修改的属性。")),
+        ("Select some, but not all", tr("请选择当前布料上的部分顶点。")),
+        ("Choose vertices from the corresponding mesh", tr("请只选择当前布料上的顶点。")),
+        ("Expected only vertices of", tr("选区包含其他网格，请只选择当前布料上的顶点。")),
+        ("Missing fixed vertex array", tr("请在约束页重新设置或清除固定顶点。")),
+        ("provide soft targets", tr("请在 Constraints（约束）页固定顶点、设置跟随权重或创建约束。")),
+        ("Set the input follow weights", tr("请先在约束页选择跟随输入，为布料顶点设置权重。")),
+        ("Follow topology changed", tr("点序已变动，请在约束页清空跟随图并重新设置。")),
+        ("Constraint topology changed", tr("点序已变动，请重建对应约束。")),
+        ("singular transform", tr("检查目标和上级变换的缩放，避免零缩放。")),
+        ("material. Assign", tr("请在材质页重新指定物理材质。")),
+        ("Triangle indices changed", tr("请检查该帧是否改变了三角索引或点序。")),
     ):
         if condition in message:
             return action + "\n" + message

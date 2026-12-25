@@ -16,6 +16,8 @@ from .widgets import align_labels, button, combo, description, fields, row
 from .versions import Versions
 from .output import Output
 from .watch import InputWatch
+from . import i18n
+from .i18n import tr
 
 CONTROL = "PyrrhaPhysicsWorkspaceControl"
 TITLE = "Pyrrha Physics"
@@ -142,11 +144,13 @@ def scene_nodes(cloth=None):
 
 
 class Manager(QtWidgets.QWidget):
+    PAGE_NAMES = ("配置", "材质", "约束", "运行", "缓存", "回绑", "输出", "调试")
     SETUP, MATERIALS, CONSTRAINTS, SIMULATION, CACHE, WRAP, OUTPUT, DEBUG = range(8)
 
     def __init__(self):
         super().__init__()
         self.setObjectName("PyrrhaPhysicsManager")
+        code = i18n.load_language()
         self.gap = appearance.gap(self)
         automatic = mel.eval("mayaDpiSetting -q -mode") == 0
         self.appearance = appearance.ManagerStyle(self, automatic)
@@ -168,9 +172,17 @@ class Manager(QtWidgets.QWidget):
         self.heading = role(description(), "heading")
         self.locate = button("定位", self.select_solver)
         self.locate.setToolTip("在场景中选择当前解算器。")
+        self.language = QtWidgets.QComboBox()
+        for key, name in i18n.LANGUAGES.items():
+            self.language.addItem(name, key)
+        self.language.setCurrentIndex(self.language.findData(code))
+        self.language.currentIndexChanged.connect(self.change_language)
         title = row(self.emblem, self.heading, self.locate)
         title.setStretch(1, 1)
-        header.addLayout(title)
+        self.header_row = QtWidgets.QHBoxLayout()
+        self.header_row.addLayout(title, 1)
+        self.header_row.addWidget(self.language)
+        header.addLayout(self.header_row)
         self.cloth_box = combo()
         self.cloth_box.setToolTip("选择当前衣件。在运行页可将两件衣服一起解算。")
         self.cloth_box.activated[int].connect(self.switch_cloth)
@@ -181,20 +193,24 @@ class Manager(QtWidgets.QWidget):
         self.tabs.setDocumentMode(True)
         self.tabs.tabBar().setExpanding(True)
         self.tabs.setUsesScrollButtons(True)
+        self.page_picker = combo()
+        self.page_picker.activated[int].connect(self.tabs.setCurrentIndex)
+        self.tabs.currentChanged.connect(self.page_picker.setCurrentIndex)
+        header.addWidget(self.page_picker)
         layout.addWidget(self.tabs, 1)
         self._setup_page()
         self.materials = Materials(self.refresh)
-        self.page("Materials").addWidget(self.materials)
+        self.page().addWidget(self.materials)
         self.constraints = Constraints(self.refresh)
-        self.page("Constraints").addWidget(self.constraints)
+        self.page().addWidget(self.constraints)
         self._simulation_page()
         self._cache_page()
         self.wraps = Wraps(self.controller,self.refresh)
-        self.page("Wrap").addWidget(self.wraps)
+        self.page().addWidget(self.wraps)
         self.output = Output(self.controller,self.versions,lambda:self.tabs.setCurrentIndex(self.CACHE))
-        self.page("Output").addWidget(self.output)
+        self.page().addWidget(self.output)
         self.debug = DebugPanel()
-        self.page("Debug").addWidget(self.debug)
+        self.page().addWidget(self.debug)
         self.wraps.export_result.clicked.connect(lambda:self.open_output(self.wraps.node))
         footer = role(QtWidgets.QFrame(), "footer")
         controls = QtWidgets.QVBoxLayout(footer)
@@ -220,6 +236,8 @@ class Manager(QtWidgets.QWidget):
         self.controller.changed.connect(self.task_changed)
         self.controller.ended.connect(self.finished)
         self.controller.probe.changed.connect(self.availability)
+        self.captions = i18n.PanelText(self)
+        self.translate_controls()
         self.availability()
         if not self.controller.probe.device and not self.controller.active:
             self.controller.probe.start()
@@ -232,6 +250,35 @@ class Manager(QtWidgets.QWidget):
             self.tabs.setCurrentIndex(self.WRAP if cmds.nodeType(painted)=="pyrWrap" else self.CONSTRAINTS)
         self.task_changed()
 
+    def change_language(self, index):
+        i18n.set_language(self.language.itemData(index))
+        self.translate_controls()
+        self.collisions.signature = None
+        self.availability()
+        self.refresh(force=True)
+        self.task_changed()
+
+    def translate_controls(self):
+        self.captions.apply()
+        self.page_picker.clear()
+        self.page_picker.addItems([tr(name) for name in self.PAGE_NAMES])
+        self.page_picker.setCurrentIndex(self.tabs.currentIndex())
+        self.language.setToolTip(tr("面板语言"))
+        self.language.setAccessibleName(tr("面板语言"))
+        self.tree.setHeaderLabels([tr("场景关系"), tr("对象")])
+        self.debug.display.translate_legend()
+        self.versions.review.translate_controls()
+        self.materials.preview(self.materials.preset.currentIndex())
+        for palette in (self.constraints.palette, self.wraps.palette):
+            palette.update_mode()
+        for index, label in enumerate(("快测", "预览", "标准", "精细")):
+            count = self.quality.itemData(index)
+            self.quality.setItemText(index, tr("{} · {} 子步").format(tr(label), count))
+        self.output.translate_controls()
+        align_labels(self.simulation_form, self.forces.form)
+        self.fit_tree_header()
+        self.fit_layout()
+
     def resizeEvent(self, event):
         super().resizeEvent(event)
         if hasattr(self, "versions"):
@@ -243,19 +290,32 @@ class Manager(QtWidgets.QWidget):
             self.emblem.fit(self.heading)
             align_labels(self.simulation_form, self.forces.form)
             self.fit_tree_header()
+        header_width = (self.emblem.width() + self.heading.fontMetrics().horizontalAdvance("pyrSolver1")
+                        + self.locate.sizeHint().width() + self.language.sizeHint().width() + 10 * self.gap)
+        box = QtWidgets.QBoxLayout
+        self.header_row.setDirection(box.TopToBottom if width < header_width else box.LeftToRight)
         bar = self.style().pixelMetric(QtWidgets.QStyle.PM_ScrollBarExtent)
         self.versions.fit(width - 4 * self.gap - bar)
-        labels = ("Setup", "Materials", "Constraints", "Simulation", "Cache", "Wrap", "Output", "Debug")
+        full = [tr(name) for name in self.PAGE_NAMES]
         metrics = self.tabs.tabBar().fontMetrics()
-        needed = sum(metrics.horizontalAdvance(name) + 4 * self.gap for name in labels)
-        if width < max(390, needed):
-            labels = ("配置", "材质", "约束", "运行", "缓存", "回绑", "输出", "调试")
-        if self.tabs.tabText(0) == labels[0]:
-            return
+        needed = sum(metrics.horizontalAdvance(name) + 4 * self.gap for name in full)
+        short = {"en": ("Setup", "Mat", "Con", "Sim", "Cache", "Wrap", "Out", "Debug"),
+                 "ja": ("設定", "材質", "拘束", "計算", "キャッシュ", "ラップ", "出力", "デバッグ")}
+        labels = short.get(self.language.currentData(), full) if width < needed else full
+        compact = (self.language.currentData() != "zh" and
+                   width < sum(metrics.horizontalAdvance(name) + 2 * self.gap for name in labels))
+        self.page_picker.setVisible(compact)
+        self.tabs.tabBar().setVisible(not compact)
+        policy = QtWidgets.QFormLayout.WrapAllRows if compact else QtWidgets.QFormLayout.WrapLongRows
+        for form in (self.simulation_form, self.forces.form):
+            if form.rowWrapPolicy() != policy:
+                form.setRowWrapPolicy(policy)
         for index, name in enumerate(labels):
-            self.tabs.setTabText(index, name)
+            if self.tabs.tabText(index) != name:
+                self.tabs.setTabText(index, name)
+            self.tabs.setTabToolTip(index, full[index])
 
-    def page(self, name):
+    def page(self):
         scroll = QtWidgets.QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QtWidgets.QFrame.NoFrame)
@@ -265,7 +325,7 @@ class Manager(QtWidgets.QWidget):
         layout.setContentsMargins(margin, margin, margin, margin)
         layout.setSpacing(self.gap)
         scroll.setWidget(container)
-        self.tabs.addTab(scroll, name)
+        self.tabs.addTab(scroll, tr(self.PAGE_NAMES[self.tabs.count()]))
         return layout
 
     def fit_tree_header(self):
@@ -275,9 +335,9 @@ class Manager(QtWidgets.QWidget):
         self.tree.setColumnWidth(0, header.fontMetrics().horizontalAdvance(title) + 4 * self.gap)
 
     def _setup_page(self):
-        page = self.page("Setup")
+        page = self.page()
         self.tree = QtWidgets.QTreeWidget()
-        self.tree.setHeaderLabels(["场景关系", "对象"])
+        self.tree.setColumnCount(2)
         self.tree.setRootIsDecorated(False)
         self.tree.setAlternatingRowColors(True)
         self.tree.header().setStretchLastSection(False)
@@ -303,7 +363,7 @@ class Manager(QtWidgets.QWidget):
         page.addStretch()
 
     def _simulation_page(self):
-        page = self.page("Simulation")
+        page = self.page()
         page.addWidget(section("求解设置"))
         self.mode = combo()
         self.mode.addItems(["数据诊断", "布料解算 · CUDA"])
@@ -314,8 +374,8 @@ class Manager(QtWidgets.QWidget):
         for widget in (self.start, self.end):
             widget.editingFinished.connect(self.edit_range)
         self.quality = combo(minimum=5)
-        for count, label in ((2,"快测"),(4,"预览"),(6,"标准"),(8,"精细")):
-            self.quality.addItem("{} · {} 子步".format(label,count),count)
+        for count in (2, 4, 6, 8):
+            self.quality.addItem("", count)
         self.quality.addItem("自定义",None)
         self.quality.setToolTip("只调整每帧子步数。提高子步数后仍需检查收敛和接触间隙。")
         self.quality.activated[int].connect(self.set_quality)
@@ -374,7 +434,7 @@ class Manager(QtWidgets.QWidget):
         self.binding_controls()
         if not ready:
             self.mode.setCurrentIndex(0)
-        self.device.setText(probe.device or ("CUDA 不可用 · " + probe.issue if probe.issue else ""))
+        self.device.setText(probe.device or (tr("CUDA 不可用 · ") + probe.issue if probe.issue else ""))
         self.device.setVisible(bool(self.device.text()))
         self.mode_changed()
 
@@ -398,11 +458,11 @@ class Manager(QtWidgets.QWidget):
         self.quality_label.setVisible(solve)
         self.substeps.setVisible(solve)
         self.steps_label.setVisible(solve)
-        self.check_label.setText("请检查当前帧和输入。")
+        self.check_label.setText(tr("请检查当前帧和输入。"))
         self.explanation.setText(
-            "起始帧为自然形态，初速度为零。固定顶点保持世界位置。用跟随权重指定由输入动画驱动的区域。"
-            if solve else "诊断按帧增加高度，用于检查数据传递，不模拟布料。")
-        self.run_button.setText("解算" if solve else "运行诊断")
+            tr("起始帧为自然形态，初速度为零。固定顶点保持世界位置。用跟随权重指定由输入动画驱动的区域。")
+            if solve else tr("诊断按帧增加高度，用于检查数据传递，不模拟布料。"))
+        self.run_button.setText(tr("解算") if solve else tr("运行诊断"))
         self.joint.setVisible(solve and self.cloth_box.count() > 1 and bool(self.nodes.get("Cloth")))
 
     def bind_rest(self):
@@ -410,9 +470,9 @@ class Manager(QtWidgets.QWidget):
             frame = cmds.pyrBindRest(cloth=self.nodes["Cloth"], restOnly=True)
             self.refresh(force=True)
             self.mode.setCurrentIndex(1)
-            self.status.setText("已将第 {} 帧绑定为静止帧。".format(frame))
+            self.status.setText(tr("已将第 {} 帧绑定为静止帧。").format(frame))
         except RuntimeError as exc:
-            self.status.setText("绑定失败 · " + scene.guidance(str(exc)))
+            self.status.setText(tr("绑定失败 · ") + scene.guidance(str(exc)))
 
     def set_quality(self,index):
         steps = self.quality.itemData(index)
@@ -436,12 +496,12 @@ class Manager(QtWidgets.QWidget):
                 try:
                     cmds.setAttr(address,self.substeps.value())
                 except RuntimeError as exc:
-                    self.status.setText("请检查子步数是否可编辑。")
+                    self.status.setText(tr("请检查子步数是否可编辑。"))
                     self.status.setToolTip(str(exc))
                 self.refresh(force=True)
 
     def _cache_page(self):
-        page = self.page("Cache")
+        page = self.page()
         self.versions = Versions(self.controller)
         self.versions.inspected_face.connect(self.inspected_face)
         page.addWidget(self.versions)
@@ -468,7 +528,7 @@ class Manager(QtWidgets.QWidget):
             cmds.select(self.nodes["Solver"], replace=True)
 
     def select_item(self, item, column):
-        target = self.nodes.get(item.text(0))
+        target = self.nodes.get(item.data(0, QtCore.Qt.UserRole))
         if target and cmds.objExists(target):
             cmds.select(target, replace=True)
 
@@ -490,7 +550,7 @@ class Manager(QtWidgets.QWidget):
             node = create_collider()
             self.collisions.choose_id = identity(node)
             self.refresh(force=True)
-            self.status.setText("碰撞体 · " + node)
+            self.status.setText(tr("碰撞体 · ") + node)
         except RuntimeError as exc:
             self.status.setText(str(exc))
 
@@ -510,7 +570,7 @@ class Manager(QtWidgets.QWidget):
             return
         try:
             info = self.dense.select()
-            self.dense_status = "已选中 {} 个过密面 · 第 {} 帧".format(info["count"], info["start"])
+            self.dense_status = tr("已选中 {} 个过密面 · 第 {} 帧").format(info["count"], info["start"])
             self.status.setText(self.dense_status)
         except RuntimeError as exc:
             self.clear_resolution()
@@ -523,30 +583,30 @@ class Manager(QtWidgets.QWidget):
             info = resolution.inspect() if solve else scene.validate()
             if solve and info["count"]:
                 self.dense = resolution.Location(info)
-                self.check_label.setText("检查未通过 · {}\n{}".format(
+                self.check_label.setText(tr("检查未通过 · {}\n{}").format(
                     info["source"].rsplit("|", 1)[-1], resolution.summary(info)))
                 self.check_label.setToolTip(info["source"])
                 self.dense_button.show()
                 return False
         except RuntimeError as exc:
-            self.check_label.setText("检查未通过 · " + scene.guidance(str(exc)))
+            self.check_label.setText(tr("检查未通过 · ") + scene.guidance(str(exc)))
             return False
-        self.check_label.setText("{} · {} 帧 · {} 点 · {} 面\n当前帧检查通过，采集时逐帧核对拓扑。".format(
+        self.check_label.setText(tr("{} · {} 帧 · {} 点 · {} 面\n当前帧检查通过，采集时逐帧核对拓扑。").format(
             info["cloth"], info["end"] - info["start"] + 1, info["vertices"], info["triangles"]))
         if self.mode.currentIndex() == 1:
             count = len(scene.colliders(active_only=True))
-            text = "\n重力 Y {:g} m/s² · 自碰撞{} · {} 子步\n已启用 {} / {} 个碰撞体".format(
+            text = tr("\n重力 Y {:g} m/s² · 自碰撞{} · {} 子步\n已启用 {} / {} 个碰撞体").format(
                 cmds.getAttr(self.nodes["Solver"] + ".gravityY"),
-                "开" if cmds.getAttr(self.nodes["Cloth"] + ".selfContact") else "关",
+                tr("开") if cmds.getAttr(self.nodes["Cloth"] + ".selfContact") else tr("关"),
                 self.substeps.value(), count, len(scene.colliders()))
-            method = "MAS" if cmds.getAttr(self.nodes["Solver"] + ".femPreconditioner") else "对角"
+            method = "MAS" if cmds.getAttr(self.nodes["Solver"] + ".femPreconditioner") else tr("对角")
             if count:
-                text += " · 跟随上限 0.5\u00a0mm"
-            text += "\n预条件器 " + method + (" · 切换方法可能改变褶皱" if method == "MAS" else "")
+                text += tr(" · 跟随上限 0.5\u00a0mm")
+            text += tr("\n预条件器 ") + method + (tr(" · 切换方法可能改变褶皱") if method == "MAS" else "")
             sizes = resolution.summary(info)
             if sizes:
                 text += "\n" + sizes
-                self.check_label.setToolTip(info["source"] + "\n此检查只覆盖相邻面的局部距离。")
+                self.check_label.setToolTip(info["source"] + tr("\n此检查只覆盖相邻面的局部距离。"))
             self.check_label.setText(self.check_label.text() + text)
         return True
 
@@ -608,26 +668,27 @@ class Manager(QtWidgets.QWidget):
                 if not active or paint.current() not in [active] + scene.constraints(active) + wrap_scene.bindings(active):
                     paint.stop()
             self.nodes, self.signature = nodes, signature
-            self.heading.setText("Solver   " + (solver or ("请选择衣件" if choices else "未配置")))
+            self.heading.setText(tr("解算器") + "   " + (solver or (tr("请选择衣件") if choices else tr("未配置"))))
             self.locate.setEnabled(bool(solver))
             self.cloth_box.clear()
             if not nodes:
-                self.cloth_box.addItem("请选择衣件", None)
+                self.cloth_box.addItem(tr("请选择衣件"), None)
             for choice in choices:
-                self.cloth_box.addItem("当前衣件 · " + choice, choice)
+                self.cloth_box.addItem(tr("当前衣件 · ") + choice, choice)
             self.cloth_box.setCurrentIndex(max(0, self.cloth_box.findData(nodes.get("Cloth"))))
             self.cloth_box.setVisible(len(choices) > 1)
             self.clear_resolution()
-            self.check_label.setText("请检查当前帧和输入。" if solver else "创建或选择布料后检查场景。")
-            self.current.setText("当前回放    输入动画")
+            self.check_label.setText(tr("请检查当前帧和输入。") if solver else tr("创建或选择布料后检查场景。"))
+            self.current.setText(tr("当前回放    输入动画"))
             self.tree.clear()
             self.tree.setVisible(bool(nodes))
-            self.setup_help.setText("单击定位对象，双击编辑属性。" if nodes else
-                                    "选择一个已三角化的网格，点击「创建布料」。")
+            self.setup_help.setText(tr("单击定位对象，双击编辑属性。") if nodes else
+                                    tr("选择一个已三角化的网格，点击「创建布料」。"))
             self.binding_controls()
             self.tree_items.clear()
             for kind, node in nodes.items():
-                item = QtWidgets.QTreeWidgetItem([kind, node or "缺失"])
+                item = QtWidgets.QTreeWidgetItem([i18n.scene_role(kind), node or tr("缺失")])
+                item.setData(0, QtCore.Qt.UserRole, kind)
                 if node:
                     item.setToolTip(1, node)
                 self.tree.addTopLevelItem(item)
@@ -640,9 +701,9 @@ class Manager(QtWidgets.QWidget):
                 bound = cmds.getAttr(nodes["Cloth"] + ".restTopology")
                 if bound:
                     frame = cmds.getAttr(nodes["Cloth"] + ".restFrame")
-                    self.rest_help.setText("静止帧 {} · 在 Constraints（约束）页固定顶点。".format(frame))
+                    self.rest_help.setText(tr("静止帧 {} · 在 Constraints（约束）页固定顶点。").format(frame))
                 else:
-                    self.rest_help.setText("回到起始帧 {}，切换至输入。无需选择顶点。".format(values[0]))
+                    self.rest_help.setText(tr("回到起始帧 {}，切换至输入。无需选择顶点。").format(values[0]))
             self.controls()
             self.versions.reload()
         self.debug.refresh(nodes.get("Cloth"), force or changed)
@@ -662,19 +723,19 @@ class Manager(QtWidgets.QWidget):
             self.versions.update_buttons()
             self.versions.review.sync()
             status = cmds.getAttr(cache + ".outStatus")
-            version = self.versions.labels.get(path, "缺失")
+            version = self.versions.labels.get(path, tr("缺失"))
             if self.controller.phase == "complete" and self.controller.directory:
                 from pathlib import Path
                 attached = Path(path).parent.name == self.controller.directory.name
                 if self.controller.layers:
                     attached = cmds.getAttr(cache + ".layerGroup") == self.controller.directory.name
-                self.status.setText(self.controller.target + (" · 已挂载" if attached else " · 新版本已就绪，尚未挂载"))
+                self.status.setText(self.controller.target + (tr(" · 已挂载") if attached else tr(" · 新版本已就绪，尚未挂载")))
             if status == "cache":
-                self.current.setText("当前回放    " + version)
+                self.current.setText(tr("当前回放    ") + version)
             elif status == "input":
-                self.current.setText("当前回放    输入动画")
+                self.current.setText(tr("当前回放    输入动画"))
             else:
-                self.current.setText("正在显示输入 · " + str(status))
+                self.current.setText(tr("正在显示输入 · ") + str(status))
         if self.tabs.currentIndex()==self.OUTPUT:
             self.output.refresh()
         if self.controller.issue:
@@ -700,6 +761,7 @@ class Manager(QtWidgets.QWidget):
         self.bind.setEnabled(editable and not task.active)
         self.add_collider.setEnabled(editable and not task.active)
         self.mode.setEnabled(not task.active)
+        self.language.setEnabled(not task.active)
         self.dense_button.setEnabled(editable and not task.active)
         self.quality.setEnabled(editable)
         for widget in (self.start, self.end, self.substeps, self.range_button, self.check_button):
@@ -743,10 +805,10 @@ class Manager(QtWidgets.QWidget):
         for button in (self.jump,self.pick_issue):
             button.setVisible(show)
             button.setEnabled(allowed)
-            button.setToolTip("使用当前回放，仅定位问题时间或输入对象。" if allowed else
-                              "请核实当前衣件、场景及目标与失败时一致。")
+            button.setToolTip(tr("使用当前回放，仅定位问题时间或输入对象。") if allowed else
+                              tr("请核实当前衣件、场景及目标与失败时一致。"))
         if show:
-            self.pick_issue.setText("选择碰撞体" if failure.identity else "选择布料")
+            self.pick_issue.setText(tr("选择碰撞体") if failure.identity else tr("选择布料"))
 
     def locate_issue(self,jump):
         task = self.controller
@@ -796,7 +858,7 @@ class Manager(QtWidgets.QWidget):
         if task.exporting:
             labels.update(capture="采样序列",exchange="启动 Alembic 转换",writing="写入 Alembic",
                           opening="启动独立 Maya",reading="回读 Alembic",exported="输出完成")
-        status = "取消待确认" if task.cancel_pending else labels[task.phase]
+        status = tr("取消待确认" if task.cancel_pending else labels[task.phase])
         from .diagnostics import single_line
         self.issue_actions()
         detail = task.issue.text if task.issue else single_line(task.message)

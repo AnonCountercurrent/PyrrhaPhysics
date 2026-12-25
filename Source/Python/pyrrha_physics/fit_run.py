@@ -8,6 +8,7 @@ from maya import cmds
 from PySide2 import QtCore
 
 from . import baking, pose_fit, worker_path
+from .i18n import tr
 
 
 def executable():
@@ -100,13 +101,13 @@ class Fitting(QtCore.QObject):
         try:
             (self.snapshot.parent / ("cancel-fit-" + self.token + ".request")).touch()
         except OSError as exc:
-            self.message = "取消标记写入失败，将忽略进程结果 · " + str(exc)
+            self.message = tr("取消标记写入失败，将忽略进程结果 · ") + str(exc)
         self.changed.emit()
 
     def _start(self, replay):
         self.replay = replay
         self.phase = "refitting" if replay else "checking"
-        self.message = "第 {} 帧".format(self.params["frame"])
+        self.message = tr("第 {} 帧").format(self.params["frame"])
         self._phases = ["checking", "targets", "fitting", "comparing" if replay else "publishing"]
         self._buffer, self._reply, self._error = bytearray(), None, ""
         args = ["verify" if replay else "fit", "--input", str(self.snapshot),
@@ -159,7 +160,7 @@ class Fitting(QtCore.QObject):
         try:
             self._read()
             if self.cancel_pending:
-                self._end("cancelled", "已取消，不使用本次结果。")
+                self._end("cancelled", tr("已取消，不使用本次结果。"))
                 return
             if self._error or self._buffer:
                 raise ValueError(self._error or "拟合程序意外停止。")
@@ -172,7 +173,7 @@ class Fitting(QtCore.QObject):
                     self._accept(result)
                     return
             detail = bytes(self.process.readAllStandardError()).decode("utf-8", "replace").strip()
-            self._end("failed", result.get("message") or detail or "拟合程序异常退出。")
+            self._end("failed", result.get("message") or detail or tr("拟合程序异常退出。"))
         except (KeyError, TypeError, ValueError, RuntimeError, OSError) as exc:
             self._end("failed", str(exc))
 
@@ -196,9 +197,9 @@ class Fitting(QtCore.QObject):
         self.result = self._manifest()
         self.completed = self.total
         if self.result["accepted"]:
-            self._end("fitted", "请查看局部误差并核对当前网格。")
+            self._end("fitted", tr("请查看局部误差并核对当前网格。"))
         else:
-            self._end("rejected", "拟合超出误差上限，未生成可安装点列。")
+            self._end("rejected", tr("拟合超出误差上限，未生成可安装点列。"))
 
     def _manifest(self):
         path = self.folder / "fit.json"
@@ -241,7 +242,7 @@ class Fitting(QtCore.QObject):
         self.bake.review = None
         self.request.close()
         self.phase = "installed"
-        self.message = "已安装 {}，请重新采集并检查后再烘焙。".format(result["deformer"])
+        self.message = tr("已安装 {}，请重新采集并检查后再烘焙。").format(result["deformer"])
         return result
 
     def _end(self, phase, message=""):

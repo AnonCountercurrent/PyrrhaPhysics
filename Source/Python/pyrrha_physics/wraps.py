@@ -7,6 +7,7 @@ from .appearance import role
 from .environment import identity, write
 from .locate import handle, node_name
 from .widgets import button, combo, description, fields, row
+from .i18n import tr
 
 STATES = {
     "clear": "间隔通过",
@@ -42,7 +43,7 @@ def compact(text,slot):
 
 
 def label(node):
-    return node.rsplit("|",1)[-1] if node else "缺失"
+    return node.rsplit("|",1)[-1] if node else tr("缺失")
 
 
 def emphasis(widget):
@@ -158,10 +159,10 @@ class Wraps(QtWidgets.QWidget):
             self.available()
             which = {"allVertices": True} if all_points else {"selectedVertices": True}
             count = cmds.pyrSetWeights(node=self.node,value=self.value.value(),**which)
-            self.notify("已设置 {} 个回绑顶点。".format(count))
+            self.notify(tr("已设置 {} 个回绑顶点。").format(count))
             self.update_report()
         except RuntimeError as exc:
-            self.notify("请核对回绑目标和所选顶点。"+str(exc))
+            self.notify(tr("请核对回绑目标和所选顶点。")+str(exc))
 
     def inspection(self,box,actions,buttons):
         self.state = description()
@@ -202,12 +203,12 @@ class Wraps(QtWidgets.QWidget):
 
     def available(self,need_node=True):
         if self.controller.phase=="capture":
-            raise RuntimeError("请在采集结束后操作。")
+            raise RuntimeError(tr("请在采集结束后操作。"))
         if not self.cloth or node_name(self.owner)!=self.cloth or scene.current()!=self.cloth:
-            raise RuntimeError("衣件已变更，请重新选择。")
+            raise RuntimeError(tr("衣件已变更，请重新选择。"))
         if need_node and (not self.node or node_name(self.ref)!=self.node or
                           self.node not in graph.bindings(self.cloth)):
-            raise RuntimeError("回绑对象已变更，请重新选择。")
+            raise RuntimeError(tr("回绑对象已变更，请重新选择。"))
 
     def choose(self,node):
         self.request = identity(node)
@@ -242,11 +243,11 @@ class Wraps(QtWidgets.QWidget):
         try:
             self.available()
             if self.form_mode!="remove" or paint.current():
-                raise RuntimeError("请先结束绘制并重新核对。")
+                raise RuntimeError(tr("请先结束绘制并重新核对。"))
             original = self.removal.apply(self.node)
             self.form_mode = None
             self.update_scene(force=True)
-            self.notify("已恢复 "+label(original)+"。可用 Maya 撤销。")
+            self.notify(tr("已恢复 ")+label(original)+tr("。可用 Maya 撤销。"))
         except RuntimeError as exc:
             self.form_mode = None
             self.update_scene(force=True)
@@ -281,7 +282,7 @@ class Wraps(QtWidgets.QWidget):
             self.available(repeat)
             mesh = graph.source(self.node,"inMesh") if repeat else graph.selected_mesh()
             if not mesh:
-                raise RuntimeError("请选择一个独立的目标网格，不要选组件。")
+                raise RuntimeError(tr("请选择一个独立的目标网格，不要选组件。"))
             self.clear_issues()
             args = dict(cloth=self.cloth,maxDistanceMm=self.distance.value(),
                         ambiguityMm=self.ambiguity.value(),side=self.direction.currentData())
@@ -295,24 +296,24 @@ class Wraps(QtWidgets.QWidget):
                     self.pick.show()
                     self.notify(graph.issue_summary(issues))
                 else:
-                    self.notify("对应检查通过，可以绑定。")
+                    self.notify(tr("对应检查通过，可以绑定。"))
                 return
             node = cmds.pyrBindWrap(**args)
             self.choose(node)
             self.update_scene(force=True)
         except RuntimeError as exc:
-            self.notify("无法绑定 · "+str(exc))
+            self.notify(tr("无法绑定 · ")+str(exc))
 
     def pick_issues(self):
         try:
             self.available(self.form_mode=="rebind")
             mesh = node_name(self.problem)
             if self.form_mode!="rebind" and graph.selected_mesh()!=mesh:
-                raise RuntimeError("选择已改变，请重新检查。")
+                raise RuntimeError(tr("选择已改变，请重新检查。"))
             if self.form_mode=="rebind":
                 mesh = graph.display(self.node)
                 if not mesh or node_name(self.problem)!=graph.source(self.node,"inMesh"):
-                    raise RuntimeError("原始目标连接已变更，请重新检查。")
+                    raise RuntimeError(tr("原始目标连接已变更，请重新检查。"))
             graph.problem_mesh(handle(mesh) if mesh else None,self.issues)
         except RuntimeError as exc:
             self.notify(str(exc))
@@ -334,7 +335,7 @@ class Wraps(QtWidgets.QWidget):
             self.available()
             node = self.node if role=="node" else graph.source(self.node,role)
             if not node:
-                raise RuntimeError("对应连接已断开。")
+                raise RuntimeError(tr("对应连接已断开。"))
             cmds.select(node,replace=True)
             if role=="node":
                 mel.eval("openAEWindow")
@@ -353,19 +354,19 @@ class Wraps(QtWidgets.QWidget):
                 if source=="known":
                     meshes = [node for uid,node in graph.surfaces(self.node)]
                     if not meshes or not all(meshes):
-                        raise RuntimeError("缺少登记网格，请改用已启用碰撞体或当前选择。")
+                        raise RuntimeError(tr("缺少登记网格，请改用已启用碰撞体或当前选择。"))
                     args["surface"] = meshes
                 elif source=="selection":
                     meshes = cmds.ls(sl=True,long=True) or []
                     if not meshes or any("." in mesh for mesh in meshes):
-                        raise RuntimeError("请选择一个或多个独立碰撞网格。")
+                        raise RuntimeError(tr("请选择一个或多个独立碰撞网格。"))
                     args["surface"] = meshes
             cmds.pyrSetWrapContacts(node=self.node,mode=mode,**args)
             self.notify()
             self.linked = None
             self.refresh(self.cloth)
         except RuntimeError as exc:
-            self.notify("设置失败 · "+str(exc))
+            self.notify(tr("设置失败 · ")+str(exc))
 
     def witness(self):
         report = graph.report(self.node)
@@ -379,10 +380,10 @@ class Wraps(QtWidgets.QWidget):
             self.available()
             record,body = self.witness()
             if not record or not body:
-                raise RuntimeError("验收面已变化，请重新检查。")
+                raise RuntimeError(tr("验收面已变化，请重新检查。"))
             mesh = body if obstacle else graph.display(self.node)
             if not mesh:
-                raise RuntimeError("无法定位回绑结果。")
+                raise RuntimeError(tr("无法定位回绑结果。"))
             face = record["display"]["bodyFace" if obstacle else "polygon"]
             cmds.select("{}.f[{}]".format(mesh,face),replace=True)
         except RuntimeError as exc:
@@ -396,19 +397,19 @@ class Wraps(QtWidgets.QWidget):
         data = graph.report(node)
         status = data["state"]
         mode = cmds.getAttr(node+".contactMode")
-        title = STATES.get(status,"检查未通过")
+        title = tr(STATES.get(status, "检查未通过"))
         text = ""
         if transport.startswith("input"):
-            title = "显示原动画"
+            title = tr("显示原动画")
             if cmds.getAttr(node+".enabled"):
-                text = "请检查驱动缓存和回绑连接。"
+                text = tr("请检查驱动缓存和回绑连接。")
         elif status=="adjusted":
-            text = "顶点 {} 最多移动 {:.3f} mm".format(data["vertex"],data["maxMm"])
+            text = tr("顶点 {} 最多移动 {:.3f} mm").format(data["vertex"],data["maxMm"])
         elif status not in ("clear","unchecked"):
-            text = "显示原始回绑，未通过验收。"
+            text = tr("显示原始回绑，未通过验收。")
             if status=="invalid":
-                text += " 请核对验收面连接。"
-        self.state.setText("第 {:g} 帧  ·  {}".format(cmds.currentTime(q=True),title))
+                text += tr(" 请核对验收面连接。")
+        self.state.setText(tr("第 {:g} 帧  ·  {}").format(cmds.currentTime(q=True),title))
         self.state.setStyleSheet("color: #9dddba" if status in ("clear","adjusted") else
                                  ("color: #ffbd82" if status!="unchecked" else ""))
         self.state.setToolTip(data.get("reason",transport))
@@ -422,7 +423,7 @@ class Wraps(QtWidgets.QWidget):
             previous = self.obstacles.currentData()
             self.obstacles.clear()
             for uid,mesh in surfaces:
-                self.obstacles.addItem(label(graph.parent(mesh)) if mesh else "连接缺失",uid)
+                self.obstacles.addItem(label(graph.parent(mesh)) if mesh else tr("连接缺失"),uid)
             self.obstacles.setCurrentIndex(max(0,self.obstacles.findData(previous)))
             self.mode.setCurrentIndex(0 if surfaces else 1)
             self.gap.setValue(key[-2])
@@ -434,10 +435,10 @@ class Wraps(QtWidgets.QWidget):
             control.setVisible(bool(body and record))
         if body and record:
             before,now = record["before"],record["display"]
-            self.gap_label.setText("距离 {:.4f} → {:.4f} mm\n下界 {:.4f} mm · 要求 {:g} mm".format(
+            self.gap_label.setText(tr("距离 {:.4f} → {:.4f} mm\n下界 {:.4f} mm · 要求 {:g} mm").format(
                 before["mm"],now["mm"],now["lowerMm"],data["gapMm"]))
-            self.target_face.setText("衣服面 {}".format(now["polygon"]))
-            self.body_face.setText("碰撞面 {}".format(now["bodyFace"]))
+            self.target_face.setText(tr("衣服面 {}").format(now["polygon"]))
+            self.body_face.setText(tr("碰撞面 {}").format(now["bodyFace"]))
             self.obstacles.setToolTip(body)
 
     def refresh(self,cloth):
@@ -450,7 +451,7 @@ class Wraps(QtWidgets.QWidget):
             self.clear_issues()
         self.cloth = cloth
         if not cloth:
-            self.header.setText("请先创建或选择一件源布料。")
+            self.header.setText(tr("请先创建或选择一件源布料。"))
             self.panel.hide()
             self.removal.hide()
             self.removal.snapshot = None
@@ -489,7 +490,7 @@ class Wraps(QtWidgets.QWidget):
             self.linked = None
             self.amount_dirty = False
             self.clear_issues()
-        self.header.setText("驱动  ·  "+cloth)
+        self.header.setText(tr("驱动  ·  ")+cloth)
         choices = [(label(graph.parent(graph.display(w)))+"  ·  "+w,identity(w)) for w in nodes]
         if choices!=[(self.items.itemText(i),self.items.itemData(i)) for i in range(self.items.count())]:
             self.items.clear()
@@ -497,7 +498,7 @@ class Wraps(QtWidgets.QWidget):
                 self.items.addItem(text,uid)
         self.items.setCurrentIndex(nodes.index(chosen) if chosen else -1)
         if chosen:
-            self.items.setToolTip((graph.display(chosen) or "缺失")+"  ·  "+chosen)
+            self.items.setToolTip((graph.display(chosen) or tr("缺失"))+"  ·  "+chosen)
         self.items.setVisible(bool(nodes))
         self.add.setVisible(bool(nodes) and self.form_mode!="new")
         show_form = self.form_mode is not None or not chosen
@@ -514,10 +515,10 @@ class Wraps(QtWidgets.QWidget):
             mesh = graph.source(chosen,"inMesh") if repeat else graph.selected_mesh()
             solver = graph.source(cloth,"solver")
             frame = cmds.getAttr(solver+".startFrame") if solver else "?"
-            self.candidate.setText("参考帧 {}  ·  {}".format(
-                frame,"目标 "+label(mesh) if mesh else "请选择一个目标网格"))
+            self.candidate.setText(tr("参考帧 {}  ·  {}").format(
+                frame,tr("目标 ")+label(mesh) if mesh else tr("请选择一个目标网格")))
             self.candidate.setToolTip(mesh or "")
-            self.commit.setText("确认重绑" if repeat else "创建回绑")
+            self.commit.setText(tr("确认重绑") if repeat else tr("创建回绑"))
             self.back.setVisible(bool(nodes))
             return
 
@@ -530,11 +531,11 @@ class Wraps(QtWidgets.QWidget):
             del blocked
         method = cmds.getAttr(chosen+".bindMethod")
         side = cmds.getAttr(chosen+".bindDirection")
-        direction = next((text for text,value in DIRECTIONS if side==value),side)
-        self.details.setText("绑定帧 {}  ·  {}  ·  {}".format(
+        direction = next((tr(text) for text,value in DIRECTIONS if side==value),side)
+        self.details.setText(tr("绑定帧 {}  ·  {}  ·  {}").format(
             cmds.getAttr(chosen+".bindFrame"),direction,
-            "最近面" if method=="closest" else "指定对应或区域"))
+            tr("最近面") if method=="closest" else tr("指定对应或区域")))
         self.rebind.setEnabled(method=="closest")
-        self.rebind.setToolTip("按当前起始帧重新建立对应，保留权重。" if method=="closest" else
-                               "此绑定需要原材料对应或区域数组，请在脚本中重绑。")
+        self.rebind.setToolTip(tr("按当前起始帧重新建立对应，保留权重。") if method=="closest" else
+                               tr("此绑定需要原材料对应或区域数组，请在脚本中重绑。"))
         self.update_report()

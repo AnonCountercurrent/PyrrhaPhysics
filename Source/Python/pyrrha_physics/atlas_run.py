@@ -7,6 +7,7 @@ from PySide2 import QtCore
 
 from . import atlas, atlas_meta, baking
 from .atlas_meta import current, require, token
+from .i18n import tr
 
 
 PHASES = dict(validating="校验请求", checkingSource="核对姿势来源", verifying="回读原贴图",
@@ -100,7 +101,7 @@ class AtlasTask(QtCore.QObject):
         self.input, self.stamp = path, stamp
         self.directory = path.parent
         self.token = uuid4().hex
-        self.target = "混合贴图" if op in ("mix-atlas", "verify-mix") else "褶皱图层"
+        self.target = tr("混合贴图") if op in ("mix-atlas", "verify-mix") else tr("褶皱图层")
         self.completed, self.total = 0, count
         self.phase, self.message = "starting", ""
         self._buffer, self._reply, self._error = bytearray(), None, None
@@ -153,7 +154,7 @@ class AtlasTask(QtCore.QObject):
                 self.completed, self.total = row["completed"], max(1, row["total"])
                 frame = phase in ("checkingSource", "verifying", "checkingPixels", "encoding",
                                   "mixing", "checkingMix")
-                self.message = "第 {} 帧".format(row["frame"]) if frame else ""
+                self.message = tr("第 {} 帧").format(row["frame"]) if frame else ""
             del self._buffer[:end+1]
             self.changed.emit()
         except (KeyError, TypeError, ValueError, RuntimeError) as exc:
@@ -176,14 +177,14 @@ class AtlasTask(QtCore.QObject):
                     return
                 if code == 0 and reply.get("phase") == "complete":
                     if not self._current():
-                        self._end("detached", "未采用结果，文件可能已发布。请切回原工程核验。")
+                        self._end("detached", tr("未采用结果，文件可能已发布。请切回原工程核验。"))
                     elif self.operation in ("mix-atlas", "verify-mix"):
                         self._accept_mix(reply)
                     else:
                         self._accept_atlas(reply)
                     return
             detail = bytes(self.process.readAllStandardError()).decode("utf8", "replace").strip()
-            self._end("failed", reply.get("message") or detail or "程序异常退出。")
+            self._end("failed", reply.get("message") or detail or tr("程序异常退出。"))
         except (OSError, KeyError, TypeError, ValueError, RuntimeError, IndexError) as exc:
             self._end("failed", str(exc))
 
@@ -200,7 +201,7 @@ class AtlasTask(QtCore.QObject):
                 require(all(pose[k] == v for k, v in entry.entry(label).items()), "姿势来源或顺序已变。")
             if self.operation == "inspect-atlas":
                 self.report, self.review = report, review
-                self._end("atlasReview", "核对中立层、来源和旋转风险后再发布。")
+                self._end("atlasReview", tr("核对中立层、来源和旋转风险后再发布。"))
                 return
             require(report == self.report and review == self.review, "发布与已检查内容不符。")
             ref, doc = atlas.atlas_info(request.project, key, token(reply["atlasSha256"]))
@@ -211,7 +212,7 @@ class AtlasTask(QtCore.QObject):
         require(ref.stamp == reply["atlasSha256"] and doc["report"] == report and
                 doc["reviewSha256"] == review, "包与图层回执不符。")
         self.report, self.verified, self.directory = report, ref, ref.path.parent
-        self._end(phase, "{} 层 · {} 个区域".format(len(ref.poses), len(ref.regions)))
+        self._end(phase, tr("{} 层 · {} 个区域").format(len(ref.poses), len(ref.regions)))
 
     def _accept_mix(self, reply):
         request = self.request
@@ -231,7 +232,7 @@ class AtlasTask(QtCore.QObject):
         require(ref.stamp == stamp and ref.check() == report, "序列文件与回执不符。")
         self.report, self.mixed, self.verified = report, ref, ref.atlas
         self.directory = ref.path.parent
-        self._end(phase, "共 {} 帧".format(len(report["outputs"])))
+        self._end(phase, tr("共 {} 帧").format(len(report["outputs"])))
 
     def _end(self, phase, message=""):
         self.process.deleteLater()

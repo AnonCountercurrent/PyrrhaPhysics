@@ -11,6 +11,7 @@ from .atlas_meta import current, plain, require, token
 from .clip_process import Operation
 from .clip_run import _find
 from .watch import InputWatch
+from .i18n import tr
 
 
 LABELS = dict(mapCapture="采集拟合预览", mapReading="读取贴图摘要", mapReview="请确认贴图",
@@ -72,7 +73,7 @@ class MapTask(QtCore.QObject):
         self.watch.close()
         self.approval = None
         if self.phase == "mapReview":
-            self.phase, self.message = "idle", "已释放上次检查，请重新采集预览。"
+            self.phase, self.message = "idle", tr("已释放上次检查，请重新采集预览。")
 
     def _reset(self, project):
         require(not self.active and project == current(), "请在同一工程中完成当前任务。")
@@ -142,7 +143,7 @@ class MapTask(QtCore.QObject):
                 value = cmds.pyrCaptureFitClip(sample=self._capture)
                 require(value == self.completed+1, "采集进度不连续。")
                 self.completed = value
-                self.message = "第 {} 帧".format(self._first+(value-1)/self._begin["substeps"])
+                self.message = tr("第 {} 帧").format(self._first+(value-1)/self._begin["substeps"])
                 self.changed.emit()
                 return
             self._fresh()
@@ -240,7 +241,7 @@ class MapTask(QtCore.QObject):
             return
         self.phase = row["phase"]
         self.completed = row["completed"]
-        self.message = "第 {} 帧".format(row["frame"]) if row["total"] else ""
+        self.message = tr("第 {} 帧").format(row["frame"]) if row["total"] else ""
         self.changed.emit()
 
     def finished(self, process, problem, cancelled):
@@ -248,7 +249,7 @@ class MapTask(QtCore.QObject):
             return
         self.process = self._marker = None
         if self.cancel_pending or cancelled:
-            self._end("cancelled", "已停止，未授予复核结果。已写完的贴图包可以重新复核。")
+            self._end("cancelled", tr("已停止，未授予复核结果。已写完的贴图包可以重新复核。"))
             return
         try:
             if problem:
@@ -272,7 +273,7 @@ class MapTask(QtCore.QObject):
                 self._header = json.loads(json.dumps(reply, allow_nan=False))
                 self.approval = uuid4().hex
                 self.completed = self.total
-                self._end("mapReview", "请检查实际风险和文件大小，再确认整组烘焙。")
+                self._end("mapReview", tr("请检查实际风险和文件大小，再确认整组烘焙。"))
                 return
             else:
                 require(reply["report"] == self._header["report"] and
@@ -290,7 +291,7 @@ class MapTask(QtCore.QObject):
                             "贴图复算结果与原件有差异。")
                     self.result, self._verified = reply, self.ref
                     self.completed = self.total
-                    self._end("mapVerified", "已复核 {} 帧 · {}".format(self.total, self.ref.id[:8]))
+                    self._end("mapVerified", tr("已复核 {} 帧 · {}").format(self.total, self.ref.id[:8]))
                     return
             self.changed.emit()
         except Exception as exc:
@@ -300,17 +301,17 @@ class MapTask(QtCore.QObject):
         if not self.active or self.cancel_pending:
             return
         if self.timer.isActive():
-            self._end("cancelled", "已停止采集拟合预览。")
+            self._end("cancelled", tr("已停止采集拟合预览。"))
             return
         self.cancel_pending = True
-        self.message = "等待后台程序停止。"
+        self.message = tr("等待后台程序停止。")
         if self._marker:
             try:
                 plain(self.project, self._marker.parent)
                 with self._marker.open("xb"):
                     pass
             except (OSError, RuntimeError, ValueError) as exc:
-                self.message = "取消标记写入失败，将忽略结果 · " + str(exc)
+                self.message = tr("取消标记写入失败，将忽略结果 · ") + str(exc)
         self.changed.emit()
 
     def _end(self, phase, message):

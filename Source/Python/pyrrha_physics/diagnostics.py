@@ -4,6 +4,7 @@ import math
 from pathlib import Path
 import re
 from typing import NamedTuple
+from .i18n import tr
 
 
 class Finding(NamedTuple):
@@ -26,9 +27,9 @@ def problem(message, names, start=None, end=None, substeps=None, joint=False):
         if not math.isfinite(frame) or (start is not None and frame < start-1e-6) or (
                 end is not None and frame > end+1e-6):
             return Finding(text)
-        label = "第 {} 帧".format(short_number(frame))
+        label = tr("第 {} 帧").format(short_number(frame))
         if step is not None:
-            label += " · 第 {} 步".format(step)
+            label += tr(" · 第 {} 步").format(step)
         if uid:
             label = names.get(uid, uid[:8]) + " · " + label
         return Finding(label + "\n" + text, frame, uid)
@@ -39,43 +40,43 @@ def problem(message, names, start=None, end=None, substeps=None, joint=False):
         hint = single_line(detail)
         if detail.startswith("tracking error"):
             number = re.search(r"(\d+(?:\.\d+)?) mm at vertex (\d+)",detail)
-            hint = ("顶点 {} 跟随偏差 {:.4f} mm，超过 0.5 mm。".format(number[2],float(number[1])) if number else
-                    "跟随偏差超过 0.5 mm。") + "提高跟随强度或子步数，并检查运动空间。"
+            hint = (tr("顶点 {} 跟随偏差 {:.4f} mm，超过 0.5 mm。").format(number[2],float(number[1])) if number else
+                    tr("跟随偏差超过 0.5 mm。")) + tr("提高跟随强度或子步数，并检查运动空间。")
         elif detail.startswith("initial overlap"):
-            hint = "初始接触距离不足，请先分开衣片与碰撞体。"
+            hint = tr("初始接触距离不足，请先分开衣片与碰撞体。")
         elif re.match(r"fixed vertex \d+", detail):
-            hint = "碰撞体运动经过固定点 {}，请调整固定范围或目标轨迹。".format(detail.split()[2])
+            hint = tr("碰撞体运动经过固定点 {}，请调整固定范围或目标轨迹。").format(detail.split()[2])
         elif detail.startswith("insufficient clearance"):
-            hint = "接触间隙不足。检查手部与身体之间的空间、厚度和跟随强度。"
+            hint = tr("接触间隙不足。检查手部与身体之间的空间、厚度和跟随强度。")
         faces = re.search(r"cloth face (\d+), collider face (\d+)",detail)
         if faces:
-            label = "合并网格面" if joint else "布料面"
-            hint += " {} {}，碰撞面 {}。".format(label, *faces.groups())
+            label = tr("合并网格面") if joint else tr("布料面")
+            hint += tr(" {} {}，碰撞面 {}。").format(label, *faces.groups())
         return located(hint, float(value), uid, int(step))
 
     hit = re.search(r"(?:at|on) step (\d{1,12})\b", message)
     if hit and start is not None and substeps and substeps > 0:
         step = int(hit[1])
         if step == 0 and "Invalid CUDA world" in message:
-            hint = "建场失败。请打开任务目录中的 engine.log，检查初始自交、布厚与碰撞间隙。"
+            hint = tr("建场失败。请打开任务目录中的 engine.log，检查初始自交、布厚与碰撞间隙。")
         elif "Newton Iteration" in message and "Max Iteration" in message:
-            hint = "牛顿迭代达到上限。请增加每帧子步，并检查抓取目标附近的挤压。"
+            hint = tr("牛顿迭代达到上限。请增加每帧子步，并检查抓取目标附近的挤压。")
         elif "line search" in message.lower():
-            hint = "线搜索未收敛。请缩小单步位移并检查接触。"
+            hint = tr("线搜索未收敛。请缩小单步位移并检查接触。")
         else:
-            hint = "解算未完成。请检查此时的运动和接触，详细原因见任务日志。"
+            hint = tr("解算未完成。请检查此时的运动和接触，详细原因见任务日志。")
         return located(hint, start + step/substeps, step=step)
     if "Rest self-contact:" in message:
-        detail = "静止帧有过密三角形，请在解算页点击检查并定位问题面。"
+        detail = tr("静止帧有过密三角形，请在解算页点击检查并定位问题面。")
         return located(detail, start) if start is not None else Finding(detail)
     hit = re.search(r"Frame (-?\d+(?:\.\d+)?): (.*)", message)
     if hit:
         frame, reason = hit.groups()
         for uid, name in names.items():
             if reason.startswith(name + ": collider topology changed"):
-                return located("碰撞面索引发生变化，请保持点序和三角索引不变。",float(frame),uid)
+                return located(tr("碰撞面索引发生变化，请保持点序和三角索引不变。"),float(frame),uid)
         if "Triangle indices changed" in reason:
-            return located("布料三角索引发生变化，请保持点序和拓扑不变。",float(frame))
+            return located(tr("布料三角索引发生变化，请保持点序和拓扑不变。"),float(frame))
         return located(single_line(reason),float(frame))
     return Finding(single_line(message))
 
@@ -176,4 +177,4 @@ def report(path, doc, out):
                 text = "0"
             else:
                 text = millimeters(value)
-            out.append(Measure(uid,obj.get("kind","collider"),label,text,doc["startFrame"]+step/sub))
+            out.append(Measure(uid,obj.get("kind","collider"),tr(label),text,doc["startFrame"]+step/sub))

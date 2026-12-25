@@ -10,12 +10,13 @@ from . import scene, sequence, wrap_scene
 from .environment import identity
 from .locate import handle, node_name
 from .watch import InputWatch
+from .i18n import tr
 
 
 def mayapy():
     path = Path(sys.executable).with_name("mayapy.exe")
     if not path.is_file():
-        raise RuntimeError("找不到此版 Maya 的 mayapy.exe。可单独输出变形序列。")
+        raise RuntimeError(tr("找不到此版 Maya 的 mayapy.exe。可单独输出变形序列。"))
     return str(path)
 
 
@@ -33,13 +34,13 @@ class Request:
     def __init__(self, node, alembic=True, **settings):
         cloth = owner(node)
         if not cloth or cloth!=scene.current():
-            raise RuntimeError("请先选择这件布料或它的回绑结果。")
+            raise RuntimeError(tr("请先选择这件布料或它的回绑结果。"))
         wrap = node!=cloth
         unchecked = wrap and cmds.getAttr(node+".contactMode")==0
         if unchecked and not settings.get("allow_unchecked"):
-            raise RuntimeError("请到回绑页检查间隔，或明确允许未检查的回绑。")
+            raise RuntimeError(tr("请到回绑页检查间隔，或明确允许未检查的回绑。"))
         if settings.get("allow_unchecked") and not unchecked:
-            raise RuntimeError("请按当前间隔检查模式重新预检。")
+            raise RuntimeError(tr("请按当前间隔检查模式重新预检。"))
         self.node = node
         self.ref = handle(node)
         self.project = scene.project().resolve()
@@ -51,10 +52,10 @@ class Request:
             mayapy()
             if mesh["missingUvCorners"] and (mesh["uvCount"] or
                                               mesh["missingUvCorners"]!=mesh["cornerCount"]):
-                raise RuntimeError("Alembic 需要完整的 UV 或无 UV 的网格。也可只导出序列。")
+                raise RuntimeError(tr("Alembic 需要完整的 UV 或无 UV 的网格。也可只导出序列。"))
         self.shape = wrap_scene.display(node if wrap else scene.cache_for(cloth))
         if not self.shape or identity(self.shape)!=self.info["target"]["resultId"]:
-            raise RuntimeError("无法唯一定位结果网格，请检查回绑和缓存连接。")
+            raise RuntimeError(tr("无法唯一定位结果网格，请检查回绑和缓存连接。"))
         self.watch = InputWatch()
         try:
             self.watch.reset(dict(Input=self.shape,Driver=cloth,Target=node,Mounted=scene.cache_for(cloth)))
@@ -75,10 +76,10 @@ class Request:
         job = sequence.Export(self.node,**self._settings)
         try:
             if not self.current():
-                raise RuntimeError("目标、动画或版本已变，请重新检查输出。")
+                raise RuntimeError(tr("目标、动画或版本已变，请重新检查输出。"))
             actual = job.begin()
             if self.info!=dict(actual,id=self.info["id"]) or not self.current():
-                raise RuntimeError("预检后目标或缓存已变，请重新检查输出。")
+                raise RuntimeError(tr("预检后目标或缓存已变，请重新检查输出。"))
             return job
         except Exception:
             job.cancel()
@@ -114,7 +115,7 @@ class Delivery(QtCore.QObject):
 
     def begin(self, request):
         if self.active:
-            raise RuntimeError("已有输出任务。")
+            raise RuntimeError(tr("已有输出任务。"))
         self.export = request.begin()
         self.alembic = request.alembic
         self.ref = request.ref
@@ -183,7 +184,7 @@ class Delivery(QtCore.QObject):
     def _status(self):
         state = self.worker.status()
         if state["id"]!=self.worker.identifier or state["source"]!=self.worker.source_id:
-            raise ValueError("后台状态与输出任务不符。")
+            raise ValueError(tr("后台状态与输出任务不符。"))
         return state
 
     def _poll(self):
@@ -193,7 +194,7 @@ class Delivery(QtCore.QObject):
                     self.worker.cancel()
             except OSError as exc:
                 self.cancel_pending = False
-                self.message = "取消请求写入失败 · "+str(exc)
+                self.message = tr("取消请求写入失败 · ")+str(exc)
                 self.changed.emit()
         try:
             state = self._status()
@@ -202,7 +203,7 @@ class Delivery(QtCore.QObject):
                 self.completed = state["index"]
                 self.total = state["count"]
                 self.phase = "writing" if phase=="write" else "reading"
-                self.message = ("绑定输入" if state["reference"] else "运动") + " · 第 {} 帧".format(state["frame"])
+                self.message = (tr("绑定输入") if state["reference"] else tr("运动")) + tr(" · 第 {} 帧").format(state["frame"])
             elif phase=="open":
                 self.phase = "opening"
                 self.completed = self.total = 0
@@ -235,7 +236,7 @@ class Delivery(QtCore.QObject):
                             status["packageHash"]!=(folder/"exchange.sha256").read_text().strip() or
                             not (folder/"exchange.json").is_file() or not (folder/"motion.abc").is_file() or
                             self.export.info["includeBindPose"]!=(folder/"bind.abc").is_file()):
-                        raise ValueError("输出清单与提交的序列不匹配。")
+                        raise ValueError(tr("输出清单与提交的序列不匹配。"))
                     self.receipt = status
                     self.package = folder
                     self._end("exported")
@@ -244,7 +245,7 @@ class Delivery(QtCore.QObject):
         except (OSError,ValueError,TypeError,KeyError) as exc:
             reason = str(exc)
         detail = bytes(self.process.readAllStandardError()).decode("utf8","replace").strip()
-        self._end("failed",reason or detail or "mayapy 异常退出 · {}".format(code))
+        self._end("failed",reason or detail or tr("mayapy 异常退出 · {}").format(code))
 
     def _end(self, phase, message=""):
         self.timer.stop()
@@ -258,9 +259,9 @@ class Delivery(QtCore.QObject):
             self.process = None
         if phase=="exported":
             self.completed = self.total = self.export.completed
-            message = "已通过 Alembic 回读" if self.package else "已生成变形序列"
+            message = tr("已通过 Alembic 回读") if self.package else tr("已生成变形序列")
         elif self.sequence:
-            message = "已保留变形序列" + (" · "+message if message else "")
+            message = tr("已保留变形序列") + (" · "+message if message else "")
         self.phase = phase
         self.message = message
         self.cancel_pending = False

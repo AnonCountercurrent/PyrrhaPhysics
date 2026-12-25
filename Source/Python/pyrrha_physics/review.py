@@ -4,6 +4,7 @@ from PySide2 import QtCore, QtWidgets
 
 from . import paint, scene
 from .widgets import button, combo, description, row
+from .i18n import tr
 
 CONTEXT = "pyrContactReview"
 
@@ -27,7 +28,7 @@ def name_for(identity):
     matches = cmds.ls(identity, type="pyrCollider", long=True) or []
     if len(matches) == 1 and cmds.ls(matches[0], uuid=True)[0] == identity:
         return matches[0]
-    return "已录制 · " + identity[:8]
+    return tr("已录制 · ") + identity[:8]
 
 
 class ContactReview(QtWidgets.QWidget):
@@ -51,10 +52,9 @@ class ContactReview(QtWidgets.QWidget):
         self.scale.setSizePolicy(QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Fixed)
         self.scale.setMinimumWidth(74)
         for factor in (0, 1, 10, 100, 500, 1000):
-            self.scale.addItem("隐藏偏差线" if not factor else "黄线 × {}".format(factor), factor)
+            self.scale.addItem("", factor)
         self.scale.setToolTip("从目标向代理方向放大偏差线。两个线框始终使用真实位置。")
-        self.legend = QtWidgets.QLabel(
-            '<span style="color:#ff89ce">━ 录制目标</span>　<span style="color:#51effa">━ 解算代理</span>')
+        self.legend = QtWidgets.QLabel()
         self.legend.setWordWrap(True)
         self.detail = description()
         content.addWidget(self.legend)
@@ -74,6 +74,14 @@ class ContactReview(QtWidgets.QWidget):
         self.peak.toggled.connect(self.edit)
         self.peak.setEnabled(False)
         self.hide()
+
+    def translate_controls(self):
+        for i in range(self.scale.count()):
+            factor = self.scale.itemData(i)
+            self.scale.setItemText(i, tr("黄线 × {}").format(factor) if factor else tr("隐藏偏差线"))
+        self.legend.setText(
+            '<span style="color:#ff89ce">━ {}</span>　<span style="color:#51effa">━ {}</span>'.format(
+                tr("录制目标"), tr("解算代理")))
 
     def bind(self, cloth, doc, label):
         """Only accept metadata already matched against the mounted job and cloth."""
@@ -161,29 +169,29 @@ class ContactReview(QtWidgets.QWidget):
             stop()
         live = active()
         self.switch.setEnabled(enabled and not self.controller.active)
-        self.switch.setText(("结束查看 · Q" if live else "查看碰撞体") + "  ·  " + self.title)
+        self.switch.setText((tr("结束查看 · Q") if live else tr("查看碰撞体")) + "  ·  " + self.title)
         self.details.setVisible(live)
         self.note.setToolTip("")
         if not self.available:
-            message = "此版没有可用的碰撞表面记录。重新解算可生成新记录。"
+            message = tr("此版没有可用的碰撞表面记录。重新解算可生成新记录。")
         elif not enabled:
-            message = "切到缓存后可查看已录制的碰撞体。"
+            message = tr("切到缓存后可查看已录制的碰撞体。")
         elif live:
             self.rename()
             body = self.bodies[self.body.currentIndex()]
-            self.detail.setText("{} 点 · 接触半径 {:g} mm · 摩擦 {:g}".format(
+            self.detail.setText(tr("{} 点 · 接触半径 {:g} mm · 摩擦 {:g}").format(
                 body["vertexCount"], 1000*body["radius"], body.get("friction", 0.35)))
             if state[0] == "ok":
-                message = "帧 {} · 最大偏差 {:.6g} mm\n顶点 {} · 目标取自解算时的动画".format(
+                message = tr("帧 {} · 最大偏差 {:.6g} mm\n顶点 {} · 目标取自解算时的动画").format(
                     state[1], float(state[2]), state[3])
             else:
                 message = {
-                    "fraction": "请移到整数帧查看碰撞记录。",
-                    "range": "请移到当前缓存范围内。",
-                    "input": "布料已回退到输入，请先检查当前缓存。",
-                }.get(state[0], "此帧记录缺失或损坏，请换帧检查或重新解算。")
+                    "fraction": tr("请移到整数帧查看碰撞记录。"),
+                    "range": tr("请移到当前缓存范围内。"),
+                    "input": tr("布料已回退到输入，请先检查当前缓存。"),
+                }.get(state[0], tr("此帧记录缺失或损坏，请换帧检查或重新解算。"))
         elif getattr(self, "problem", ""):
-            message = "无法打开碰撞记录，请刷新版本或检查附件。"
+            message = tr("无法打开碰撞记录，请刷新版本或检查附件。")
             self.note.setToolTip(self.problem)
         else:
             message = ""

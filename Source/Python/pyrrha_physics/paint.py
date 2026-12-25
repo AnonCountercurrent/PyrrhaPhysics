@@ -3,6 +3,7 @@ from maya import cmds
 from PySide2 import QtWidgets
 
 from .widgets import button, combo, description, row
+from .i18n import tr
 
 CONTEXT = "pyrWeightContext"
 _masked = False
@@ -24,7 +25,7 @@ def apply(node, selected=False):
     global _masked
     from . import tasks
     if tasks.instance().phase == "capture":
-        raise RuntimeError("请在采集结束后绘制。")
+        raise RuntimeError(tr("请在采集结束后绘制。"))
     if not cmds.contextInfo(CONTEXT, exists=True):
         cmds.pyrPaintContext(CONTEXT)
     options = _settings.copy()
@@ -104,7 +105,7 @@ class Palette(QtWidgets.QWidget):
         self.value.blockSignals(True)
         self.value.setMinimum(-1 if mode == "add" else 0)
         self.value.blockSignals(False)
-        self.value_label.setText("加减量" if mode == "add" else "替换值")
+        self.value_label.setText(tr("加减量") if mode == "add" else tr("替换值"))
         for control in (self.value_label, self.value):
             control.setVisible(mode != "smooth")
 
@@ -168,4 +169,4 @@ class Palette(QtWidgets.QWidget):
         self.mask.setChecked(bool(live and _masked))
         self.mask.blockSignals(False)
         if not live:
-            self.message("已退出绘制。请核对接触状态。" if self.display else "已退出绘制。修改权重后请核对旧缓存。")
+            self.message(tr("已退出绘制。请核对接触状态。") if self.display else tr("已退出绘制。修改权重后请核对旧缓存。"))

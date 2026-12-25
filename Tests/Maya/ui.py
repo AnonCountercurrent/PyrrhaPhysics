@@ -164,6 +164,13 @@ def steps():
     yield 500
     log("module loaded")
     assert cmds.menu(menu.MENU, exists=True)
+    from pyrrha_physics import i18n
+    if os.environ.get("PYRRHA_GUI_SUITE") == "Languages":
+        from languages_ui import checks
+        yield from checks(root, log, screenshot)
+        return
+    # Existing acceptance checks assert the original Chinese messages.
+    i18n.set_language("zh")
     if os.environ.get("PYRRHA_GUI_SUITE") == "Appearance":
         from appearance_ui import checks
         yield from checks(root, log, screenshot, scale)

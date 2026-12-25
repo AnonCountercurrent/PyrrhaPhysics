@@ -2,6 +2,7 @@
 from maya import cmds, mel, utils
 
 from . import MANAGER_ICON
+from .i18n import tr
 
 MENU = "pyrrhaPhysicsMenu"
 MANAGER_COMMAND = "import pyrrha_physics.menu; pyrrha_physics.menu.show()"
@@ -60,10 +61,10 @@ def create_collider(*_):
 def create_constraint(kind, *_):
     from . import scene, tasks
     if tasks.instance().phase == "capture":
-        raise RuntimeError("采集完成后再创建约束。")
+        raise RuntimeError(tr("采集完成后再创建约束。"))
     cloth = cmds.pyrClothForSelection() or scene.current()
     if not cloth:
-        raise RuntimeError("请选择同一件布料上的顶点。")
+        raise RuntimeError(tr("请选择同一件布料上的顶点。"))
     cmds.undoInfo(openChunk=True, chunkName="Create Pyrrha " + kind)
     try:
         node = cmds.pyrCreateConstraint(cloth=cloth, kind=kind)
@@ -83,7 +84,7 @@ def edit_channel(node):
         found = cmds.listConnections(node + ".cloth", type="pyrCloth",
                                      source=True, destination=False) or []
         if len(found) != 1:
-            raise RuntimeError("请重新连接权重所属的衣件。")
+            raise RuntimeError(tr("请重新连接权重所属的衣件。"))
         cloth = found[0]
     view = show()
     scene.choose(cloth)
@@ -100,11 +101,11 @@ def edit_channel(node):
 def paint_node(node):
     from . import tasks
     if tasks.instance().phase == "capture":
-        raise RuntimeError("请在采集结束后绘制。")
+        raise RuntimeError(tr("请在采集结束后绘制。"))
     view = edit_channel(node)
     palette = view.wraps.palette if cmds.nodeType(node) == "pyrWrap" else view.constraints.palette
     if palette.node != node:
-        raise RuntimeError("权重通道已变更，请重新选择。")
+        raise RuntimeError(tr("权重通道已变更，请重新选择。"))
     if not palette.live:
         palette.start()
 
@@ -145,7 +146,7 @@ def select_related(role):
         scene.choose(selected)
     nodes = manager.scene_nodes()
     if not nodes.get(role):
-        raise RuntimeError("请先选择一件布料，并检查 " + role + " 的连接。")
+        raise RuntimeError(tr("请先选择一件布料，并检查 ") + role + tr(" 的连接。"))
     cmds.select(nodes[role], replace=True)
 
 

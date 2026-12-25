@@ -14,6 +14,7 @@ from .clip_run import ClipTask
 from .clip_maps import MapTask
 from .material_task import MaterialTask
 from .atlas_run import AtlasTask
+from .i18n import tr
 
 
 class Controller(QtCore.QObject):
@@ -188,7 +189,7 @@ class Controller(QtCore.QObject):
 
     def _output(self, task, begin, argument):
         if self.active:
-            raise RuntimeError("当前任务完成后再输出。")
+            raise RuntimeError(tr("当前任务完成后再输出。"))
         if task is not self.clip:
             self.clip.release()
         if task is not self.material:

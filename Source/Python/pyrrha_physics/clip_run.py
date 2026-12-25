@@ -10,6 +10,7 @@ from . import clip_meta as meta, fit_run
 from .atlas_meta import current, require, token
 from .clip_process import Operation
 from .environment import identity
+from .i18n import tr
 
 
 LABELS = dict(clipChecking="核对快照", clipTargets="读取碰撞目标", clipFitting="连续拟合",
@@ -119,7 +120,7 @@ class ClipTask(QtCore.QObject):
         params = self._params
         timeline = meta.Timeline(self.key, self.expected, params, replay)
         self.phase = "clipReplay" if replay else "clipChecking"
-        self.message = "{} 至 {} 帧".format(timeline.first, timeline.last)
+        self.message = tr("{} 至 {} 帧").format(timeline.first, timeline.last)
         self.completed, self.total = 0, timeline.total
         args = ["verify-clip" if replay else "fit-clip", "--input", str(self.snapshot),
                 "--expect", self.expected, "--id", self.key]
@@ -139,9 +140,9 @@ class ClipTask(QtCore.QObject):
                       else "clip" + phase.capitalize())
         self.completed = max(0, timeline.completed)
         if "frame" in row:
-            self.message = "第 {} 帧".format(row["frame"])
+            self.message = tr("第 {} 帧").format(row["frame"])
             if timeline.rejected is not None:
-                self.message += " · 首次超限在第 {} 帧".format(timeline.rejected)
+                self.message += tr(" · 首次超限在第 {} 帧").format(timeline.rejected)
         self.changed.emit()
 
     def finished(self, process, problem, cancelled):
@@ -149,7 +150,7 @@ class ClipTask(QtCore.QObject):
             return
         self.process = self._marker = None
         if self.cancel_pending or cancelled:
-            self._end("cancelled", "已取消，已有文件保持不变。")
+            self._end("cancelled", tr("已取消，已有文件保持不变。"))
             return
         try:
             if problem:
@@ -192,9 +193,9 @@ class ClipTask(QtCore.QObject):
         if reply["accepted"]:
             self._verified_ref = meta.Ref(self.project, reply["id"], reply["manifestSha256"])
             self.token = uuid4().hex
-            self._end("clipVerified", "请核对当前衣件、接收面与碰撞目标。")
+            self._end("clipVerified", tr("请核对当前衣件、接收面与碰撞目标。"))
         else:
-            self._end("clipRejected", "第 {} 帧首次超出误差上限，只有诊断信息。".format(
+            self._end("clipRejected", tr("第 {} 帧首次超出误差上限，只有诊断信息。").format(
                 reply["firstRejectedFrame"]))
 
     def ready(self):
@@ -231,7 +232,7 @@ class ClipTask(QtCore.QObject):
                     and info["substeps"] == doc["substeps"], "核对场景时片段信息不符。")
             self._begin = info
             self.completed, self.total = 0, n
-            self.target, self.phase, self.message = cloth, "clipAuditing", "核对采样点和中点"
+            self.target, self.phase, self.message = cloth, "clipAuditing", tr("核对采样点和中点")
             self.timer.start(1)
         except Exception:
             self.release()
@@ -245,7 +246,7 @@ class ClipTask(QtCore.QObject):
                 require(count == self.completed+1, "场景检测进度不连续。")
                 self.completed = count
                 start, steps = self._begin["firstFrame"], self._begin["substeps"]
-                self.message = "第 {} 帧".format(start + (count-1)/steps)
+                self.message = tr("第 {} 帧").format(start + (count-1)/steps)
                 self.changed.emit()
                 return
             proof = json.loads(cmds.pyrCheckFitClip(review=self._audit))
@@ -255,7 +256,7 @@ class ClipTask(QtCore.QObject):
                     and proof["midpoints"]["samples"] == (self.total-1)*proof["targets"],
                     "场景核对不完整，请重新检查。")
             self.proof, self.approval = proof, uuid4().hex
-            self._end("clipReviewed", "请检查报告，再确认创建独立预览。")
+            self._end("clipReviewed", tr("请检查报告，再确认创建独立预览。"))
         except Exception as exc:
             self._end("failed", str(exc))
 
@@ -284,7 +285,7 @@ class ClipTask(QtCore.QObject):
             raise
         self.approval = self.token = None
         self.preview = result
-        self.phase, self.message = "clipPreview", "已创建 " + result["transform"]
+        self.phase, self.message = "clipPreview", tr("已创建 ") + result["transform"]
         return result
 
     def release(self):
@@ -296,23 +297,23 @@ class ClipTask(QtCore.QObject):
                 pass
         self._audit = self.approval = self.proof = None
         if self.phase == "clipReviewed":
-            self.phase, self.message = "clipVerified", "检查已释放，请重新核对场景。"
+            self.phase, self.message = "clipVerified", tr("检查已释放，请重新核对场景。")
 
     def cancel(self):
         if not self.active or self.cancel_pending:
             return
         if self.timer.isActive():
-            self._end("cancelled", "已停止核对，未创建预览。")
+            self._end("cancelled", tr("已停止核对，未创建预览。"))
             return
         self.cancel_pending = True
-        self.message = "正在等待后台任务结束。"
+        self.message = tr("正在等待后台任务结束。")
         if self._marker:
             try:
                 meta.plain(self.project, self._marker.parent)
                 with self._marker.open("xb"):
                     pass
             except (OSError, ValueError, RuntimeError) as exc:
-                self.message = "取消标记写入失败，将忽略进程结果 · " + str(exc)
+                self.message = tr("取消标记写入失败，将忽略进程结果 · ") + str(exc)
         self.changed.emit()
 
     def _end(self, phase, message):

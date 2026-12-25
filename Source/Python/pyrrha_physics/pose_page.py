@@ -11,6 +11,7 @@ from .fit_dialog import FitDialog
 from .locate import handle, node_name
 from .pose_report import Details, hint, label, summary
 from .widgets import button, combo, description, row
+from .i18n import tr
 
 
 def parse(text):
@@ -19,19 +20,19 @@ def parse(text):
     for s in chunks:
         match = re.fullmatch(r"([+-]?[0-9]+)(?:[-–]([+-]?[0-9]+))?", s)
         if not match:
-            raise ValueError("请填写整数帧或连续区间，例如 20, 24-143。")
+            raise ValueError(tr("请填写整数帧或连续区间，例如 20, 24-143。"))
         a, b = match.groups()
         first, last = int(a), int(b or a)
         if not -2**31 <= first <= last < 2**31:
-            raise ValueError("请检查帧号，起始帧须早于或等于结束帧。")
+            raise ValueError(tr("请检查帧号，起始帧须早于或等于结束帧。"))
         if last-first >= 4096 or len(frames)+last-first+1 > 32768:
-            raise ValueError("请缩短采集范围，每个连续区间最多 4096 帧。")
+            raise ValueError(tr("请缩短采集范围，每个连续区间最多 4096 帧。"))
         interval = range(first, last+1)
         if not frames.isdisjoint(interval):
-            raise ValueError("请移除重复的姿势帧或重叠的区间。")
+            raise ValueError(tr("请移除重复的姿势帧或重叠的区间。"))
         frames.update(interval)
     if not frames:
-        raise ValueError("请填写整数帧或连续区间，例如 20, 24-143。")
+        raise ValueError(tr("请填写整数帧或连续区间，例如 20, 24-143。"))
     return sorted(frames)
 
 
@@ -69,10 +70,16 @@ def targets(cloth):
         raw = wrap_scene.source(w, "inMesh")
         if not raw or not mesh:
             continue
-        for kind, shape, mode in (("wrapOutput", mesh, "回绑输出"), ("wrapInput", raw, "原始蒙皮")):
-            items.append((identity(w)+kind, mode+" · "+label(mesh), w, shape, kind))
-    items.append(("mesh", "独立低模", cloth, None, "mesh"))
+        for kind, shape in (("wrapOutput", mesh), ("wrapInput", raw)):
+            items.append((identity(w)+kind, label(mesh), w, shape, kind))
+    items.append(("mesh", "", cloth, None, "mesh"))
     return tuple(items)
+
+
+def target_label(kind, name):
+    if kind == "mesh":
+        return tr("独立低模")
+    return tr("回绑输出" if kind == "wrapOutput" else "原始蒙皮") + " · " + name
 
 
 class PosePage(QtWidgets.QWidget):
@@ -205,13 +212,16 @@ class PosePage(QtWidgets.QWidget):
         super().resizeEvent(event)
         if not hasattr(self, "settings"):
             return
-        width = event.size().width()
+        self.fit_layout()
+
+    def fit_layout(self):
+        width = self.width()
         self.compact = width < self.fontMetrics().horizontalAdvance("1024 × 1024 · RGB16 · 8 px") + 52
         self.settings.setRowWrapPolicy(QtWidgets.QFormLayout.WrapAllRows if self.compact else
                                        QtWidgets.QFormLayout.DontWrapRows)
-        self.uv_label.setText("UV" if self.compact else "目标 UV")
-        self.frame_label.setText("帧" if self.compact else "代表帧")
-        self.add.setText("添加" if self.compact else "加当前帧")
+        self.uv_label.setText("UV" if self.compact else tr("目标 UV"))
+        self.frame_label.setText(tr("帧") if self.compact else tr("代表帧"))
+        self.add.setText(tr("添加") if self.compact else tr("加当前帧"))
         needed = self.details.minimumSizeHint().width()+self.confirm.minimumSizeHint().width()+10
         self.actions.setDirection(QtWidgets.QBoxLayout.TopToBottom if width < needed else
                                   QtWidgets.QBoxLayout.LeftToRight)
@@ -221,7 +231,7 @@ class PosePage(QtWidgets.QWidget):
         text = "{} × {} · {} · {} px".format(
             self.width_field.value(), self.height_field.value(), self.depth.currentText(), self.padding.value())
         self.more.setToolTip(text)
-        self.more.setText("烘焙设置" if self.compact else text)
+        self.more.setText(tr("烘焙设置") if self.compact else text)
 
     def notice(self, text, detail=""):
         self.note.setText(text)
@@ -238,10 +248,19 @@ class PosePage(QtWidgets.QWidget):
     def use_selection(self):
         shape = wrap_scene.selected_mesh()
         if not shape:
-            self.notice("请只选一个三角低模或它的变换节点。")
+            self.notice(tr("请只选一个三角低模或它的变换节点。"))
             return
         self.picked = handle(shape)
         self.target_changed()
+
+    def translate_controls(self):
+        self._previous = None
+        self.denominator.setSpecialValueText(tr("自动"))
+        self.fit_layout()
+        for index, (_, name, _, _, kind) in enumerate(self.options):
+            self.target.setItemText(index, target_label(kind, name))
+        if self.doc:
+            self.describe_target()
 
     def target_changed(self, *_):
         node, shape, kind = self.chosen()
@@ -254,19 +273,24 @@ class PosePage(QtWidgets.QWidget):
             active = cmds.polyUVSet(shape, query=True, currentUVSet=True) or []
             if active:
                 self.uv.setCurrentIndex(max(0, self.uv.findData(active[0])))
+        self.uv.blockSignals(False)
+        self.describe_target()
+        self.changed()
+
+    def describe_target(self):
+        node, shape, kind = self.chosen()
+        if shape and cmds.objExists(shape):
             if kind == "wrapOutput":
-                note = ("将逐帧核对回绑间隔。" if cmds.getAttr(node+".contactMode")
-                        else "请先在回绑页检查间隔。")
+                note = (tr("将逐帧核对回绑间隔。") if cmds.getAttr(node+".contactMode")
+                        else tr("请先在回绑页检查间隔。"))
             else:
-                note = "接收面未检查接触间隔。"
-            self.low.setText("低模  " + label(shape) + " · " + note if self.uv.count() else
-                             "低模没有 UV，请先展开。")
+                note = tr("接收面未检查接触间隔。")
+            self.low.setText(tr("低模  ") + label(shape) + " · " + note if self.uv.count() else
+                             tr("低模没有 UV，请先展开。"))
             self.low.setToolTip(shape)
         else:
-            self.low.setText("请选择同源的三角低模。")
+            self.low.setText(tr("请选择同源的三角低模。"))
             self.low.setToolTip("")
-        self.uv.blockSignals(False)
-        self.changed()
 
     def choose(self, node):
         if node and cmds.objExists(node) and cmds.nodeType(node) == "pyrWrap":
@@ -309,13 +333,13 @@ class PosePage(QtWidgets.QWidget):
         self.form.setVisible(bool(self.doc))
         self.inspect.setVisible(bool(self.doc))
         if not self.doc:
-            self.source.setText("请挂载真实布料解算结果。诊断缓存不能烘焙。" if doc else
-                                "挂载物理缓存后可从指定帧烘焙法线。")
+            self.source.setText(tr("请挂载真实布料解算结果。诊断缓存不能烘焙。") if doc else
+                                tr("挂载物理缓存后可从指定帧烘焙法线。"))
             self.key = None
             self.notice("")
         else:
             high = wrap_scene.display(cache)
-            self.source.setText("高模  " + (label(high) if high else "请恢复缓存连接") +
+            self.source.setText(tr("高模  ") + (label(high) if high else tr("请恢复缓存连接")) +
                                 " · " + doc["jobId"][:8])
             self.source.setToolTip((high or "") + "\n" + doc["jobId"])
             choices = targets(cloth)
@@ -327,8 +351,8 @@ class PosePage(QtWidgets.QWidget):
                 self.key, self.options = key, choices
                 self.picked = None
                 self.target.clear()
-                for uid, text, *_ in choices:
-                    self.target.addItem(text, uid)
+                for uid, name, _, _, kind in choices:
+                    self.target.addItem(target_label(kind, name), uid)
                 self.target_changed()
                 if not old or old[:3] != key[:3]:
                     t = cmds.currentTime(query=True)
@@ -348,7 +372,7 @@ class PosePage(QtWidgets.QWidget):
     def append_frame(self):
         t = cmds.currentTime(query=True)
         if t != int(t) or not self.doc or not self.doc["startFrame"] <= t <= self.doc["endFrame"]:
-            self.notice("请停在当前缓存范围内的整数帧。")
+            self.notice(tr("请停在当前缓存范围内的整数帧。"))
             return
         try:
             existing = parse(self.frames.text()) if self.frames.text().strip() else []
@@ -360,10 +384,10 @@ class PosePage(QtWidgets.QWidget):
     def arguments(self):
         node, shape, kind = self.chosen()
         if not self.doc or not node or not shape or not self.uv.currentData():
-            raise ValueError("请确认当前衣件、低模和目标 UV。")
+            raise ValueError(tr("请确认当前衣件、低模和目标 UV。"))
         frames = parse(self.frames.text())
         if frames[0] < self.doc["startFrame"] or frames[-1] > self.doc["endFrame"]:
-            raise ValueError("请将代表帧放在已挂载的帧段内。")
+            raise ValueError(tr("请将代表帧放在已挂载的帧段内。"))
         return node, frames, dict(target=shape if kind == "mesh" else None,
                                  receive_input=kind == "wrapInput", uv_set=self.uv.currentData(),
                                  denominator=self.denominator.value() or None,
@@ -393,7 +417,7 @@ class PosePage(QtWidgets.QWidget):
     def render(self):
         try:
             if not self.review or not self.matches():
-                raise RuntimeError("目标或参数已变化，请重新检查。")
+                raise RuntimeError(tr("目标或参数已变化，请重新检查。"))
             self.notice("")
             self.controller.render_poses(self.review)
         except (ValueError, TypeError, KeyError, OSError, RuntimeError) as exc:
@@ -425,7 +449,7 @@ class PosePage(QtWidgets.QWidget):
                 if idle and not job.output:
                     self.review = job.review
             elif not job.output and self.doc:
-                text = "场景、版本或参数已变，请重新检查。"
+                text = tr("场景、版本或参数已变，请重新检查。")
         if self.controller.baking and job.phase == "failed" and job.request and job.request.same_scene():
             text = hint(job.message)
         self.status.setText(text)
@@ -433,25 +457,25 @@ class PosePage(QtWidgets.QWidget):
         self.details.setVisible(show)
         self.confirm.setVisible(bool(self.doc and not (show and job.output)))
         self.confirm.setEnabled(bool(self.review))
-        self.confirm.setToolTip("仅烘焙已检查的快照。" if self.review else "请先采集并检查。")
+        self.confirm.setToolTip(tr("仅烘焙已检查的快照。") if self.review else tr("请先采集并检查。"))
         fitting = self.controller.fit
         direct = self.chosen()[2] == "mesh"
         pending = fitting.active and fitting.request is job.request
         self.fit.setVisible(bool(self.doc and not (show and job.output)))
-        self.fit.setText("查看单帧拟合…" if pending else "单帧拟合…")
+        self.fit.setText(tr("查看单帧拟合…") if pending else tr("单帧拟合…"))
         mapping = self.controller.maps.active or self.controller.material.active
         self.maps.setEnabled(idle or mapping)
-        self.maps.setText("查看贴图任务…" if mapping else "连续贴图…")
+        self.maps.setText(tr("查看贴图任务…") if mapping else tr("连续贴图…"))
         self.clip.setEnabled(idle or self.controller.clip.active)
-        self.clip.setText("查看连续任务…" if self.controller.clip.active else "连续拟合与预览…")
+        self.clip.setText(tr("查看连续任务…") if self.controller.clip.active else tr("连续拟合与预览…"))
         self.fit.setEnabled(bool(direct and (self.review or (pending and show))))
-        self.fit.setToolTip("先采集并检查同源三角低模，修正单帧轮廓。" if direct else
-                            "回绑网格无法直接安装修正，请切换到独立低模。")
+        self.fit.setToolTip(tr("先采集并检查同源三角低模，修正单帧轮廓。") if direct else
+                            tr("回绑网格无法直接安装修正，请切换到独立低模。"))
         self.open_folder.setVisible(bool(job.output))
         self.footer.setVisible(bool(job.output))
         if job.output:
-            caption = "本次烘焙" if show else "上次烘焙" if job.request.same_scene() else "其他场景的烘焙"
-            self.footer.setText("{} · {} · {} 帧".format(caption, label(job.request.shape), job.total))
+            caption = tr("本次烘焙") if show else tr("上次烘焙") if job.request.same_scene() else tr("其他场景的烘焙")
+            self.footer.setText(tr("{} · {} · {} 帧").format(caption, label(job.request.shape), job.total))
             self.footer.setToolTip(str(job.output))
             self.open_folder.setToolTip(str(job.output))
 
@@ -478,7 +502,7 @@ class PosePage(QtWidgets.QWidget):
     def show_fit(self):
         try:
             if not self.job.ready() or not self.matches() or self.chosen()[2] != "mesh":
-                raise RuntimeError("请先采集并检查同源的独立三角低模。")
+                raise RuntimeError(tr("请先采集并检查同源的独立三角低模。"))
             dialog = self.fit_dialog
             import shiboken2
             if dialog is not None and shiboken2.isValid(dialog):
@@ -501,7 +525,7 @@ class PosePage(QtWidgets.QWidget):
         try:
             folder = self.job.output
             if not folder or not folder.is_dir():
-                raise OSError("贴图目录不存在。")
+                raise OSError(tr("贴图目录不存在。"))
             os.startfile(str(folder))
         except OSError as exc:
-            self.notice("无法打开贴图目录，请检查文件位置。", str(exc))
+            self.notice(tr("无法打开贴图目录，请检查文件位置。"), str(exc))
