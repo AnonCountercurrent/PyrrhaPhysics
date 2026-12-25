@@ -6,10 +6,11 @@ from maya import cmds
 from PySide2 import QtCore,QtWidgets
 
 from . import delivery,scene,wrap_scene
+from .appearance import role
 from .diagnostics import single_line
 from .environment import identity
 from .pose_page import PosePage
-from .widgets import button,combo,description,row
+from .widgets import button, combo, description, fields, row
 
 
 def frame_number():
@@ -98,7 +99,7 @@ class Output(QtWidgets.QWidget):
         self.note.setSizePolicy(QtWidgets.QSizePolicy.Ignored,QtWidgets.QSizePolicy.Preferred)
         self.note.hide()
         self.check = button("检查输出",self.preview)
-        self.go = button("确认输出",self.submit)
+        self.go = role(button("确认输出",self.submit), "primary")
         self.go.setEnabled(False)
         self.recent = bold("")
         self.open_sequence = button("序列目录",lambda:self.open(False))
@@ -121,11 +122,7 @@ class Output(QtWidgets.QWidget):
         interval.setStretch(0,1)
         interval.setStretch(2,1)
         form.addLayout(interval)
-        fields = QtWidgets.QFormLayout()
-        fields.setFieldGrowthPolicy(QtWidgets.QFormLayout.AllNonFixedFieldsGrow)
-        fields.addRow("坐标",self.space)
-        fields.addRow("UV",self.uv)
-        form.addLayout(fields)
+        form.addLayout(fields(self, ("坐标", self.space), ("UV", self.uv)))
         form.addWidget(self.bind)
         form.addWidget(self.abc)
         form.addWidget(self.unchecked)

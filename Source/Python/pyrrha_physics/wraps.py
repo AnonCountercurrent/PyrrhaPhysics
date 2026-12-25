@@ -3,9 +3,10 @@ from maya import cmds, mel
 from PySide2 import QtCore, QtWidgets
 
 from . import paint, scene, wrap_remove, wrap_scene as graph
+from .appearance import role
 from .environment import identity, write
 from .locate import handle, node_name
-from .widgets import button, combo, description, row
+from .widgets import button, combo, description, fields, row
 
 STATES = {
     "clear": "间隔通过",
@@ -70,8 +71,7 @@ class Wraps(QtWidgets.QWidget):
         self.issues = []
         box = QtWidgets.QVBoxLayout(self)
         box.setContentsMargins(0,0,0,0)
-        self.header = description()
-        emphasis(self.header)
+        self.header = role(description(), "section")
         box.addWidget(self.header)
         self.items = combo()
         self.items.activated[int].connect(self.changed)
@@ -114,12 +114,11 @@ class Wraps(QtWidgets.QWidget):
         self.direction = combo()
         for name,value in DIRECTIONS:
             self.direction.addItem(name,value)
-        for name,widget in (("最大距离 · mm",self.distance),("歧义间隔 · mm",self.ambiguity),
-                            ("表面朝向",self.direction)):
-            box.addLayout(row(QtWidgets.QLabel(name),widget))
+        box.addLayout(fields(self, ("最大距离 · mm", self.distance),
+                             ("歧义间隔 · mm", self.ambiguity), ("表面朝向", self.direction)))
         self.ambiguity.setToolTip("两个不共点的候选面距离相近时，停止自动匹配。")
         self.probe = button("检查对应",lambda:self.bind(True))
-        self.commit = button("创建回绑",lambda:self.bind(False))
+        self.commit = role(button("创建回绑",lambda:self.bind(False)), "primary")
         self.pick = button("选问题顶点",self.pick_issues)
         self.back = button("返回结果",self.cancel)
         box.addLayout(row(self.probe,self.commit))
@@ -187,9 +186,8 @@ class Wraps(QtWidgets.QWidget):
         self.mode.setToolTip("检查与修正会按此来源重新登记网格。改变全局碰撞开关不会替换已登记的网格。")
         self.gap = number(1,0.001)
         self.limit = number(5,0.001)
-        box.addLayout(row(QtWidgets.QLabel("验收面"),self.mode))
-        box.addLayout(row(QtWidgets.QLabel("要求间隔 · mm"),self.gap))
-        box.addLayout(row(QtWidgets.QLabel("修正上限 · mm"),self.limit))
+        box.addLayout(fields(self, ("验收面", self.mode), ("要求间隔 · mm", self.gap),
+                             ("修正上限 · mm", self.limit)))
         self.inspect = button("仅检查",lambda:self.configure("inspect"))
         self.correct = button("限幅修正",lambda:self.configure("correct"))
         self.off = button("关闭检查与修正",lambda:self.configure("off"))

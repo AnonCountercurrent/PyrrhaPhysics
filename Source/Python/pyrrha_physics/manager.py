@@ -5,12 +5,13 @@ from maya import cmds, mel, OpenMayaUI
 from PySide2 import QtCore, QtWidgets
 import shiboken2
 
-from . import paint, review, scene, tasks, wrap_scene, resolution
+from . import appearance, paint, review, scene, tasks, wrap_scene, resolution
+from .appearance import role, section
 from .wraps import Wraps
 from .materials import Materials
 from .constraints import Constraints
 from .environment import Forces, Colliders, identity
-from .widgets import button, combo, description, row
+from .widgets import align_labels, button, combo, description, fields, row
 from .versions import Versions
 from .output import Output
 from .watch import InputWatch
@@ -93,6 +94,8 @@ class Manager(QtWidgets.QWidget):
     def __init__(self):
         super().__init__()
         self.setObjectName("PyrrhaPhysicsManager")
+        self.gap = appearance.gap(self)
+        self.appearance = appearance.ManagerStyle(self)
         self.controller = tasks.instance()
         self.nodes = {}
         self.signature = None
@@ -102,16 +105,26 @@ class Manager(QtWidgets.QWidget):
         self.destroyed.connect(review.stop)
         self.tree_items = {}
         layout = QtWidgets.QVBoxLayout(self)
-        layout.setContentsMargins(8, 8, 8, 8)
-        self.heading = description()
-        layout.addLayout(row(self.heading, button("定位", self.select_solver)))
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(self.gap)
+        inset = self.gap * 2
+        header = QtWidgets.QVBoxLayout()
+        header.setContentsMargins(inset, self.gap, inset, 0)
+        self.heading = role(description(), "heading")
+        self.locate = button("定位", self.select_solver)
+        self.locate.setToolTip("在场景中选择当前解算器。")
+        title = row(self.heading, self.locate)
+        title.setStretch(0, 1)
+        header.addLayout(title)
         self.cloth_box = combo()
         self.cloth_box.setToolTip("选择当前衣件。在运行页可将两件衣服一起解算。")
         self.cloth_box.activated[int].connect(self.switch_cloth)
-        layout.addWidget(self.cloth_box)
+        header.addWidget(self.cloth_box)
+        layout.addLayout(header)
         self.tabs = QtWidgets.QTabWidget()
+        self.tabs.setDocumentMode(True)
+        self.tabs.tabBar().setExpanding(True)
         self.tabs.setUsesScrollButtons(True)
-        self.tabs.tabBar().setStyleSheet("QTabBar::tab { padding: 3px 6px }")
         layout.addWidget(self.tabs, 1)
         self._setup_page()
         self.materials = Materials(self.refresh)
@@ -125,20 +138,25 @@ class Manager(QtWidgets.QWidget):
         self.output = Output(self.controller,self.versions,lambda:self.tabs.setCurrentIndex(self.CACHE))
         self.page("Output").addWidget(self.output)
         self.wraps.export_result.clicked.connect(lambda:self.open_output(self.wraps.node))
-        self.current = description()
+        footer = role(QtWidgets.QFrame(), "footer")
+        controls = QtWidgets.QVBoxLayout(footer)
+        controls.setContentsMargins(inset, self.gap, inset, inset)
+        controls.setSpacing(self.gap)
+        self.current = role(description(), "playback")
         self.progress = QtWidgets.QProgressBar()
         self.status = description()
         self.cancel = button("取消", self.controller.cancel)
         self.log = button("任务目录", self.open_job)
-        layout.addWidget(self.current)
-        layout.addWidget(self.status)
+        controls.addWidget(self.current)
+        controls.addWidget(self.status)
         self.jump = button("跳到问题帧",lambda:self.locate_issue(True))
         self.pick_issue = button("定位输入",lambda:self.locate_issue(False))
-        layout.addLayout(row(self.jump,self.pick_issue))
+        controls.addLayout(row(self.jump,self.pick_issue))
         self.inspect_issue = button("复核首错子步…", self.open_failure)
-        layout.addWidget(self.inspect_issue)
-        layout.addWidget(self.progress)
-        layout.addLayout(row(self.log, self.cancel))
+        controls.addWidget(self.inspect_issue)
+        controls.addWidget(self.progress)
+        controls.addLayout(row(self.log, self.cancel))
+        layout.addWidget(footer)
         self.tabs.currentChanged.connect(self.tab_changed)
         self.controller.changed.connect(self.task_changed)
         self.controller.ended.connect(self.finished)
@@ -159,9 +177,17 @@ class Manager(QtWidgets.QWidget):
         super().resizeEvent(event)
         if not hasattr(self, "tabs"):
             return
-        narrow = event.size().width() < max(390, 23 * self.fontMetrics().height())
-        labels = (("配置", "材质", "约束", "运行", "缓存", "回绑", "输出") if narrow else
-                  ("Setup", "Materials", "Constraints", "Simulation", "Cache", "Wrap", "Output"))
+        self.appearance.fit(self, event.size().width())
+        if hasattr(self, "versions"):
+            bar = self.style().pixelMetric(QtWidgets.QStyle.PM_ScrollBarExtent)
+            self.versions.fit(event.size().width() - 4 * self.gap - bar)
+        labels = ("Setup", "Materials", "Constraints", "Simulation", "Cache", "Wrap", "Output")
+        metrics = self.tabs.tabBar().fontMetrics()
+        needed = sum(metrics.horizontalAdvance(name) + 4 * self.gap for name in labels)
+        if event.size().width() < max(390, needed):
+            labels = ("配置", "材质", "约束", "运行", "缓存", "回绑", "输出")
+        if self.tabs.tabText(0) == labels[0]:
+            return
         for index, name in enumerate(labels):
             self.tabs.setTabText(index, name)
 
@@ -169,9 +195,11 @@ class Manager(QtWidgets.QWidget):
         scroll = QtWidgets.QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QtWidgets.QFrame.NoFrame)
-        container = QtWidgets.QWidget()
+        container = role(QtWidgets.QWidget(), "page")
         layout = QtWidgets.QVBoxLayout(container)
-        layout.setContentsMargins(5, 8, 5, 5)
+        margin = 2 * self.gap
+        layout.setContentsMargins(margin, margin, margin, margin)
+        layout.setSpacing(self.gap)
         scroll.setWidget(container)
         self.tabs.addTab(scroll, name)
         return layout
@@ -181,31 +209,35 @@ class Manager(QtWidgets.QWidget):
         self.tree = QtWidgets.QTreeWidget()
         self.tree.setHeaderLabels(["场景关系", "对象"])
         self.tree.setRootIsDecorated(False)
-        self.tree.setColumnWidth(0, self.fontMetrics().horizontalAdvance("场景关系") + 22)
+        self.tree.setAlternatingRowColors(True)
+        self.tree.header().setStretchLastSection(False)
+        self.tree.header().setSectionResizeMode(1, QtWidgets.QHeaderView.Stretch)
+        self.tree.setColumnWidth(0, self.fontMetrics().horizontalAdvance("场景关系") + 4 * self.gap)
         self.tree.itemClicked.connect(self.select_item)
         self.tree.itemDoubleClicked.connect(self.edit_item)
-        self.tree.setMaximumHeight(self.fontMetrics().height() * 10)
-        page.addWidget(self.tree)
-        page.addWidget(description("选择一个已三角化的网格。单击定位，双击编辑属性。"))
-        self.create = button("创建布料", self.create_cloth)
-        page.addWidget(self.create)
+        self.tree.setMaximumHeight(self.fontMetrics().height() * 13)
+        page.addWidget(self.tree, 1)
+        self.setup_help = role(description(), "note")
+        page.addWidget(self.setup_help)
+        self.create = role(button("创建布料", self.create_cloth), "primary")
         self.add_collider = button("创建碰撞体", self.create_collider)
         self.add_collider.setToolTip("选择身体或道具的三角网格。按子步采集动画，软约束跟随目标。")
-        page.addWidget(self.add_collider)
+        page.addLayout(row(self.create, self.add_collider))
         self.collisions = Colliders(self.controller, self.refresh)
         page.addWidget(self.collisions)
-        self.pin_help = description("回到起始帧，切换至输入，选中要固定的顶点。")
+        self.pin_help = role(description("回到起始帧，切换至输入，选中要固定的顶点。"), "note")
         self.bind = button("绑定静止帧与固定点", self.bind_rest)
         page.addWidget(self.pin_help)
         page.addWidget(self.bind)
         self.unpinned = button("绑定静止帧 · 无硬固定点", lambda: self.bind_rest(free=True))
         self.unpinned.setToolTip("依靠动画跟随或软约束支撑衣件。会移除该件既有的世界硬固定点。")
         page.addWidget(self.unpinned)
-        page.addStretch(1)
+        page.addStretch()
 
     def _simulation_page(self):
         page = self.page("Simulation")
-        self.mode = QtWidgets.QComboBox()
+        page.addWidget(section("求解设置"))
+        self.mode = combo()
         self.mode.addItems(["数据诊断", "布料解算 · CUDA"])
         self.mode.currentIndexChanged.connect(self.mode_changed)
         page.addWidget(self.mode)
@@ -213,10 +245,6 @@ class Manager(QtWidgets.QWidget):
         self.end = number()
         for widget in (self.start, self.end):
             widget.editingFinished.connect(self.edit_range)
-        form = QtWidgets.QFormLayout()
-        form.setFieldGrowthPolicy(QtWidgets.QFormLayout.AllNonFixedFieldsGrow)
-        form.addRow("起始帧", self.start)
-        form.addRow("结束帧", self.end)
         self.quality = combo()
         for count, label in ((2,"快测"),(4,"预览"),(6,"标准"),(8,"精细")):
             self.quality.addItem("{} · {} 子步".format(label,count),count)
@@ -224,35 +252,34 @@ class Manager(QtWidgets.QWidget):
         self.quality.setToolTip("只调整每帧子步数。提高子步数后仍需检查收敛和接触间隙。")
         self.quality.activated[int].connect(self.set_quality)
         self.quality_label = QtWidgets.QLabel("质量")
-        form.addRow(self.quality_label,self.quality)
         self.substeps = number()
         self.substeps.setRange(1, 128)
         self.substeps.editingFinished.connect(self.edit_substeps)
         self.steps_label = QtWidgets.QLabel("每帧子步")
-        form.addRow(self.steps_label, self.substeps)
-        page.addLayout(form)
         self.forces = Forces(self.controller, self.refresh)
+        form = fields(self, ("起始帧", self.start), ("结束帧", self.end),
+                      (self.quality_label, self.quality), (self.steps_label, self.substeps))
+        page.addLayout(form)
         page.addWidget(self.forces)
+        align_labels(form, self.forces.form)
         self.range_button = button("取播放范围", self.playback_range)
-        page.addWidget(self.range_button)
+        page.addWidget(section("检查与运行"))
         self.check_label = description("创建布料后检查场景。")
         page.addWidget(self.check_label)
         self.check_button = button("检查", self.validate)
-        page.addWidget(self.check_button)
+        page.addLayout(row(self.range_button, self.check_button))
         self.dense = self.dense_status = None
         self.dense_button = button("到起始帧并选择过密面", self.select_dense)
         self.dense_button.hide()
         page.addWidget(self.dense_button)
-        page.addSpacing(16)
-        self.explanation = description()
+        self.explanation = role(description(), "note")
         page.addWidget(self.explanation)
-        self.run_button = button("运行诊断", self.submit)
-        page.addWidget(self.run_button)
+        self.run_button = role(button("运行诊断", self.submit), "primary")
         self.joint = button("联合解算两件…", self.open_layers)
         self.joint.setToolTip("选另一件衣服，检查起始间距，在同一次解算中处理相互碰撞。")
         self.layer_dialog = None
-        page.addWidget(self.joint)
-        self.device = description()
+        page.addLayout(row(self.run_button, self.joint))
+        self.device = role(description(), "note")
         page.addWidget(self.device)
         page.addStretch(1)
 
@@ -274,13 +301,18 @@ class Manager(QtWidgets.QWidget):
     def availability(self):
         probe = self.controller.probe
         ready = bool(probe.device)
-        for widget in (self.bind, self.unpinned, self.pin_help, self.mode):
-            widget.setVisible(ready)
+        self.mode.setVisible(ready)
+        self.binding_controls()
         if not ready:
             self.mode.setCurrentIndex(0)
         self.device.setText(probe.device or ("CUDA 不可用 · " + probe.issue if probe.issue else ""))
         self.device.setVisible(bool(self.device.text()))
         self.mode_changed()
+
+    def binding_controls(self):
+        available = bool(self.controller.probe.device and self.nodes.get("Cloth"))
+        for widget in (self.bind, self.unpinned, self.pin_help):
+            widget.setVisible(available)
 
     def clear_resolution(self):
         if self.dense_status and self.status.text() == self.dense_status:
@@ -506,6 +538,7 @@ class Manager(QtWidgets.QWidget):
                     paint.stop()
             self.nodes, self.signature = nodes, signature
             self.heading.setText("Solver   " + (solver or ("请选择衣件" if choices else "未配置")))
+            self.locate.setEnabled(bool(solver))
             self.cloth_box.clear()
             if not nodes:
                 self.cloth_box.addItem("请选择衣件", None)
@@ -517,9 +550,15 @@ class Manager(QtWidgets.QWidget):
             self.check_label.setText("请检查当前帧和输入。" if solver else "创建或选择布料后检查场景。")
             self.current.setText("当前回放    输入动画")
             self.tree.clear()
+            self.tree.setVisible(bool(nodes))
+            self.setup_help.setText("单击定位对象，双击编辑属性。" if nodes else
+                                    "选择一个已三角化的网格，点击「创建布料」。")
+            self.binding_controls()
             self.tree_items.clear()
             for kind, node in nodes.items():
                 item = QtWidgets.QTreeWidgetItem([kind, node or "缺失"])
+                if node:
+                    item.setToolTip(1, node)
                 self.tree.addTopLevelItem(item)
                 self.tree_items[kind] = item
             if values:
@@ -552,8 +591,6 @@ class Manager(QtWidgets.QWidget):
                 self.versions.reload()
             self.versions.update_buttons()
             self.versions.review.sync()
-            height = 5 * self.fontMetrics().height() if review.active() else 360
-            self.versions.items.setMaximumHeight(height)
             status = cmds.getAttr(cache + ".outStatus")
             version = self.versions.labels.get(path, "缺失")
             if self.controller.phase == "complete" and self.controller.directory:
@@ -577,8 +614,8 @@ class Manager(QtWidgets.QWidget):
             parent = cmds.listRelatives(nodes["Input"], parent=True) or []
             if selected.intersection(parent):
                 selected.add(nodes["Cloth"])
-        for role, item in self.tree_items.items():
-            item.setSelected(nodes[role] in selected)
+        for kind, item in self.tree_items.items():
+            item.setSelected(nodes[kind] in selected)
 
     def controls(self):
         task = self.controller

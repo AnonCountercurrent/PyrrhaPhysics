@@ -5,7 +5,8 @@ from maya import cmds
 from PySide2 import QtCore, QtWidgets
 
 from . import scene
-from .widgets import button, combo, description, row
+from .appearance import role
+from .widgets import button, combo, description, fields, row
 
 
 def identity(node):
@@ -88,8 +89,8 @@ class Forces(Settings):
         self.help.hide()
         layout = QtWidgets.QVBoxLayout(self)
         layout.setContentsMargins(0,0,0,0)
-        layout.addLayout(row(QtWidgets.QLabel("重力 Y · m/s²"), self.gravity))
-        layout.addLayout(row(QtWidgets.QLabel("预条件器"), self.method))
+        self.form = fields(self, ("重力 Y · m/s²", self.gravity), ("预条件器", self.method))
+        layout.addLayout(self.form)
         layout.addWidget(self.contact)
         layout.addWidget(self.help)
         layout.addWidget(self.note)
@@ -120,7 +121,7 @@ class Colliders(Settings):
         super().__init__(controller, refresh)
         self.choose_id = None
         self.node = None
-        self.count = description()
+        self.count = role(description(), "section")
         self.items = combo()
         self.items.setToolTip("同一求解组的外部碰撞体。停用会保留模型和连接。")
         self.items.activated[int].connect(self.choose)
@@ -140,11 +141,7 @@ class Colliders(Settings):
         layout.addWidget(self.count)
         layout.addWidget(self.items)
         layout.addLayout(row(self.active,self.locate))
-        form = QtWidgets.QFormLayout()
-        form.setFieldGrowthPolicy(QtWidgets.QFormLayout.AllNonFixedFieldsGrow)
-        form.addRow("接触半径 · mm",self.radius)
-        form.addRow("摩擦系数",self.friction)
-        layout.addLayout(form)
+        layout.addLayout(fields(self, ("接触半径 · mm", self.radius), ("摩擦系数", self.friction)))
         layout.addWidget(self.note)
         self.signature = None
         self.hide()

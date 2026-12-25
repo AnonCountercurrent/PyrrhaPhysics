@@ -46,7 +46,9 @@ def image(root, dialog, name, log):
     log("{} size {}x{} scroll {} {} source {} status {}".format(
           name,dialog.width(),dialog.height(),tbl.horizontalScrollBar().maximum(),
           tbl.verticalScrollBar().maximum(),dialog.source.text(),dialog.status.text()))
-    assert tbl.horizontalScrollBar().maximum()==tbl.verticalScrollBar().maximum()==0
+    assert tbl.horizontalScrollBar().maximum()==tbl.verticalScrollBar().maximum()==0, (
+        tbl.size(), tbl.maximumHeight(), tbl.viewport().size(), tbl.frameWidth(),
+        tbl.verticalHeader().length(), tbl.horizontalHeader().height(), tbl.horizontalHeader().sizeHint())
 
 
 def checks(root, log):

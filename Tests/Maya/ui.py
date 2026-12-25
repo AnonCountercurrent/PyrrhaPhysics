@@ -86,6 +86,10 @@ def steps():
     yield 500
     log("module loaded")
     assert cmds.menu(menu.MENU, exists=True)
+    if os.environ.get("PYRRHA_GUI_SUITE") == "Appearance":
+        from appearance_ui import checks
+        yield from checks(root, log, screenshot)
+        return
     if os.environ.get("PYRRHA_GUI_SUITE") == "Resolution":
         from resolution_ui import checks
         yield from checks(root, log)

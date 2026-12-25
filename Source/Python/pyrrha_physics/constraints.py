@@ -3,7 +3,8 @@ from maya import cmds, mel
 from PySide2 import QtWidgets
 
 from . import paint, rebind, scene
-from .widgets import button, combo, description, row
+from .appearance import role, section
+from .widgets import button, combo, description, fields, row
 
 
 def fraction(initial):
@@ -35,15 +36,14 @@ class Constraints(QtWidgets.QWidget):
             return content
 
         layout = group()
-        layout.addWidget(description("新建约束 · 请先选布料顶点"))
+        layout.addWidget(section("新建约束 · 请先选布料顶点"))
         self.kind = combo()
         for label, key in (("Grab · 抓取", "grab"), ("Attach · 附着", "attach"), ("Pin · 固定到空间", "pin")):
             self.kind.addItem(label, key)
-        self.create = button("创建", self.create_constraint)
+        self.create = role(button("创建", self.create_constraint), "primary")
         layout.addLayout(row(self.kind, self.create))
-        layout.addSpacing(6)
         layout = outer
-        layout.addWidget(description("当前编辑通道"))
+        layout.addWidget(section("当前编辑通道"))
         self.channels = combo()
         self.channels.activated[int].connect(self.activate)
         layout.addWidget(self.channels)
@@ -67,9 +67,8 @@ class Constraints(QtWidgets.QWidget):
         self.key = button("K", self.set_key)
         self.key.setToolTip("在当前帧记录强度关键帧。曲线可在 Maya 曲线编辑器中调整。")
         self.key.setMaximumWidth(48)
-        layout.addLayout(row(QtWidgets.QLabel("强度"), self.strength, self.key))
         self.weight = fraction(1)
-        layout.addLayout(row(QtWidgets.QLabel("填充值"), self.weight))
+        layout.addLayout(fields(self, ("强度", row(self.strength, self.key)), ("填充值", self.weight)))
         self.all = button("整件填充", lambda: self.fill(False))
         self.selected = button("选区填充", lambda: self.fill(True))
         layout.addLayout(row(self.all, self.selected))

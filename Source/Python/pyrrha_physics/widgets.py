@@ -1,6 +1,8 @@
 """Small controls shared by the Physics Manager pages."""
 from PySide2 import QtCore, QtWidgets
 
+from . import appearance
+
 
 def button(text, slot):
     widget = QtWidgets.QPushButton(text)
@@ -21,6 +23,29 @@ def row(*widgets):
     for widget in widgets:
         layout.addWidget(widget)
     return layout
+
+
+def fields(parent, *rows):
+    layout = QtWidgets.QFormLayout()
+    layout.setFieldGrowthPolicy(QtWidgets.QFormLayout.AllNonFixedFieldsGrow)
+    layout.setRowWrapPolicy(QtWidgets.QFormLayout.WrapLongRows)
+    layout.setLabelAlignment(QtCore.Qt.AlignLeft | QtCore.Qt.AlignVCenter)
+    layout.setVerticalSpacing(appearance.gap(parent))
+    layout.setHorizontalSpacing(2 * appearance.gap(parent))
+    for label, editor in rows:
+        layout.addRow(label, editor)
+    return layout
+
+
+def align_labels(*forms):
+    """Line up fields across groups that can be hidden independently."""
+    labels = [form.itemAt(i, QtWidgets.QFormLayout.LabelRole).widget()
+              for form in forms for i in range(form.rowCount())]
+    for label in labels:
+        label.ensurePolished()
+    width = max(label.sizeHint().width() for label in labels)
+    for label in labels:
+        label.setMinimumWidth(width)
 
 
 def combo():

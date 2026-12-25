@@ -3,6 +3,7 @@ from maya import cmds, mel
 from PySide2 import QtWidgets
 
 from . import scene
+from .appearance import role, section
 from .widgets import button, combo, description, row
 
 
@@ -37,10 +38,9 @@ class Materials(QtWidgets.QWidget):
         self.snapshot = None
         layout = QtWidgets.QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        self.heading = description()
+        self.heading = role(description(), "heading")
         layout.addWidget(self.heading)
-        layout.addSpacing(6)
-        layout.addWidget(description("预设 · 仅作起始参数"))
+        layout.addWidget(section("预设 · 仅作起始参数"))
         self.preset = combo()
         self.preset.addItems([name for name, _ in PRESETS])
         layout.addWidget(self.preset)
@@ -48,10 +48,9 @@ class Materials(QtWidgets.QWidget):
         layout.addWidget(self.example)
         self.preset.currentIndexChanged.connect(self.preview)
         self.preview(0)
-        self.create = button("从预设新建并应用", self.from_preset)
+        self.create = role(button("从预设新建并应用", self.from_preset), "primary")
         layout.addWidget(self.create)
-        layout.addSpacing(12)
-        layout.addWidget(description("场景中的物理材质"))
+        layout.addWidget(section("场景中的物理材质"))
         self.list = combo()
         self.list.currentIndexChanged.connect(self.details)
         layout.addWidget(self.list)

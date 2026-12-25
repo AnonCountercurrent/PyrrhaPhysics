@@ -3,9 +3,11 @@ import os
 from pathlib import Path
 
 from maya import cmds
-from PySide2 import QtCore, QtWidgets
+from PySide2 import QtCore, QtGui, QtWidgets
 
 from . import compare_run, failure, layer_failure, layer_result, layer_scene, review, scene
+from .appearance import gap, role, section
+from .widgets import row
 
 
 class Versions(QtWidgets.QWidget):
@@ -18,17 +20,20 @@ class Versions(QtWidgets.QWidget):
         self.sample = layer_scene.Observation()
         self.destroyed.connect(self.sample.close)
         self.current = ""
-        self.items = QtWidgets.QListWidget()
+        self.items = role(QtWidgets.QListWidget(), "versions")
+        self.items.setAlternatingRowColors(True)
         self.items.setWordWrap(True)
         self.items.setResizeMode(QtWidgets.QListView.Adjust)
         self.items.setTextElideMode(QtCore.Qt.ElideNone)
         self.items.currentRowChanged.connect(self.update_buttons)
-        self.info = QtWidgets.QLabel()
+        self.info = role(QtWidgets.QLabel(), "note")
         self.info.setWordWrap(True)
         self.info.setTextFormat(QtCore.Qt.PlainText)
         layout = QtWidgets.QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(gap(self))
         modes = QtWidgets.QHBoxLayout()
+        modes.setSpacing(2)
         self.source = QtWidgets.QPushButton("输入")
         self.cache = QtWidgets.QPushButton("缓存")
         for button, enabled in ((self.source, False), (self.cache, True)):
@@ -36,8 +41,7 @@ class Versions(QtWidgets.QWidget):
             button.clicked[bool].connect(lambda checked=False, value=enabled: self.toggle(value))
             modes.addWidget(button)
         layout.addLayout(modes)
-        self.items.setMaximumHeight(360)
-        layout.addWidget(self.items)
+        layout.addWidget(self.items, 1)
         layout.addWidget(self.info)
         self.failures = []
         self.failure_dialog = None
@@ -45,8 +49,7 @@ class Versions(QtWidgets.QWidget):
         self.history.clicked.connect(lambda: self.inspect_failures())
         self.history.setToolTip("查看当前衣件的单件及联合任务，复核首错子步。")
         self.history.hide()
-        layout.addWidget(self.history)
-        self.mount = QtWidgets.QPushButton("挂载所选版本")
+        self.mount = role(QtWidgets.QPushButton("挂载所选版本"), "primary")
         self.mount.clicked.connect(self.attach)
         self.check = QtWidgets.QPushButton("核对输入")
         self.check.clicked.connect(self.compare)
@@ -54,41 +57,48 @@ class Versions(QtWidgets.QWidget):
         self.browse.clicked.connect(self.open_directory)
         reload_button = QtWidgets.QPushButton("刷新")
         reload_button.clicked.connect(self.reload)
-        layout.addWidget(self.mount)
         self.detach = QtWidgets.QPushButton("解除两件挂载")
         self.detach.setToolTip("两件都返回输入动画。磁盘上的版本会保留，可以撤销。")
         self.detach.clicked.connect(self.detach_pair)
         self.detach.hide()
+        self.mount_row = row(self.mount, self.check)
+        layout.addLayout(self.mount_row)
+        layout.addLayout(row(self.browse, reload_button))
         layout.addWidget(self.detach)
-        layout.addWidget(self.check)
+        self.checks = section("检查与比较")
+        layout.addWidget(self.checks)
         self.metrics = QtWidgets.QPushButton("查看解算指标")
         self.metrics.clicked.connect(self.inspect)
         self.metrics.hide()
-        layout.addWidget(self.metrics)
-        self.motion = QtWidgets.QPushButton("当前缓存停稳检查…")
+        self.motion = QtWidgets.QPushButton("停稳检查…")
         self.motion.clicked.connect(self.check_motion)
         self.motion.setToolTip("检查正在回放的版本。可同时选择解算输出网格的顶点。")
-        layout.addWidget(self.motion)
         self.motion_dialog = None
         self.comparable = {}
         self.differences = QtWidgets.QPushButton("比较缓存版本…")
         self.differences.setToolTip("预览当前挂载与另一版本的逐帧位移。可先在列表中选中对照版本。")
         self.differences.clicked.connect(lambda: self.inspect_differences())
         self.difference_dialog = None
+        self.inspect_row = row(self.metrics, self.motion)
+        layout.addLayout(self.inspect_row)
         layout.addWidget(self.differences)
+        layout.addWidget(self.history)
         self.review = review.ContactReview(controller)
         layout.addWidget(self.review)
         self.report = None
-        tools = QtWidgets.QHBoxLayout()
-        tools.addWidget(self.browse)
-        tools.addWidget(reload_button)
-        layout.addLayout(tools)
-        layout.addStretch(1)
+        layout.addStretch()
         self.labels = {}
         self.cache_node = None
         self.fingerprint = None
         self.checked_backend = None
         self.backends = {}
+
+    def fit(self, width):
+        # Reserve space for the longer paired commands even before a pair is selected.
+        required = 2 * self.fontMetrics().horizontalAdvance("挂载所选两件") + 6 * gap(self)
+        box = QtWidgets.QBoxLayout
+        for group in (self.mount_row, self.inspect_row):
+            group.setDirection(box.TopToBottom if width < required else box.LeftToRight)
 
     def expire_check(self):
         if self.sample.fingerprints and not self.sample.current():
@@ -133,6 +143,11 @@ class Versions(QtWidgets.QWidget):
 
     def update_buttons(self, *_):
         selected = self.selected()
+        self.items.setVisible(self.items.count() > 0)
+        lines = 5 if review.active() else min(24, max(6, 4 * self.items.count() + 1))
+        self.items.setMaximumHeight(lines * self.fontMetrics().height())
+        has_metrics = self.backends.get(selected) == "uipc.cuda"
+        self.checks.setVisible(bool(has_metrics or self.current or self.failures))
         self.history.setVisible(bool(self.failures))
         self.history.setEnabled(self.controller.phase != "capture")
         joint = selected in self.joints
@@ -145,12 +160,14 @@ class Versions(QtWidgets.QWidget):
         self.detach.setVisible(bound)
         self.detach.setEnabled(not self.controller.active)
         self.source.setText("本件输入" if bound else "输入")
-        self.cache.setText("本件缓存" if bound else "缓存")
+        version = self.labels.get(self.current, "")
+        label = "本件缓存" if bound else "缓存"
+        self.cache.setText((label + " " + version).rstrip())
         self.check.setText("核对所选两件" if joint else ("核对当前两件" if self.current in self.joints else "核对输入"))
         self.check.setEnabled((joint or self.current in self.backends) and not self.controller.active)
         self.browse.setEnabled(bool(selected))
         self.metrics.setText("查看联合间距…" if joint else "查看解算指标")
-        self.metrics.setVisible(self.backends.get(selected) == "uipc.cuda")
+        self.metrics.setVisible(has_metrics)
         self.metrics.setEnabled(not joint or self.controller.phase != "capture")
         enabled = bool(self.cache_node and cmds.objExists(self.cache_node)
                        and cmds.getAttr(self.cache_node + ".enabled"))
@@ -353,11 +370,14 @@ class Versions(QtWidgets.QWidget):
             if doc["backend"] == "uipc.cuda":
                 schema = doc["layers"]["memberSchema"] if joint else doc["schemaVersion"]
                 kind = ("联合" if joint else "解算") + (" MAS" if schema == 6 else " 对角")
-            title = "{} · {}    {} – {}\n{}".format(
+            # Keep the frame range together when the list wraps on a narrow dock.
+            title = "{} · {}  {}\u2060–\u2060{}\n{}".format(
                 label, kind, doc["startFrame"], doc["endFrame"], " · ".join(status))
             if joint:
                 title += "\n配对  " + partner
             item = QtWidgets.QListWidgetItem(title)
+            if relative == self.current:
+                item.setForeground(QtGui.QColor("#add9e6"))
             item.setToolTip(relative)
             if compatible:
                 item.setData(QtCore.Qt.UserRole, relative)

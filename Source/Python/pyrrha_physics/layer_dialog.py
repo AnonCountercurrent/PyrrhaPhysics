@@ -3,16 +3,13 @@ from PySide2 import QtCore, QtGui, QtWidgets
 from maya import cmds
 
 from . import layer_capture, layer_result, layer_scene, layer_start, scene
+from .appearance import role, section
 from .locate import handle, node_name
-from .widgets import button, combo, description, row
+from .widgets import button, combo, description, fields, row
 
 
 def heading(text):
-    label = description(text)
-    font = label.font()
-    font.setBold(True)
-    label.setFont(font)
-    return label
+    return role(description(text), "heading")
 
 
 def line():
@@ -43,7 +40,7 @@ class JointDialog(QtWidgets.QDialog):
         layout = QtWidgets.QVBoxLayout(self)
         layout.setContentsMargins(16, 14, 16, 14)
         layout.setSpacing(9)
-        layout.addWidget(heading("选择一起解算的两件布料"))
+        layout.addWidget(section("选择一起解算的两件布料"))
         self.primary = description()
         layout.addWidget(self.primary)
         self.peer = combo()
@@ -52,7 +49,7 @@ class JointDialog(QtWidgets.QDialog):
                 identity = layer_scene.uid(name)
                 self.options[identity] = handle(name)
                 self.peer.addItem(layer_scene.label(name), identity)
-        layout.addLayout(row(QtWidgets.QLabel("另一件"), self.peer))
+        layout.addLayout(fields(self, ("另一件", self.peer)))
         self.peer.currentIndexChanged.connect(self.reset)
         layout.addWidget(line())
         self.check = button("检查两件", self.inspect)
@@ -80,7 +77,7 @@ class JointDialog(QtWidgets.QDialog):
         layout.addWidget(self.status)
         layout.addWidget(line())
         layout.addWidget(description("衣件互相碰撞，共用一组碰撞体。解算后到缓存页挂载两件，当前回放保持不变。"))
-        self.start = button("联合解算", self.submit)
+        self.start = role(button("联合解算", self.submit), "primary")
         self.cancel = button("关闭", self.close)
         layout.addLayout(row(self.cancel, self.start))
         for btn in self.findChildren(QtWidgets.QPushButton):

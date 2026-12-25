@@ -2,7 +2,7 @@ param(
     [Parameter(Mandatory=$true)][string]$Project,
     [ValidateSet("1", "1.5", "2")][string]$Scale = "1",
     [switch]$Physics,
-    [ValidateSet("Full", "Layers", "LayerStart", "PairFailure", "CacheCompare", "StageCheck", "Tunic", "Constraints", "Rebind", "NativePaint", "Paint", "BrushScale", "Hem", "Report", "Failure", "Gap", "PressureLift", "Motion", "ContactView", "Environment", "Wrap", "WrapPaint", "Unbind", "Output", "Bake", "Atlas", "PoseFit", "Clip", "Maps", "Mapped", "MotionShade", "MotionFrames", "MotionNode", "MotionNumber", "MotionFilter", "MotionSeam", "Lighting", "Shading", "Sleeve", "SleeveSolve", "SleeveShade", "SleeveMotion", "SleeveCompare", "Cuff", "Resolution")][string]$Suite = "Full",
+    [ValidateSet("Full", "Appearance", "Layers", "LayerStart", "PairFailure", "CacheCompare", "StageCheck", "Tunic", "Constraints", "Rebind", "NativePaint", "Paint", "BrushScale", "Hem", "Report", "Failure", "Gap", "PressureLift", "Motion", "ContactView", "Environment", "Wrap", "WrapPaint", "Unbind", "Output", "Bake", "Atlas", "PoseFit", "Clip", "Maps", "Mapped", "MotionShade", "MotionFrames", "MotionNode", "MotionNumber", "MotionFilter", "MotionSeam", "Lighting", "Shading", "Sleeve", "SleeveSolve", "SleeveShade", "SleeveMotion", "SleeveCompare", "Cuff", "Resolution")][string]$Suite = "Full",
     [ValidatePattern('^(Tunic|PressPair|HemLift|Pressure|PressureLift|Checked|Wrap|Sleeve|SleeveSolve|SleeveFit|SleevePose|SleeveMotion|SleeveReceiver|SleeveMapped)_[0-9a-f]{12}$')][string]$Demo,
     [ValidatePattern('^[0-9a-f]{32}$')][string]$Snapshot,
     [ValidatePattern('^goals-[0-9a-f]{8}$')][string]$Review,

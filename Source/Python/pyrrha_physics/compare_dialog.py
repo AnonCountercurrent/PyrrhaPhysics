@@ -3,9 +3,10 @@ from maya import cmds
 from PySide2 import QtCore, QtWidgets
 
 from . import motion, scene
+from .appearance import role
 from .compare_plot import Plot
 from .compare_run import ERRORS, Pair, Review, STALE, require
-from .widgets import button, combo, description, row
+from .widgets import align_labels, button, combo, description, fields, row
 
 
 class CompareDialog(QtWidgets.QDialog):
@@ -27,6 +28,7 @@ class CompareDialog(QtWidgets.QDialog):
         layout = QtWidgets.QVBoxLayout(self)
         self.heading = description("A   当前挂载    {}    ·    {}".format(
             a.label(panel.labels[source.relative]), scene.current()))
+        role(self.heading, "section")
         self.heading.setToolTip(a.job)
         layout.addWidget(self.heading)
         self.choose = combo()
@@ -38,8 +40,7 @@ class CompareDialog(QtWidgets.QDialog):
         preferred = other_job or (selected.job if selected and selected.job in options else None)
         if preferred:
             self.choose.setCurrentIndex(self.choose.findData(preferred))
-        targets = row(QtWidgets.QLabel("B   对照版本"), self.choose)
-        targets.setStretch(1, 1)
+        targets = fields(self, ("B   对照版本", self.choose))
         layout.addLayout(targets)
         self.span = description()
         layout.addWidget(self.span)
@@ -51,10 +52,11 @@ class CompareDialog(QtWidgets.QDialog):
         self.threshold.setSuffix(" mm")
         self.threshold.setKeyboardTracking(False)
         self.threshold.setToolTip("统计位移严格大于该值的点。阈值仅用于比较，不影响求解。")
-        self.run = button("比较两版", self.start)
+        self.run = role(button("比较两版", self.start), "primary")
         self.stop = button("取消", self.cancel)
         self.stop.hide()
-        layout.addLayout(row(QtWidgets.QLabel("位移阈值"), self.threshold, self.run, self.stop))
+        threshold = fields(self, ("位移阈值", row(self.threshold, self.run, self.stop)))
+        layout.addLayout(threshold)
         self.note = description()
         layout.addWidget(self.note)
         self.plot = Plot()
@@ -65,14 +67,16 @@ class CompareDialog(QtWidgets.QDialog):
         self.frame.setPrefix("F")
         self.frame.setKeyboardTracking(False)
         self.frame.setAccessibleName("预览帧")
-        layout.addLayout(row(QtWidgets.QLabel("预览"), self.frame, self.first, self.worst))
+        preview = fields(self, ("预览帧", row(self.frame, self.first, self.worst)))
+        align_labels(targets, threshold, preview)
+        layout.addLayout(preview)
         self.detail = description()
         self.detail.setMinimumHeight(2*self.fontMetrics().height()+6)
         layout.addWidget(self.detail)
         self.jump = button("跳至预览帧", self.locate)
         self.pick = button("跳帧并选中最大偏差点", lambda: self.locate(True))
         layout.addLayout(row(self.jump, self.pick))
-        self.info = description()
+        self.info = role(description(), "note")
         layout.addWidget(self.info)
         for control in self.findChildren(QtWidgets.QPushButton):
             control.setAutoDefault(False)

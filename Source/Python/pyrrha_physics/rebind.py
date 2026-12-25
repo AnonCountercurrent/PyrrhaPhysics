@@ -6,6 +6,7 @@ from maya import cmds
 from PySide2 import QtCore, QtWidgets
 
 from . import paint, scene
+from .appearance import gap, role
 from .widgets import button, description, row
 
 
@@ -91,12 +92,14 @@ class BindingDialog(QtWidgets.QDialog):
         self.project = scene.project()
         layout = QtWidgets.QVBoxLayout(self)
         header = description("{} · 绑定帧 {:g}".format(node,data["bindFrame"]))
+        role(header, "section")
         header.setToolTip(node)
         layout.addWidget(header)
         self.source = description(summary(data))
         self.source.setToolTip(data.get("job",""))
         layout.addWidget(self.source)
         self.table = table = QtWidgets.QTableWidget(5,5)
+        layout.addWidget(table)
         table.setHorizontalHeaderLabels(["范围","点数","RMS (mm)","最大 (mm)","峰值点号"])
         table.setEditTriggers(QtWidgets.QAbstractItemView.NoEditTriggers)
         table.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectRows)
@@ -108,13 +111,16 @@ class BindingDialog(QtWidgets.QDialog):
                 if j:
                     item.setTextAlignment(QtCore.Qt.AlignVCenter|QtCore.Qt.AlignRight)
                 table.setItem(i,j,item)
+        table.ensurePolished()
         table.resizeColumnsToContents()
         table.horizontalHeader().setSectionResizeMode(QtWidgets.QHeaderView.Stretch)
         table.horizontalHeader().setMinimumSectionSize(max(76,self.fontMetrics().horizontalAdvance("更新后目标")+14))
-        table.resizeRowsToContents()
-        table.setMinimumHeight(2*table.rowHeight(0)+table.horizontalHeader().height())
-        table.setMaximumHeight(table.verticalHeader().length()+table.horizontalHeader().height()+8)
-        layout.addWidget(table,2)
+        # All five rows are single lines. Reserve their space even when the warning expands.
+        line = table.fontMetrics().height() + 2 * gap(table)
+        table.verticalHeader().setMinimumSectionSize(line)
+        table.verticalHeader().setDefaultSectionSize(line)
+        extra = table.horizontalHeader().sizeHint().height() + 2 * table.frameWidth()
+        table.setFixedHeight(extra + table.verticalHeader().length())
         info = QtWidgets.QScrollArea()
         info.setFrameShape(QtWidgets.QFrame.NoFrame)
         info.setWidgetResizable(True)
