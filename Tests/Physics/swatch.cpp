@@ -35,21 +35,24 @@ int wmain(int argc, wchar_t** argv)
     if(argc != 3 && argc != 4) return 1;
     const bool large = argc == 4;
     const std::wstring mode = large ? argv[3] : L"diagonal";
-    if(mode != L"diagonal" && mode != L"mas") return 1;
+    if(mode != L"diagonal" && mode != L"mas" && mode != L"drive") return 1;
     try
     {
         const auto modules = fs::absolute(argv[1]);
         const auto root = fs::absolute(argv[2]);
         if(!fs::create_directories(root)) throw std::runtime_error("Use a new probe directory");
-        // Exceed the split MAS threshold and leave both a partial partition
+        // Exceed both MAS thresholds and leave both a partial partition
         // and a partial block of scalar DOFs. Pin one full row for the large case.
-        const int width = large ? 183 : 17, depth = large ? 181 : 21, steps = large ? 8 : 36;
+        const int width = large ? 257 : 17, depth = large ? 257 : 21, steps = large ? 8 : 36;
         auto sheet = swatch(width, depth);
         if(large)
             for(int x = 1; x < width - 1; ++x) sheet.fixed.push_back(x);
         physics::Environment env;
         if(large) env.linearTolerance = 1e-7;
-        if(mode == L"mas") env.preconditioner = Preconditioner::mas;
+        if(mode != L"diagonal") env.preconditioner = Preconditioner::mas;
+        // The pre-grab interval has a drive stream with zero influence.
+        Drive drive;
+        if(mode == L"drive") drive = [](int, DriveField&) {};
         std::ofstream positions(root / "points.bin", std::ios::binary);
         positions.exceptions(std::ios::failbit | std::ios::badbit);
         auto file = std::ofstream(root / "steps.csv");
@@ -57,7 +60,7 @@ int wmain(int argc, wchar_t** argv)
         file << "step,iterations,seconds,fixed_error_m,center_drop_m,free_drop_m\n";
         double drop = 0, maxError = 0;
         int completed = 0;
-        physics::simulate(modules, root / "engine", sheet, 1.0 / 120, steps,
+        const auto runtime = physics::simulate(modules, root / "engine", sheet, 1.0 / 120, steps,
             [&](const physics::Step& step, const Positions& points) {
                 for(auto vertex : sheet.fixed)
                     for(unsigned axis = 0; axis < 3; ++axis)
@@ -75,11 +78,13 @@ int wmain(int argc, wchar_t** argv)
                      << ',' << drop << std::endl;
                 positions.write(reinterpret_cast<const char*>(points.data()), points.size()*sizeof(float));
                 completed = step.index;
-            }, {}, {}, {}, env);
+            }, {}, {}, drive, env);
+        if(large && runtime.linearIterations == 0)
+            throw std::runtime_error("The large sheet reported no linear iterations.");
         if(completed != steps || drop < 0.01 || maxError > 1e-6)
             throw std::runtime_error("Physical acceptance failed. Inspect steps.csv.");
         std::cout << "CUDA sheet accepted: steps=" << completed << " fixed_error_m=" << maxError
-                  << " free_drop_m=" << drop << '\n';
+                  << " linear_iterations=" << runtime.linearIterations << " free_drop_m=" << drop << '\n';
         return 0;
     }
     catch(const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }

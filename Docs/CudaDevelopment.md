@@ -51,7 +51,7 @@ A default build tests capture of a physical job without launching CUDA.
 ## CUDA linear solver build
 
 By default, the SDK build applies [UipcCuda.patch](../cmake/UipcCuda.patch)
-to three files copied from [libuipc v1.0.1](https://github.com/spiriMirror/libuipc/tree/94ada6c6bf6d8c496276aa2b3561d457eda4c64a).
+to five CUDA source files and one header copied from [libuipc v1.0.1](https://github.com/spiriMirror/libuipc/tree/94ada6c6bf6d8c496276aa2b3561d457eda4c64a).
 The patched files and device link stay under `build/uipc`. The source
 checkout stays clean. The copies retain the original headers and mark the
 changes. Keep the upstream [license](../Source/CPP/ThirdParty/libuipc/LICENSE)
@@ -67,25 +67,48 @@ buffer addresses, so growing a buffer invalidates the capture.
 With at least 32,768 mapped slots including padding, MAS updates the
 partitioned degrees of freedom in vertex order and then gathers the
 residual on the same stream. Unpartitioned vertices still use the final
-diagonal pass. The small-system path, floating-point types, tolerances and
-iteration limits stay unchanged. Recheck all three assumptions and the
-device link when updating libuipc.
+diagonal pass. Floating-point types and iteration limits stay unchanged.
+
+For more than 65,536 FEM vertices without a drive stream, MAS scales
+the additive corrections as defined in [UipcMas.cuh.in](../cmake/UipcMas.cuh.in).
+The fine level keeps weight 1. The next levels use 0.75, 0.375 and 0.25,
+with 0.25 on any deeper levels. Both the initial application and each
+fused update use these fixed weights. Count actual FEM vertices, including
+fixed collider vertices, before adding partition padding.
+
+If a job includes a cloth drive stream, the worker tags its cloth geometry
+with `pyrrha_unit_mas` for the entire solve. This preserves unit weights and
+the requested stopping target from the first step, even when the grab begins
+later in the shot. Animated colliders alone do not set this marker. The
+marker is local to this simulation and does not change the capture format.
+
+The PCG stopping test measures a preconditioned residual. For these large
+MAS solves the forward solver multiplies the requested relative target by
+0.8 (1e-7 becomes 8e-8). Explicit per-solve overrides take precedence.
+The threshold, coefficients and margin are empirical. The same input can
+produce different Newton histories, nearest contact faces and positions.
+Compare full trajectories and contact margins when validating a new shot.
+When upgrading the SDK, verify the FEM-only mapping of three scalar degrees
+of freedom per vertex, both MAS passes, the graph key and the device link.
 
 Use a full SDK build once to pick up the changes. `-UseBuiltSdk` keeps the
 currently built backend. For an existing matching development build, the
 following commands reconfigure and link just the backend and its dependencies.
-Set `PYRRHA_STOCK_CUDA` to `ON` for an upstream control run, or use
-`-StockCuda` with a full SDK build. Close any running solver processes first.
+Set `PYRRHA_WEIGHTED_MAS` to `OFF` to keep the assembly and memory changes
+with the previous unit weights and forward tolerance. Use `-UnweightedMas`
+for that configuration in a full SDK build. For an upstream control run,
+set `PYRRHA_STOCK_CUDA` to `ON` or use `-StockCuda` in a full build.
+Close any running solver processes first.
 
 ```powershell
-cmake -S Source/CPP/ThirdParty/libuipc -B build/uipc "-DCMAKE_PROJECT_uipc_INCLUDE:FILEPATH=$PWD/cmake/UipcCuda.cmake" -DPYRRHA_STOCK_CUDA:BOOL=OFF
+cmake -S Source/CPP/ThirdParty/libuipc -B build/uipc "-DCMAKE_PROJECT_uipc_INCLUDE:FILEPATH=$PWD/cmake/UipcCuda.cmake" -DPYRRHA_STOCK_CUDA:BOOL=OFF -DPYRRHA_WEIGHTED_MAS:BOOL=ON
 cmake --build build/uipc --config Release --target cuda --parallel 4
 pwsh -NoProfile -File Tools/Build-Cuda.ps1 -UseBuiltSdk -Stage
 ```
 
 The `physics.large_pcg` test compares every coordinate over eight steps on
-a 183 by 181 sheet pinned along one edge. It runs both diagonal and MAS
-preconditioning in fresh processes with a linear tolerance of 1e-7.
+a 257 by 257 sheet pinned along one edge. It runs both diagonal and MAS
+preconditioning in fresh processes with a requested linear tolerance of 1e-7.
 For performance comparisons use the same capture twice, isolate forward
 time from setup and check for unusually long steps under GPU memory pressure.
 
@@ -136,8 +159,12 @@ python -B Tests/Physics/replay.py build/physics/Release/PyrrhaReplayProbe.exe bu
 ```
 
 Use `seconds` in `summary.json` to compare process times, excluding Maya
-capture and publication. The `advance` and `checks` columns in `timings.csv`
-can overlap. For large single garments with colliders, the worker can check
+capture and publication. In `timings.csv`, `linear_iterations` counts linear
+solver iterations across all Newton solves in the capture. The `iterations`
+column in `steps.csv` counts Newton iterations per substep. The `advance`
+and `checks` times can overlap.
+
+For large single garments with colliders, the worker can check
 one intermediate sample while the GPU advances the next step. It joins that
 check before accepting the next sample. Startup diagnostics, whole frames
 and layer callbacks stay synchronous. The same contact and convergence

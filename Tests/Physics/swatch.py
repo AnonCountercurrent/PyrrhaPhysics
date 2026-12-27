@@ -55,13 +55,16 @@ def run(executable, sdk, destination, mode=None):
 def compare_large(executable, sdk, destination):
     # Run the same implicit steps with independent preconditioners. Include
     # every coordinate, even in the tail of the final CUDA thread block.
-    reference, candidate = (array("f", run(executable, sdk, destination, mode).read_bytes())
-                            for mode in ("diagonal", "mas"))
-    assert len(reference) == len(candidate) == 8 * 183 * 181 * 3
-    assert all(math.isfinite(x) for values in (reference, candidate) for x in values)
-    error = max(abs(a - b) for a, b in zip(reference, candidate))
-    print("Maximum coordinate difference (m)", error)
-    assert error < 1e-5
+    reference = array("f", run(executable, sdk, destination, "diagonal").read_bytes())
+    assert len(reference) == 8 * 257 * 257 * 3
+    assert all(math.isfinite(x) for x in reference)
+    for mode in ("mas", "drive"):
+        candidate = array("f", run(executable, sdk, destination, mode).read_bytes())
+        assert len(candidate) == len(reference)
+        assert all(math.isfinite(x) for x in candidate)
+        error = max(abs(a - b) for a, b in zip(reference, candidate))
+        print(mode, "maximum coordinate difference (m)", error)
+        assert error < 1e-5
 
 
 if __name__ == "__main__":

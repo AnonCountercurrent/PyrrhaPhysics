@@ -84,11 +84,29 @@
 --- a/finite_element/mas_preconditioner_engine.cu
 +++ b/finite_element/mas_preconditioner_engine.cu
 @@ -1,3 +1,4 @@
-+// Modified by PyrrhaPhysics to coalesce large partitioned PCG updates.
++// Modified by PyrrhaPhysics to coalesce PCG updates and weight deep MAS hierarchies.
  /*
   * NVIDIA contributions: partition-aware MAS direct-store, vector passes and
   * reference fallbacks; cluster-Hessian clears by memset, prepared beside the
-@@ -1241,6 +1242,30 @@
+@@ -29,7 +30,7 @@
+  * limitations under the License.
+  */
+
+-#include <finite_element/mas_preconditioner_engine.h>
++#include "mas_preconditioner_engine.h"
+ #include <cuda_tool/cub.h>
+ #include <cuda_tool/cuda_tool.h>
+ #include <uipc/common/log.h>
+@@ -40,6 +41,8 @@
+ #include <fstream>
+ #include <utility>
+ #include <vector>
++
++#include "../UipcMas.cuh"
+
+ namespace uipc::backend::cuda
+ {
+@@ -1241,6 +1244,30 @@
                    && MAS_RESTRICT_BLOCKSIZE <= DEFAULT_BLOCKSIZE);
      static_assert(MAS_RESTRICT_BLOCKSIZE / BANKSIZE <= 32);
 
@@ -119,7 +137,36 @@
      template <bool UpdateXR>
      __global__ void MASPreconditionerEngine_build_multi_level_R_kernel(
          cuda_tool::DenseVectorView<Float>      X_view,
-@@ -1649,7 +1674,7 @@
+@@ -1603,6 +1630,7 @@
+         cuda_tool::CBufferView<Matrix3x3>  unpart_diag_inv,
+         cuda_tool::CDense<IndexT>          converged,
+         int                                level_num,
++        bool                               weighted,
+         int                                n)
+     {
+         using namespace cuda_tool;
+@@ -1628,18 +1656,13 @@
+         // Start with the fine-level solution
+         float3 cz = multi_lz(rdx);
+
+-        // Pure injection prolongation: sum coarse Z contributions directly,
+-        // matching StiffGIPC's __collectFinalZ_new (no scaling).
+-        // The Galerkin coarsening (H_coarse = R H R^T) is consistent with
+-        // the summation restriction, so no additional scaling is needed.
++        // The initial z and the fused PCG pass must use identical weights.
+         LevelTable table = coarse_table(idx);
+         for(int l = 1; l < level_num; l++)
+         {
+             int    node = table.index[l - 1];
+             float3 val  = multi_lz(node);
+-            cz.x += val.x;
+-            cz.y += val.y;
+-            cz.z += val.z;
++            pyrrha_mas::add_coarse(cz, val, l, weighted);
+         }
+
+         auto seg = Z_view.segment<3>(3 * idx);
+@@ -1649,7 +1672,7 @@
      }
 
      // Prolongation and r^T z of the fused PCG step. Partitioned vertices hold
@@ -128,7 +175,34 @@
      // an unpartitioned vertex, so with a diagonal fallback (non-empty
      // unpart_diag_inv) its x/r update and z = D^{-1} r happen here.
      constexpr int MAS_COLLECT_DOT_BLOCKSIZE = 128;
-@@ -2494,7 +2519,16 @@
+@@ -1669,6 +1692,7 @@
+         cuda_tool::Dense<Float>            rz_new,
+         cuda_tool::CDense<IndexT>          converged,
+         int                                level_num,
++        bool                               weighted,
+         int                                n)
+     {
+         using BlockReduce = cub::BlockReduce<Float, MAS_COLLECT_DOT_BLOCKSIZE>;
+@@ -1735,9 +1759,7 @@
+                 for(int l = 1; l < level_num; ++l)
+                 {
+                     const float3 val = multi_lz(table.index[l - 1]);
+-                    cz.x += val.x;
+-                    cz.y += val.y;
+-                    cz.z += val.z;
++                    pyrrha_mas::add_coarse(cz, val, l, weighted);
+                 }
+
+                 auto        z  = Z_view.segment<3>(3 * idx);
+@@ -2407,6 +2429,7 @@
+         unpart_diag_inv,
+         converged.cviewer(),
+         level_num,
++        m_weighted,
+         N);
+ }
+
+@@ -2494,7 +2517,16 @@
 
      // every vertex unpartitioned: no hierarchy to restrict into (the
      // diagonal fallback below still serves them)
@@ -146,3 +220,95 @@
      {
          const int build_blocks =
              (m_total_map_nodes + MAS_RESTRICT_BLOCKSIZE - 1) / MAS_RESTRICT_BLOCKSIZE;
+@@ -2538,6 +2570,7 @@
+         rz_new.viewer(),
+         converged.cviewer(),
+         level_num,
++        m_weighted,
+         m_total_nodes);
+ }
+
+--- a/finite_element/mas_preconditioner_engine.h
++++ b/finite_element/mas_preconditioner_engine.h
+@@ -1,3 +1,4 @@
++// Modified by PyrrhaPhysics to keep the weighting mode local to each preconditioner.
+ /*
+  * NVIDIA contributions: interfaces and state supporting MAS direct-store and
+  * vector-pass specializations, the prepared cluster clear, the symmetric-sweep
+@@ -232,7 +233,10 @@
+                          cuda_tool::CDenseVectorView<Float> R      = {},
+                          cuda_tool::CBufferView<Matrix3x3> unpart_diag_inv = {});
+
++    void set_weighted(bool enable) { m_weighted = enable; }
++
+   private:
++    bool m_weighted = false;
+     friend class MASPreconditionerEngineTestAccess;
+
+     // Clusters of level 0, and of the empty banks after it (m_level1_begin)
+--- a/finite_element/fem_mas_preconditioner.cu
++++ b/finite_element/fem_mas_preconditioner.cu
+@@ -1,3 +1,4 @@
++// Modified by PyrrhaPhysics to select MAS weights per scene.
+ /*
+  * NVIDIA contributions: direct-store output and specialized vector passes for
+  * the supported MAS layout; the fused WHILE-loop step with the diagonal
+@@ -33,7 +34,7 @@
+ #include <linear_system/global_linear_system.h>
+ #include <finite_element/fem_linear_subsystem.h>
+ #include <global_geometry/global_vertex_manager.h>
+-#include <finite_element/mas_preconditioner_engine.h>
++#include "mas_preconditioner_engine.h"
+ #include <uipc/builtin/attribute_name.h>
+ #include <uipc/geometry/simplicial_complex.h>
+ #include <uipc/geometry/utils/mesh_partition.h>
+@@ -42,6 +43,8 @@
+ #include <sim_engine.h>
+ #include <set>
+ #include <memory>
++
++#include "../UipcMas.cuh"
+
+ namespace uipc::backend::cuda
+ {
+@@ -158,6 +161,8 @@
+         if(vert_num == 0)
+             return;
+
++        engine.set_weighted(pyrrha_mas::use_weights(vert_num, world().scene()));
++
+         // ---- 1. Build vertex adjacency from element connectivity ----
+
+         std::vector<std::set<unsigned int>> vert_neighbors(vert_num);
+--- a/linear_system/linear_fused_pcg.cu
++++ b/linear_system/linear_fused_pcg.cu
+@@ -1,3 +1,4 @@
++// Modified by PyrrhaPhysics to tighten the forward weighted MAS stopping target.
+ /*
+  * NVIDIA contributions: fused iteration kernels, convergence/direction-state
+  * publication, ping-pong workspaces and CUDA Graph lifecycle integration; the
+@@ -38,6 +39,8 @@
+ #include <algorithm>
+ #include <limits>
+ #include <optional>
++#include "../UipcMas.cuh"
++
+ namespace uipc::backend::cuda
+ {
+ namespace
+@@ -578,6 +581,15 @@
+     auto b = info.b();
+
+     auto N = x.size();
++    if(pyrrha_mas::use_weights(N / 3, world().scene()) && info.tolerance_override() <= 0)
++    {
++        auto mas = world().scene().config().find<std::string>("linear_system/fem_preconditioner");
++        if(mas && mas->view()[0] == "mas")
++        {
++            restore.active = true;
++            global_tol_rate *= pyrrha_mas::tolerance_factor;
++        }
++    }
+     if(r.capacity() < N)
+     {
+         auto M = reserve_ratio * N;

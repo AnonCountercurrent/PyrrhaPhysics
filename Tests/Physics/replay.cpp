@@ -35,9 +35,10 @@ int wmain(int argc, wchar_t** argv)
         poses.close();
         std::ofstream times(root/"timings.csv");
         times.exceptions(std::ios::badbit | std::ios::failbit);
-        times << "preflight,setup,advance,checks\n" << std::setprecision(10)
+        times << "preflight,setup,advance,checks,linear_iterations\n" << std::setprecision(10)
               << timing.preflight << ',' << timing.engine.setup << ','
-              << timing.engine.advance << ',' << timing.checks << '\n';
+              << timing.engine.advance << ',' << timing.checks << ','
+              << timing.engine.linearIterations << '\n';
         times.close();
         if(count != job.spec.frames()) throw std::runtime_error("Wrong frame count");
         return 0;

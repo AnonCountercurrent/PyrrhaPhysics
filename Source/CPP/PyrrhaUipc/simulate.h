@@ -3,6 +3,8 @@
 #include <pyrrha/drive.h>
 #include <pyrrha/job.h>
 
+#include <cstdint>
+
 namespace pyrrha::physics
 {
 enum class FitStage { support, factorize, project, complete };
@@ -67,6 +69,7 @@ struct Runtime
 {
     double setup = 0;
     double advance = 0;
+    std::uint64_t linearIterations = 0;
 };
 
 // One engine and one world per independent worker job. All positions are in metres.

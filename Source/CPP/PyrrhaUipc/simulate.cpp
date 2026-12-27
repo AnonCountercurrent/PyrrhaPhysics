@@ -232,6 +232,9 @@ Runtime simulate(const fs::path& modules, const fs::path& workspace,
         if(!std::isfinite(sheet.driveFrequency) || sheet.driveFrequency <= 0)
             throw std::invalid_argument("Invalid soft target frequency");
         goals.resize(sheet.rest.size() / 3);
+        // Contact branches can diverge before the first nonzero grab sample.
+        // Use the original MAS weights for the entire driven trajectory.
+        mesh.meta().create<IndexT>("pyrrha_unit_mas", 1);
         constitution::SoftPositionConstraint().apply_to(mesh, 1.0);
     }
     if(prestress)
@@ -380,6 +383,7 @@ Runtime simulate(const fs::path& modules, const fs::path& workspace,
             || !stats.at("completed").get<bool>() || !stats.at("converged").get<bool>()
             || stats.at("hit_newton_limit").get<bool>() || stats.at("hit_line_search_limit").get<bool>())
             throw std::runtime_error("CUDA convergence failure: " + stats.dump());
+        timing.linearIterations += stats.at("linear_solver_iterations").get<std::uint64_t>();
         if((drive || prestress) && drivenStep != i)
             throw std::runtime_error("Sheet targets were not applied on this step.");
         readPoints(slot, xyz);
