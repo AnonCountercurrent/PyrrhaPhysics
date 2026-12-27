@@ -21,14 +21,19 @@ def environment():
     executable = root / "PyrrhaCudaWorker.exe"
     if not executable.is_file():
         raise RuntimeError(tr("CUDA Worker 未安装。诊断与缓存回放仍可用。"))
-    paths = [Path(p) for p in (root / "runtime.txt").read_text(encoding="utf-8").splitlines() if p]
-    if len(paths) != 3 or any(not p.is_absolute() or not p.is_dir() for p in paths):
-        raise RuntimeError(tr("CUDA 运行目录无效，请检查 Worker 安装。"))
+    # Only developer installations reference an external SDK. A portable
+    # installation keeps native DLLs beside the worker, private to its process.
+    paths = [root]
+    manifest = root / "runtime.txt"
+    if manifest.is_file():
+        paths = [Path(p) for p in manifest.read_text(encoding="utf-8").splitlines() if p]
+        if len(paths) != 3 or any(not p.is_absolute() or not p.is_dir() for p in paths):
+            raise RuntimeError(tr("CUDA 运行目录无效，请检查 Worker 安装。"))
+        if (paths[2] / "x64").is_dir():
+            paths.insert(2, paths[2] / "x64")
     for module in ("uipc_core", "uipc_geometry", "uipc_constitution", "uipc_backend_cuda"):
         if not (paths[0] / (module + ".dll")).is_file():
             raise RuntimeError(tr("缺少原生模块 ") + module)
-    if (paths[2] / "x64").is_dir():
-        paths.insert(2, paths[2] / "x64")
     env = QtCore.QProcessEnvironment.systemEnvironment()
     windows = Path(env.value("SystemRoot"))
     paths.extend((windows / "System32", windows))
