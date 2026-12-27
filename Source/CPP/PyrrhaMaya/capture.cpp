@@ -87,8 +87,9 @@ class Session
         if(!(message & mask)) return;
         auto attr = edited.attribute();
         if(!self.advancing || attr == Solver::gravity || attr == Solver::substeps
-           || attr == Solver::preconditioner
-           || attr == Cloth::selfContact || attr == ColliderNode::friction || attr == ColliderNode::enabled
+           || attr == Solver::preconditioner || attr == Cloth::initialization
+           || attr == Cloth::selfContact || attr == ColliderNode::selfContact
+           || attr == ColliderNode::friction || attr == ColliderNode::enabled
            || attr == ColliderNode::radius || attr == ColliderNode::strength)
             self.changed = true;
     }

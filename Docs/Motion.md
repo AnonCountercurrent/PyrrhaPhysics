@@ -8,29 +8,38 @@ Check the rig, body contact, collisions, fold directions and silhouette separate
 
 ## Checking motion in Maya 2022
 
-1. In **Pyrrha → Physics Manager → 缓存**, mount a result. Enable cache
-   playback, go to a frame inside that result and choose **当前缓存停稳检查…**.
+1. In **Pyrrha → Physics Manager → Cache**, mount a result. Enable cache
+   playback, go to a frame inside that result and choose **Settling…**.
    The dialog follows the mounted result even if another row is highlighted.
    Compare inputs separately if your animation or solver settings changed.
 2. Set the first frame to the start of the hold, the last frame to the
    observation endpoint, and choose the number of frame intervals in the
    window. A span of 12 at 30 fps observes 0.4 seconds.
 3. Optionally select vertices on the **simulation output** in Maya, then check
-   **同时检查所选输出顶点**. The region is captured at launch. The original
+   **Also check selected output vertices**. The region is captured at launch. The original
    skinned mesh and a display wrap may have different point identities.
-4. Choose **开始检查**. The CPU process checks the full stream first. Closing
-   the window or pressing **取消检查** requests cancellation. A successful
+4. Choose **Run check**. The CPU process checks the full stream first. Closing
+   the window or pressing **Cancel check** requests cancellation. A successful
    report shows both a last-window result and the observed sequence of passes
    and returns. Blue frame entries are navigable.
-5. Select an event in either column and choose **跳帧并选点**. The left and
+5. Select an event in either column and choose **Go to vertex**. The left and
    right arrows switch columns. To move the playhead without replacing the
-   selection, choose a passing range and **定位帧**. This goes to the last
+   selection, choose a passing range and **Go to frame**. This goes to the last
    end frame of that range. Switching cache, project, FPS, garment or scene
    invalidates the dialog. Open a new check after those changes.
 
 Reading the report leaves the scene time and component selection alone.
 A quiet suffix can be followed by fresh activity in a longer simulation.
 This tool only describes the frames already available.
+
+For a [sag-free start](SagFree.md), include the entire static take and
+check **Max P95 from start** and **Peak from start**. A garment can slip
+early and then settle far from its starting pose. The reference stays at
+the first stored frame even if you start the review later. For a cuff or
+an elbow, select the same material vertices on the output. Both columns
+include every vertex in their scope, including any fixed points. Select
+only free vertices if the region should exclude pins. Movement of the body
+itself counts as displacement. Use the window test for a hold after motion.
 
 ## Running a review
 
@@ -109,7 +118,15 @@ the per-frame displacements by FPS gives mean speeds over each interval.
 - `worst` gives the largest single displacement anywhere in the range.
   `tail.peak` is restricted to the last window. Events identify the arrival
   frame and vertex. Equal maxima prefer the earliest frame, then lowest index.
+- `fromFirst.reference` is the first cached frame. For each reviewed frame,
+  compare each world position to the corresponding reference position.
+  `maxP95Mm`, `p95Frame` and `endP95Mm` give the largest frame P95, its
+  frame and the P95 at the requested end. `peak` is the largest Euclidean
+  offset. `drop` and `rise` are unsigned distances along negative and
+  positive world Y respectively. Each event contains `frame`, `vertex`
+  and `mm`. A direction that never occurs has a null event. These cumulative
+  measurements are independent of the window thresholds and pass counts.
 
-The 64 MiB history budget covers retained old positions only. The active
-frames, quantile scratch space, request, manifest, hashes and running maxima
+The 64 MiB history budget covers retained old positions only. The reference,
+active frames, quantile scratch space, request, manifest, hashes and running maxima
 also use memory. Longer spans reread and verify the departing frame.

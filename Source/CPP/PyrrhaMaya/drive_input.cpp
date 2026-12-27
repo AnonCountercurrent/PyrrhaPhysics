@@ -12,10 +12,16 @@
 
 namespace pyrrha::maya
 {
-namespace
+double driveStrength(const Binding& binding)
 {
-double strength(const Binding& binding)
-{
+    // A muted constraint still captures its binding, weights and target samples.
+    // It must produce exactly the same input as a constant zero strength.
+    if(binding.strength == Constraint::strength)
+    {
+        bool muted;
+        check(MPlug(binding.node, Constraint::muteStrength).getValue(muted), "Read constraint mute");
+        if(muted) return 0.0;
+    }
     double value;
     check(MPlug(binding.node, binding.strength).getValue(value), "Read drive strength");
     if(!(value >= 0 && value <= 1))
@@ -23,6 +29,8 @@ double strength(const Binding& binding)
     return value;
 }
 
+namespace
+{
 void requireIndependent(const Binding& binding)
 {
     MPlug plug(binding.node, binding.strength);
@@ -121,7 +129,7 @@ std::vector<Binding> readDrives(Spec& spec, const Network& n, const Indices& top
             binding.node = node;
             binding.strength = channel.followsInput() ? Cloth::followStrength : Constraint::strength;
             requireIndependent(binding);
-            strength(binding);
+            driveStrength(binding);
             for(unsigned i = 0; i < weights.length(); ++i)
             {
                 if(!weights[i]) continue;
@@ -154,7 +162,7 @@ DriveSample sampleDrives(const std::vector<Binding>& bindings, const Positions& 
     {
         try
         {
-            sample.strengths.push_back(static_cast<float>(strength(b)));
+            sample.strengths.push_back(static_cast<float>(driveStrength(b)));
             if(b.strength == Cloth::followStrength)
             {
                 for(auto id : b.indices)

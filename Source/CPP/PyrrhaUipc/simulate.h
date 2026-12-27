@@ -5,6 +5,9 @@
 
 namespace pyrrha::physics
 {
+enum class FitStage { support, factorize, project, complete };
+using FitProgress = std::function<void(FitStage, int, int)>;
+
 struct Environment
 {
     double gravityY = defaultGravityY;
@@ -12,7 +15,14 @@ struct Environment
     double velocityTolerance = pyrrha::velocityTolerance;
     double linearTolerance = legacyLinearTolerance;
     int minimumIterations = 0;
+    int maximumIterations = 100;
     Preconditioner preconditioner = Preconditioner::diagonal;
+    bool sagFree = false;
+    bool laggedMembrane = false; // only to rerun sag-free-v1 captures
+    double animatedColliderStrainRate = 100.0;
+    int recordStartSteps = 0;
+    std::string inputHash;
+    FitProgress fitProgress;
 };
 
 struct Sheet
@@ -25,6 +35,9 @@ struct Sheet
     double density = 200.0;
     double radius = 0.0005;
     double driveFrequency = defaultDriveFrequency; // full-strength angular frequency in rad/s
+    // Optional known material geometry for native reference experiments.
+    // Initial positions, pinned coordinates and lumped masses stay at rest.
+    Positions reference;
 };
 
 // A missing target function denotes an ordinary simulated (or fixed) mesh.
@@ -34,6 +47,7 @@ struct Body
     double strength = 1000;
     std::function<Positions(int)> target;
     double friction = defaultFriction; // only the fabric-to-body pair
+    bool selfContact = true;
 };
 
 using BodyState = ContactFrame;

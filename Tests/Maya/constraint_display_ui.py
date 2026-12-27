@@ -111,6 +111,15 @@ def checks(root, log, screenshot):
     coincident = capture("coincident")
     assert color(coincident, 18, 2) == yellow and not dash_edges(coincident)
     log("Pin stayed at the world binding with a dashed link to the moving vertex")
+    cmds.setAttr(pin + ".muteStrength", True)
+    yield 650
+    paused = capture("paused")
+    assert cmds.getAttr(pin + ".strength") == 1
+    assert color(paused, 2, 2) == red
+    assert color(paused, 18, 2) == color(paused, 11, 10)
+    cmds.undo()
+    yield 650
+    assert color(capture("active"), 18, 2) == yellow
     panel.tabs.setCurrentIndex(panel.SIMULATION)
     cmds.playbackOptions(minTime=1, maxTime=9, loop="once")
     cmds.currentTime(1)

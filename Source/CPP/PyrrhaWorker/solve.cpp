@@ -21,6 +21,15 @@ physics::Environment settings(const Job& job)
     options.gravityY = p.gravityY;
     options.selfContact = p.selfContact;
     options.preconditioner = p.preconditioner;
+    options.sagFree = p.hasPrestress();
+    options.laggedMembrane = p.initialization == Initialization::laggedSagFree;
+    options.animatedColliderStrainRate = p.animatedColliderStrainRate();
+    if(p.initialization != Initialization::rest)
+    {
+        options.maximumIterations = contactStartNewtonLimit;
+        options.recordStartSteps = p.substeps;
+        options.inputHash = job.inputHash;
+    }
     options.linearTolerance = p.legacy ? legacyLinearTolerance : linearTolerance;
     return options;
 }

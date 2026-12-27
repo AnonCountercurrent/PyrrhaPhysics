@@ -14,10 +14,14 @@ struct HoldRange
 
 struct Movement
 {
-    int frame = 0; // target frame of this step
+    int frame = 0;
     std::uint32_t vertex = 0;
     double mm = 0;
 };
+
+// Same convention for solver probes and published-cache review. Partitions
+// the input vector in place. Callers may reuse its storage on the next step.
+double percentile95(std::vector<double>& values);
 
 // Pointwise displacement at the same integer frame in two published versions.
 struct PositionDifference
@@ -51,6 +55,14 @@ struct HoldWindow
 
 struct EndRange { int first = 0, last = 0; };
 
+struct InitialDisplacement
+{
+    int reference = 0, percentileFrame = 0;
+    double maxP95Mm = 0, endP95Mm = 0;
+    Movement peak;
+    std::optional<Movement> drop, rise;
+};
+
 struct HoldReport
 {
     std::uint32_t vertices = 0;
@@ -59,6 +71,7 @@ struct HoldReport
     std::optional<Movement> lastOverPeak;
     Movement worst;
     HoldWindow tail;
+    InitialDisplacement fromFirst;
     // Retain the most recent 64 runs. Report the total even when truncated.
     std::deque<EndRange> passingEnds;
     bool twoWindows = false;

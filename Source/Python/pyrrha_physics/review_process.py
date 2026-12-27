@@ -4,6 +4,7 @@ from pathlib import Path
 
 from PySide2 import QtCore
 
+from .i18n import tr
 from . import worker_path
 
 ERRORS = (KeyError, IndexError, OSError, TypeError, ValueError, RuntimeError, OverflowError, AttributeError, RecursionError)
@@ -12,8 +13,14 @@ ERRORS = (KeyError, IndexError, OSError, TypeError, ValueError, RuntimeError, Ov
 class ReadOnlyReview(QtCore.QObject):
     live = set()
     limit = 65536
-    invalid = "无法完成检查，请核对缓存文件和版本。"
-    verifying = "正在校验全部缓存帧…"
+
+    @property
+    def invalid(self):
+        return tr("无法完成检查，请核对缓存文件和版本。")
+
+    @property
+    def verifying(self):
+        return tr("正在校验全部缓存帧…")
 
     def payload(self):
         return b""
@@ -49,13 +56,13 @@ class ReadOnlyReview(QtCore.QObject):
     def start(self):
         tool = worker_path().with_name("PyrrhaReviewWorker.exe")
         if self.temp is not None:
-            raise RuntimeError("请创建新的检查任务。")
+            raise RuntimeError(tr("请创建新的检查任务。"))
         if not tool.is_file():
-            raise RuntimeError("请安装与本模块配套的 PyrrhaReviewWorker。")
+            raise RuntimeError(tr("请安装与本模块配套的 PyrrhaReviewWorker。"))
         payload = self.payload()
         self.temp = QtCore.QTemporaryDir()
         if not self.temp.isValid():
-            raise OSError("无法创建独立的取消目录。")
+            raise OSError(tr("无法创建独立的取消目录。"))
         self.marker = Path(self.temp.path())/"cancel"
         self.active = True
         self.live.add(self)
@@ -64,7 +71,7 @@ class ReadOnlyReview(QtCore.QObject):
                                       "--cancel-file",str(self.marker)])
         if self.active:
             if payload and self.process.write(payload)!=len(payload):
-                self.error = "发送检查参数失败。"
+                self.error = tr("发送检查参数失败。")
                 self.process.kill()
             self.process.closeWriteChannel()
 
@@ -79,7 +86,7 @@ class ReadOnlyReview(QtCore.QObject):
 
     def _error(self,code):
         if code==QtCore.QProcess.FailedToStart:
-            self.error = "无法启动检查，请检查工具安装。"
+            self.error = tr("无法启动检查，请检查工具安装。")
             self._end(-1,QtCore.QProcess.CrashExit)
 
     def _read(self):
@@ -98,7 +105,7 @@ class ReadOnlyReview(QtCore.QObject):
             if len(self.buffer)>self.limit:
                 raise ValueError()
         except ERRORS:
-            self.error = "复核工具返回了无法识别的数据。"
+            self.error = tr("复核工具返回了无法识别的数据。")
             self.process.kill()
 
     def _end(self,code,status):
@@ -111,7 +118,7 @@ class ReadOnlyReview(QtCore.QObject):
         self.live.discard(self)
         result = self.final or {}
         if self.stopping or (code==2 and result.get("phase")=="cancelled"):
-            self.finished.emit("已取消检查。",None)
+            self.finished.emit(tr("已取消检查。"),None)
             return
         if not self.error:
             try:
@@ -121,5 +128,5 @@ class ReadOnlyReview(QtCore.QObject):
                 self.validate(result)
                 self.source.verify()
             except ERRORS as exc:
-                self.error = str(exc) or "无法读取检查结果。"
+                self.error = str(exc) or tr("无法读取检查结果。")
         self.finished.emit(self.error,None if self.error else result)

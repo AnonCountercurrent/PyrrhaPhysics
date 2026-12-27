@@ -207,11 +207,24 @@ class SurfaceTree
         return index;
     }
 
+    struct Search
+    {
+        std::size_t i, j;
+        double best2;
+        Clearance pair;
+    };
+
     void nearest(const SurfaceTree& other, std::size_t i, std::size_t j,
-                 double& best2, Clearance& pair) const
+                 double& best2, Clearance& pair,
+                 std::vector<Search>* tasks = nullptr, int depth = 0) const
     {
         const auto& a = nodes[i];
         const auto& b = other.nodes[j];
+        if(tasks && depth == 0)
+        {
+            tasks->push_back({i,j,best2,pair});
+            return;
+        }
         if(!a.left && !b.left)
         {
             const auto first = order[a.begin], second = other.order[b.begin];
@@ -240,9 +253,9 @@ class SurfaceTree
             std::swap(near2, far2);
         }
         if(near2 < best2)
-            nearest(other, splitFirst ? left : i, splitFirst ? j : left, best2, pair);
+            nearest(other, splitFirst ? left : i, splitFirst ? j : left, best2, pair,tasks,depth-1);
         if(far2 < best2)
-            nearest(other, splitFirst ? right : i, splitFirst ? j : right, best2, pair);
+            nearest(other, splitFirst ? right : i, splitFirst ? j : right, best2, pair,tasks,depth-1);
     }
 
 public:
@@ -289,6 +302,8 @@ public:
         result.distance = std::sqrt(best2);
         return result;
     }
+
+    Clearance partitionedDistance(const SurfaceTree& other) const;
 
     template<class Visitor>
     bool visitNear(const V& pin, double range2, const Visitor& visit, std::size_t index = 0) const

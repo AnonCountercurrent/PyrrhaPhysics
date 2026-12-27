@@ -11,7 +11,11 @@ find_package(cpptrace CONFIG REQUIRED)
 find_package(magic_enum CONFIG REQUIRED)
 find_package(cppitertools CONFIG REQUIRED)
 
-add_library(PyrrhaUipc STATIC Source/CPP/PyrrhaUipc/simulate.cpp)
+add_library(PyrrhaUipc STATIC Source/CPP/PyrrhaUipc/simulate.cpp
+    Source/CPP/PyrrhaUipc/prestress.cpp Source/CPP/PyrrhaUipc/support.cpp
+    Source/CPP/PyrrhaUipc/equilibrium_factor.cpp Source/CPP/PyrrhaUipc/shell_order.cpp
+    Source/CPP/PyrrhaUipc/startup.cpp Source/CPP/PyrrhaUipc/contact_loads.cpp)
+target_include_directories(PyrrhaUipc PRIVATE Source/CPP/PyrrhaCore)
 target_include_directories(PyrrhaUipc PUBLIC Source/CPP/PyrrhaUipc)
 target_include_directories(PyrrhaUipc SYSTEM PRIVATE "${PYRRHA_UIPC_SOURCE}/include")
 target_compile_features(PyrrhaUipc PRIVATE cxx_std_20)
@@ -52,8 +56,30 @@ install(FILES "${CMAKE_CURRENT_BINARY_DIR}/runtime.txt" DESTINATION PyrrhaPhysic
 
 if(BUILD_TESTING)
     add_executable(PyrrhaCudaProbe Tests/Physics/swatch.cpp)
+    add_executable(PyrrhaSagFreeProbe Tests/Physics/sag_free.cpp)
+    add_executable(PyrrhaEquilibriumTests Tests/Physics/equilibrium_factor.cpp)
+    target_compile_features(PyrrhaEquilibriumTests PRIVATE cxx_std_20)
+    target_link_libraries(PyrrhaEquilibriumTests PRIVATE PyrrhaUipc Eigen3::Eigen)
+    add_test(NAME core.equilibrium_factor COMMAND PyrrhaEquilibriumTests)
+    add_executable(PyrrhaDrapeAudit Tests/Physics/drape_audit.cpp)
+    add_executable(PyrrhaKnitRelax Tests/Assets/relax_surface.cpp)
+    target_compile_features(PyrrhaKnitRelax PRIVATE cxx_std_17)
+    target_link_libraries(PyrrhaDrapeAudit PRIVATE PyrrhaCore)
+    target_include_directories(PyrrhaDrapeAudit PRIVATE Source/CPP/PyrrhaCore)
+    target_compile_features(PyrrhaSagFreeProbe PRIVATE cxx_std_20)
+    target_link_libraries(PyrrhaSagFreeProbe PRIVATE PyrrhaUipc Eigen3::Eigen)
     target_link_libraries(PyrrhaCudaProbe PRIVATE PyrrhaUipc)
     find_package(Python3 3.7 REQUIRED COMPONENTS Interpreter)
+    add_test(NAME physics.sag_free
+        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/Tests/Physics/sag_free.py"
+                "$<TARGET_FILE:PyrrhaSagFreeProbe>" "${PYRRHA_UIPC_BUILD}" "${PYRRHA_TEST_PROJECT}")
+    set_tests_properties(physics.sag_free PROPERTIES TIMEOUT 360 LABELS "cuda")
+    add_test(NAME core.drape_audit
+        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/Tests/Physics/drape_audit.py"
+                "$<TARGET_FILE:PyrrhaDrapeAudit>" "${PYRRHA_TEST_PROJECT}")
+    add_test(NAME core.knit_relax
+        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/Tests/Assets/relax_test.py"
+                "$<TARGET_FILE:PyrrhaKnitRelax>")
     add_test(NAME physics.fixed_corners
         COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/Tests/Physics/swatch.py"
                 "$<TARGET_FILE:PyrrhaCudaProbe>" "${PYRRHA_UIPC_BUILD}")
@@ -62,7 +88,8 @@ if(BUILD_TESTING)
     target_link_libraries(PyrrhaResolutionProbe PRIVATE PyrrhaUipc)
     add_test(NAME physics.resolution
         COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/Tests/Physics/resolution.py"
-                "$<TARGET_FILE:PyrrhaResolutionProbe>" "${PYRRHA_UIPC_BUILD}")
+                "$<TARGET_FILE:PyrrhaResolutionProbe>" "${PYRRHA_UIPC_BUILD}"
+                --project "${PYRRHA_TEST_PROJECT}")
     set_tests_properties(physics.resolution PROPERTIES TIMEOUT 520 LABELS "cuda")
     add_executable(PyrrhaSupportProbe Tests/Physics/support.cpp)
     target_link_libraries(PyrrhaSupportProbe PRIVATE PyrrhaUipc)

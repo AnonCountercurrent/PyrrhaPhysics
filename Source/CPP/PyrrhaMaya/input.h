@@ -49,6 +49,8 @@ void* validateCommand();
 MSyntax validateSyntax();
 void* inspectLayersCommand();
 MSyntax inspectLayersSyntax();
+void* inspectSupportCommand();
+MSyntax inspectSupportSyntax();
 void* captureCommand();
 MSyntax captureSyntax();
 void closeCapture();

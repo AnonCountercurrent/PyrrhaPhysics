@@ -35,6 +35,43 @@ def key(plug, samples):
         cmds.setKeyframe(plug, time=t, value=x, inTangentType="linear", outTangentType="linear")
 
 
+def verify_mute(nodes, doc, streams):
+    original = doc["inputHash"]
+    channels = doc["physics"]["drives"]
+    for node in nodes:
+        index, = (i for i,d in enumerate(channels) if d["id"] == uid(node))
+        mute = node + ".muteStrength"
+        level = node + ".strength"
+        assert not cmds.attributeQuery("muteStrength", node=node, connectable=True)
+        assert not cmds.getAttr(mute, keyable=True) and not cmds.getAttr(mute)
+        curve = cmds.keyframe(level, q=True, valueChange=True)
+        bound = cmds.getAttr(node + ".weights")
+        cmds.setAttr(mute, True)
+        trial, samples = read(Path(capture("mute_"+channels[index]["kind"])))
+        assert trial["inputHash"] != original and trial["physics"] == doc["physics"]
+        expected = streams["strengths"].copy()
+        expected[index::len(channels)] = [0.0] * 9
+        assert samples == dict(streams, strengths=expected)
+        assert cmds.keyframe(level, q=True, valueChange=True) == curve
+        assert cmds.getAttr(node + ".weights") == bound
+        cmds.undo()
+        assert not cmds.getAttr(mute) and capture() == original
+        cmds.redo()
+        assert cmds.getAttr(mute) and capture() == trial["inputHash"]
+        cmds.undo()
+        # The same capture as replacing only strength with a literal zero.
+        cmds.undoInfo(openChunk=True, chunkName="Zero strength reference")
+        try:
+            if curve:
+                cmds.cutKey(level, clear=True)
+            cmds.setAttr(level, 0.0)
+        finally:
+            cmds.undoInfo(closeChunk=True)
+        assert capture() == trial["inputHash"]
+        cmds.undo()
+        assert capture() == original and cmds.keyframe(level, q=True, valueChange=True) == curve
+
+
 def test(project):
     transform, source = swatch()
     cloth = cmds.pyrCreateCloth()
@@ -137,6 +174,7 @@ def test(project):
         offset += len(ids)
     digest = doc["inputHash"]
     assert capture() == digest
+    verify_mute((left, right, pin), doc, streams)
     left = cmds.rename(left, "Left_Grab")
     hand = cmds.rename(hand, "Left_Hand")
     cloth = cmds.rename(cloth, "Shirt")
@@ -151,6 +189,7 @@ def test(project):
     cmds.undo()
     assert capture() == digest
     for name, change in (
+        ("editmute", lambda: cmds.setAttr(left + ".muteStrength", True)),
         ("editmap", lambda: cmds.pyrSetWeights(node=left, allVertices=True, value=1)),
         ("targetmove", lambda: cmds.setAttr(parent + ".translateX", 9)),
         ("changeframe", lambda: cmds.setKeyframe(left + ".strength", time=2, value=0.1)),
@@ -165,11 +204,17 @@ def test(project):
         assert capture() == digest, name
     for extension, file_type in (("ma", "mayaAscii"), ("mb", "mayaBinary")):
         file = (project / ("constraints." + extension)).as_posix()
+        cmds.setAttr(left + ".muteStrength", True)
+        zero = capture()
+        assert zero != digest
         cmds.file(rename=file)
         cmds.file(save=True, type=file_type, force=True)
         cmds.file(new=True, force=True)
         cmds.file(file, open=True, force=True)
         assert cmds.listConnections(left + ".targetMatrix") == [hand]
+        assert cmds.getAttr(left + ".muteStrength") and capture() == zero
+        assert cmds.getAttr(left + ".strength", time=2) == 1.
+        cmds.setAttr(left + ".muteStrength", False)
         assert capture() == digest
     for change in (lambda: cmds.setAttr(left + ".boundTopology", "changed", type="string"),
                    lambda: cmds.setAttr(parent + ".scaleX", 0),

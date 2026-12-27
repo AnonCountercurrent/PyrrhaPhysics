@@ -135,6 +135,11 @@ class Constraints(QtWidgets.QWidget):
         layout.addLayout(row(self.go_bind, self.inspect_bind))
         self.editor = button("编辑属性", self.open_editor)
         layout.addWidget(self.editor)
+        self.mute = QtWidgets.QCheckBox("暂停施力")
+        self.mute.setToolTip("按零强度采集这个约束，保留强度曲线、权重和目标运动。取消勾选可恢复。")
+        self.mute.setVisible(False)
+        self.mute.clicked.connect(self.toggle_mute)
+        layout.addWidget(self.mute)
         self.strength = fraction(0)
         self.strength.setToolTip("已有动画时，修改强度会在当前帧打键。")
         self.strength.valueChanged.connect(self.write_strength)
@@ -190,7 +195,8 @@ class Constraints(QtWidgets.QWidget):
                 kind = cmds.getAttr(n + ".constraintType", asString=True)
                 target = scene.target_for(n)
                 suffix = (" → " + (target.split("|")[-1] if target else tr("待拾取"))) if kind != "Pin" else ""
-                labels.append("{} · {}{}".format(kind, n, suffix))
+                state = tr("已暂停 · ") if cmds.getAttr(n + ".muteStrength") else ""
+                labels.append("{}{} · {}{}".format(state, kind, n, suffix))
         signature = (cloth, tuple(ids), labels)
         self.cloth = cloth
         if self.signature != signature:
@@ -213,6 +219,7 @@ class Constraints(QtWidgets.QWidget):
             self.inspect_bind.hide()
             self.pick.hide()
             self.locate.hide()
+            self.mute.hide()
             self.reset.hide()
             self.map_label.clear()
             self.palette.sync(None)
@@ -228,6 +235,7 @@ class Constraints(QtWidgets.QWidget):
         needs_target = not follow and cmds.getAttr(node + ".constraintType") != 0
         self.pick.setVisible(needs_target)
         self.locate.setVisible(needs_target)
+        self.mute.setVisible(not follow)
         self.go_bind.setVisible(not follow)
         self.inspect_bind.setVisible(not follow)
         self.reset.hide()
@@ -296,9 +304,23 @@ class Constraints(QtWidgets.QWidget):
             cmds.select(self.node, replace=True)
             mel.eval("openAEWindow")
 
+    def toggle_mute(self, checked):
+        if not self.node or self.node == self.cloth:
+            return
+        try:
+            cmds.setAttr(self.node + ".muteStrength", checked)
+            self.message(tr("已更改施力设置，请核对旧缓存。"))
+        except RuntimeError as exc:
+            self.error(exc)
+        self.read_strength()
+
     def read_strength(self):
         if not self.attribute or not cmds.objExists(self.attribute):
             return
+        muted = self.node != self.cloth and cmds.getAttr(self.node + ".muteStrength")
+        self.mute.setChecked(muted)
+        self.strength.setEnabled(not muted)
+        self.key.setEnabled(not muted)
         t = cmds.currentTime(q=True)
         keyed = cmds.keyframe(self.attribute, q=True, time=(t,t), keyframeCount=True)
         self.key.setText("◆" if keyed else "K")

@@ -131,6 +131,7 @@ std::vector<ContactMesh> readColliders(Spec& spec, const Network& n)
             c.radius = MPlug(node, ColliderNode::radius).asDouble() * 0.001;
             c.strength = MPlug(node, ColliderNode::strength).asDouble();
             c.friction = MPlug(node, ColliderNode::friction).asDouble();
+            c.selfContact = MPlug(node, ColliderNode::selfContact).asBool();
             auto indices = meshIndices(mesh.asMObject(), c.vertices);
             c.faces = static_cast<std::uint32_t>(indices.size()/3);
             c.topologyHash = topologyHash(c.vertices, indices);

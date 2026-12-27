@@ -29,6 +29,7 @@ add_library(PyrrhaCore STATIC Source/CPP/PyrrhaCore/version.cpp
     Source/CPP/PyrrhaCore/bake_job.cpp
     Source/CPP/PyrrhaCore/brush.cpp
     Source/CPP/PyrrhaCore/clearance.cpp
+    Source/CPP/PyrrhaCore/sag_support.cpp
     Source/CPP/PyrrhaCore/sweep.cpp
     Source/CPP/PyrrhaCore/substep.cpp
     Source/CPP/PyrrhaCore/wrap.cpp

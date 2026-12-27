@@ -42,10 +42,35 @@ def checks(root, log):
     view.add_collider.click()
     b = panel.node
     assert b and a != b
+    assert panel.contact.isChecked()
+    panel.contact.click()
+    assert not cmds.getAttr(b+".selfContact")
+    # Changing a UI language or resizing the dock must not edit a collider.
+    original = view.language.currentData()
+    names = {"zh": "自身碰撞", "ja": "自己衝突", "en": "Self-contact"}
+    for language in ("zh", "ja", "en", original):
+        view.language.setCurrentIndex(view.language.findData(language))
+        for width in (355, 320):
+            view.setFixedSize(width, 850)
+            yield 180
+            assert view.language.currentData()==language
+            assert panel.node==b and not panel.contact.isChecked()
+            assert panel.contact.text()==names[language], panel.contact.text()
+            area = view.tabs.currentWidget()
+            area.ensureWidgetVisible(panel.contact)
+            for box in (panel.active, panel.contact, panel.locate):
+                required = box.minimumSizeHint().width()
+                log("{} {} {} {} / {}".format(language, width, box.text(), box.width(), required))
+                assert box.isVisible() and box.width()>=required, (language, width, box.text())
+            assert not area.horizontalScrollBar().maximum(), (language, width)
+    assert not cmds.getAttr(b+".selfContact")
+    assert cmds.getAttr(a+".selfContact") and cmds.getAttr(cloth+".selfContact")
+    panel.contact.click()
+    assert cmds.getAttr(b+".selfContact")
     yield 520
     panel.active.click()
     assert not cmds.getAttr(b+".enabled")
-    assert not panel.friction.isEnabled() and not panel.radius.isEnabled()
+    assert not panel.friction.isEnabled() and not panel.radius.isEnabled() and not panel.contact.isEnabled()
     cmds.undo()
     assert not cmds.undoInfo(query=True, redoQueueEmpty=True)
     yield 550
@@ -79,6 +104,21 @@ def checks(root, log):
     view.mode.setCurrentIndex(1)
     forces = view.forces
     assert forces.contact.isChecked() and float(forces.gravity.text()) == -9.81
+    assert forces.startup.currentData() == 0
+    forces.startup.setCurrentIndex(2)
+    forces.startup.activated[int].emit(2)
+    yield 490
+    assert cmds.getAttr(cloth+".initialization") == 2 and forces.start_note.isVisible()
+    cmds.undo()
+    yield 490
+    assert forces.startup.currentData() == 0 and not forces.start_note.isVisible()
+    cmds.redo()
+    yield 490
+    assert forces.startup.currentData() == 2
+    forces.startup.setCurrentIndex(0)
+    forces.startup.activated[int].emit(0)
+    yield 490
+    assert cmds.getAttr(cloth+".initialization") == 0
     assert forces.method.currentData() == 0
     forces.method.setCurrentIndex(1)
     forces.method.activated[int].emit(1)

@@ -40,6 +40,7 @@ MDoubleArray readWeights(const Channel& channel, const std::string& topology, un
 void storeWeights(MDGModifier& edit, const Channel& channel, const std::string& hash,
                   const MDoubleArray& values);
 MPlug targetSource(const MObject& node);
+double driveStrength(const Binding& binding);
 MMatrix constraintTarget(DriveChannel& info, Binding& binding);
 MObject displayedPositions(const Network& n, unsigned count, const Indices& triangles);
 std::vector<Binding> readDrives(Spec& spec, const Network& n, const Indices& topology, DriveMap& map);

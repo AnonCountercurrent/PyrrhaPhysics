@@ -1,5 +1,6 @@
 """Short-lived views of the current scene. Node attributes own all editable values."""
 import json
+import math
 import re
 from pathlib import Path
 
@@ -117,6 +118,10 @@ def guidance(message):
         ("Choose vertices from the corresponding mesh", tr("请只选择当前布料上的顶点。")),
         ("Expected only vertices of", tr("选区包含其他网格，请只选择当前布料上的顶点。")),
         ("Missing fixed vertex array", tr("请在约束页重新设置或清除固定顶点。")),
+        ("Contact-only startup", tr("仅接触需要启用碰撞体，并清除固定点和软目标。")),
+        ("Sag-free startup", tr("无下坠需要固定点或能承托衣服的碰撞体。")),
+        ("Joint simulation requires standard", tr("联合解算前，请把两件衣服的起步方式都设为常规。")),
+        ("Select a supported cloth initialization", tr("请重新选择起步方式。")),
         ("provide soft targets", tr("请在 Constraints（约束）页固定顶点、设置跟随权重或创建约束。")),
         ("Set the input follow weights", tr("请先在约束页选择跟随输入，为布料顶点设置权重。")),
         ("Follow topology changed", tr("点序已变动，请在约束页清空跟随图并重新设置。")),
@@ -168,14 +173,51 @@ def summary_entry(path, cloth_id):
     return validate_summary(path, doc, cloth_id, schema), None
 
 
+def validate_initialization(doc, fields):
+    """Check version 8 support against the same rules as the capture and worker."""
+    p = doc["physics"]
+    mode = p.get("initialization")
+    gravity = p.get("gravityY")
+    pins = p.get("fixedWorldVertices")
+    colliders = p.get("colliders", [])
+    targets = p.get("drives", [])
+    n = doc["vertexCount"]
+    if (type(p.get("selfContact")) is not bool
+            or type(gravity) not in (float, int) or not math.isfinite(gravity)
+            or p.get("initialVelocity") != "zero" or p.get("initialState") != "rest"
+            or type(p.get("restFrame")) is not int or p["restFrame"] != doc["startFrame"]
+            or type(p.get("substeps")) is not int or not 1 <= p["substeps"] <= 128):
+        raise ValueError("Invalid startup configuration")
+    if (type(n) is not int or not isinstance(pins, list) or len(pins) >= n
+            or any(type(v) is not int or not 0 <= v < n or (i and pins[i-1] >= v)
+                   for i, v in enumerate(pins))
+            or not isinstance(colliders, list) or not isinstance(targets, list)
+            or mode not in ("sag-free-v1", "sag-free-v2", "contact-only")
+            or (mode == "contact-only" and (pins or targets or not colliders))
+            or (mode != "contact-only" and gravity and not (pins or colliders))):
+        raise ValueError("Invalid startup support")
+    if (fields.get("animatedColliderStrainRate") != 0.
+            or isinstance(fields["animatedColliderStrainRate"], bool)
+            or type(fields.get("newtonLimit")) is not int or fields["newtonLimit"] != 320
+            or ("femPreconditioner" in fields and fields["femPreconditioner"] != "mas")):
+        raise ValueError("Invalid initialization metadata")
+
+
 def validate_summary(path, doc, cloth_id, schema):
-    backend = "diagnostic.offset" if schema == 1 else ("uipc.cuda" if schema in (2, 3, 4, 5, 6) else None)
-    if schema in (5, 6):
+    if type(schema) is not int:
+        raise ValueError("Invalid result schema")
+    backend = "diagnostic.offset" if schema == 1 else ("uipc.cuda" if schema in (2, 3, 4, 5, 6, 8) else None)
+    if schema in (5, 6, 8):
         fields = doc["physics"]["solver"]
         if not isinstance(fields, dict) or (schema == 6 and fields.get("femPreconditioner") != "mas"):
             raise ValueError("Invalid solver metadata")
         if schema == 5 and "femPreconditioner" in fields:
             raise ValueError("Unexpected solver metadata")
+        if schema == 8:
+            validate_initialization(doc, fields)
+        elif ("initialization" in doc["physics"] or "animatedColliderStrainRate" in fields
+              or "newtonLimit" in fields):
+            raise ValueError("Unexpected initialization metadata")
     if (not backend or doc.get("backend") != backend or doc.get("clothId") != cloth_id
             or doc.get("jobId") != path.parent.name):
         raise ValueError("Different result identity")

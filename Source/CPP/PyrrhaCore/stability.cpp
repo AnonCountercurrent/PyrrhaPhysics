@@ -23,10 +23,13 @@ void validate(const Result& result, const HoldRange& range, Indices& ids)
         throw std::invalid_argument("Select unique vertices on the simulation output");
 }
 
+}
+
 // The same linear interpolation as percentile(..., 95, method="linear").
 // Only the two bounding order statistics are needed.
-double p95(std::vector<double>& values)
+double percentile95(std::vector<double>& values)
 {
+    if(values.empty()) throw std::invalid_argument("Empty displacement sample");
     const auto scaled = 95ull*(values.size()-1);
     auto lo = values.begin()+scaled/100;
     std::nth_element(values.begin(),lo,values.end());
@@ -35,9 +38,11 @@ double p95(std::vector<double>& values)
     return *lo+(hi-*lo)*static_cast<double>(scaled%100)/100.;
 }
 
+namespace
+{
 PositionDifference measure(int frame, const Positions& a, const Positions& b,
                            std::vector<double>& scratch, const Indices* ids, double threshold,
-                           const Checkpoint& cancel)
+                           const Checkpoint& cancel, InitialDisplacement* offset = nullptr)
 {
     PositionDifference value;
     value.maximum.frame = frame;
@@ -50,12 +55,19 @@ PositionDifference measure(int frame, const Positions& a, const Positions& b,
         const double x = double(a[k])-b[k], y = double(a[k+1])-b[k+1], z = double(a[k+2])-b[k+2];
         const double mm = 1000*std::sqrt(x*x+y*y+z*z);
         if(i == 0 || mm > value.maximum.mm) value.maximum = {frame,id,mm};
+        if(offset && y != 0)
+        {
+            // a is the first frame, b is the observed position.
+            auto& change = y > 0 ? offset->drop : offset->rise;
+            const double height = std::abs(y)*1000;
+            if(!change || height > change->mm) change = Movement{frame,id,height};
+        }
         scratch[i] = mm;
         if(mm > threshold) ++value.over;
         sum += mm*mm;
     }
     value.rms = std::sqrt(sum / scratch.size());
-    value.percentile = p95(scratch);
+    value.percentile = percentile95(scratch);
     return value;
 }
 
@@ -77,6 +89,21 @@ struct Track
     PositionDifference delta(int frame, const Positions& a, const Positions& b, const Checkpoint& cancel)
     {
         return measure(frame, a, b, scratch, ids, range.peakMm, cancel);
+    }
+
+    void displacement(int frame,const Positions& initial,const Positions& current,
+                      const Checkpoint& cancel)
+    {
+        auto& offset = report.fromFirst;
+        const auto sample = measure(frame,initial,current,scratch,ids,range.peakMm,cancel,&offset);
+        if(frame == range.start || sample.maximum.mm > offset.peak.mm)
+            offset.peak = sample.maximum;
+        if(frame == range.start || sample.percentile > offset.maxP95Mm)
+        {
+            offset.maxP95Mm = sample.percentile;
+            offset.percentileFrame = frame;
+        }
+        offset.endP95Mm = sample.percentile;
     }
 
     void window(int frame,double drift)
@@ -186,13 +213,24 @@ HoldAnalysis inspectHold(const Result& result, HoldRange range, Indices selectio
     const auto span = static_cast<std::size_t>(range.intervals);
     const bool retain = span <= capacity;
     std::deque<Positions> history;
-    history.push_back(outputFrame(result,range.start));
+    // A quiet hold can be far from the garment's first stored pose. Keep
+    // the reference even if it precedes the chosen review interval.
+    const auto initial = outputFrame(result,result.spec.start);
+    history.push_back(range.start == result.spec.start ? initial : outputFrame(result,range.start));
+    auto displacement = [&](int frame,const Positions& current) {
+        all.displacement(frame,initial,current,check);
+        if(local) local->displacement(frame,initial,current,check);
+    };
+    out.whole.fromFirst.reference = result.spec.start;
+    if(local) out.selection->fromFirst.reference = result.spec.start;
+    displacement(range.start,history.front());
     if(progress) progress(range.start);
     for(auto t = std::int64_t(range.start)+1; t <= range.end; ++t)
     {
         if(check) check();
         const auto frame = static_cast<int>(t);
         auto current = outputFrame(result,frame);
+        displacement(frame,current);
         Positions extra;
         const Positions* origin = nullptr;
         if(t-range.start >= range.intervals)

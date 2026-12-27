@@ -22,6 +22,7 @@ inline constexpr double defaultGravityY = -9.81;
 inline constexpr double legacyLinearTolerance = 1e-3;
 inline constexpr double linearTolerance = 1e-7;
 inline constexpr double velocityTolerance = 0.005;
+inline constexpr int contactStartNewtonLimit = 320;
 
 struct Collider
 {
@@ -32,6 +33,7 @@ struct Collider
     double radius = 0.0005;      // contact distance from the animated surface, m
     double strength = 1000;      // soft goal strength relative to vertex mass
     double friction = defaultFriction;
+    bool selfContact = true;      // only this collider against itself
 };
 
 struct DriveChannel
@@ -55,6 +57,7 @@ struct DriveSample
 };
 
 enum class Preconditioner { diagonal, mas };
+enum class Initialization { rest, contactOnly, sagFree, laggedSagFree };
 
 struct Physics
 {
@@ -71,6 +74,19 @@ struct Physics
     bool selfContact = true;
     Preconditioner preconditioner = Preconditioner::diagonal;
     bool legacy = false;         // read or reproduce schema 2..4 only
+    Initialization initialization = Initialization::rest;
+
+    bool hasPrestress() const
+    {
+        return initialization == Initialization::sagFree || initialization == Initialization::laggedSagFree;
+    }
+
+    // In schema 8, a skinned body can stretch independently of the
+    // garment. Older captures keep the original cubic proxy response.
+    double animatedColliderStrainRate() const
+    {
+        return initialization == Initialization::rest ? 100.0 : 0.0;
+    }
 
     void validate(int start, std::uint32_t vertices) const;
 };

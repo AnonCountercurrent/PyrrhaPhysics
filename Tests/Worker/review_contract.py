@@ -73,10 +73,22 @@ def test(root):
     assert w["firstPass"] == 7 and w["firstReturn"] == 10
     assert w["worst"] == dict(frame=10, vertex=0, mm=3.90625, mmPerSecond=97.65625)
     assert w["lastOverPeak"]["frame"] == 25
+    d = w["fromFirst"]
+    assert d["reference"] == -5 and d["p95Frame"] == 10 and d["endP95Mm"] == 0.
+    assert math.isclose(d["maxP95Mm"], .45*3.90625)
+    assert d["peak"] == d["rise"] == dict(frame=10, vertex=0, mm=3.90625)
+    assert d["drop"] is None
+    # The hold is stationary but has moved relative to the first published pose.
+    quiet = call(root,req,startFrame=11,endFrame=24,vertices=[1])["selection"]
+    assert quiet["tail"]["passed"] and quiet["fromFirst"]["p95Frame"] == 11
+    assert quiet["fromFirst"]["peak"]==dict(frame=11,vertex=1,mm=3.90625)
+    assert quiet["fromFirst"]["endP95Mm"]==3.90625
     sub = report["selection"]
     assert sub["vertices"] == 3 and sub["passingEnds"] == [[7, 50]]
     assert sub["firstReturn"] is None and sub["lastOverPeak"] is None
     assert sub["worst"]["vertex"] == 3 and sub["worst"]["frame"] == -4
+    assert sub["fromFirst"]["peak"]==dict(frame=-5,vertex=3,mm=0)
+    assert sub["fromFirst"]["rise"] is None and sub["fromFirst"]["drop"] is None
     sample = call(root, req, startFrame=9, endFrame=10, intervals=1)
     assert sample["selection"] is None
     assert math.isclose(sample["whole"]["tail"]["stepP95Mm"], 0.45*3.90625)

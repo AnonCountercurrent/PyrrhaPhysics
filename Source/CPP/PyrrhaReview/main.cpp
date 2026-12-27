@@ -119,6 +119,10 @@ Json report(const HoldReport& r,double fps)
     auto ends = Json::array();
     for(auto& span : r.passingEnds) ends.push_back({span.first,span.last});
     const auto& t = r.tail;
+    const auto& d = r.fromFirst;
+    auto offset = [](const Movement& m) -> Json {
+        return {{"frame",m.frame},{"vertex",m.vertex},{"mm",m.mm}};
+    };
     require(std::isfinite(t.stepP95Mm*fps),"Unrepresentable motion speed");
     return {{"vertices",r.vertices},{"windows",r.windows},{"passed",r.passed},
             {"runs",r.runs},{"passingEnds",std::move(ends)},{"twoWindows",r.twoWindows},
@@ -126,6 +130,10 @@ Json report(const HoldReport& r,double fps)
             {"firstReturn",r.firstReturn ? Json(*r.firstReturn) : Json(nullptr)},
             {"lastOverPeak",r.lastOverPeak ? event(*r.lastOverPeak,fps) : Json(nullptr)},
             {"worst",event(r.worst,fps)},
+            {"fromFirst",{{"reference",d.reference},{"maxP95Mm",d.maxP95Mm},
+                          {"p95Frame",d.percentileFrame},{"endP95Mm",d.endP95Mm},
+                          {"peak",offset(d.peak)},{"drop",d.drop ? offset(*d.drop) : Json(nullptr)},
+                          {"rise",d.rise ? offset(*d.rise) : Json(nullptr)}}},
             {"tail",{{"end",t.end},{"peak",event(t.peak,fps)},{"stepP95Mm",t.stepP95Mm},
                      {"stepP95MmPerSecond",t.stepP95Mm*fps},{"driftP95Mm",t.driftP95Mm},
                      {"passed",t.passed}}}};

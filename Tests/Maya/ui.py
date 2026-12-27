@@ -271,6 +271,10 @@ def steps():
         from review_ui import checks
         yield from checks(root, log)
         return
+    if os.environ.get("PYRRHA_GUI_SUITE") in ("SagFree","SagStudy"):
+        from sag_free_ui import checks
+        yield from checks(root,log,os.environ["PYRRHA_GUI_SUITE"]=="SagStudy")
+        return
     if os.environ.get("PYRRHA_GUI_SUITE") == "Motion":
         from motion_ui import checks
         yield from checks(root,log)
@@ -742,6 +746,7 @@ def constraint_steps(project):
     assert panel.node == cloth and cmds.getAttr(cloth + ".noFixed")
     cmds.select(shape + ".vtx[0:6]")
     panel.selected.click()
+    assert panel.mute.isHidden()
     panel.strength.setValue(1)
     assert cmds.getAttr(cloth + ".followWeights") == [1]*7 + [0]*42
     assert cmds.getAttr(cloth + ".followStrength") == 1
@@ -775,6 +780,24 @@ def constraint_steps(project):
     yield 450
     assert cmds.keyframe(a + ".strength", q=True, keyframeCount=True) == 2
     assert abs(cmds.getAttr(a + ".strength", time=4) - 0.75) < 1e-6
+    assert panel.mute.isVisible() and not panel.mute.isChecked()
+    curve = cmds.keyframe(a + ".strength", q=True, valueChange=True)
+    panel.mute.click()
+    yield 450
+    assert cmds.getAttr(a + ".muteStrength") and panel.mute.isChecked()
+    assert not panel.key.isEnabled() and not panel.strength.isEnabled()
+    assert panel.node == a and panel.strength.value() == 0.75
+    assert cmds.keyframe(a + ".strength", q=True, valueChange=True) == curve
+    cmds.undo()
+    yield 450
+    assert not panel.mute.isChecked() and panel.key.isEnabled() and panel.strength.isEnabled()
+    cmds.redo()
+    yield 450
+    assert panel.mute.isChecked()
+    panel.mute.click()
+    yield 450
+    assert not cmds.getAttr(a + ".muteStrength") and panel.strength.value() == 0.75
+    assert cmds.keyframe(a + ".strength", q=True, valueChange=True) == curve
     cmds.select(shape + ".vtx[47:48]")
     panel.kind.setCurrentIndex(panel.kind.findData("attach"))
     panel.create.click()

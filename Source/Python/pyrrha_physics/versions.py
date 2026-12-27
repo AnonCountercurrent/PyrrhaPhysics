@@ -370,7 +370,14 @@ class Versions(QtWidgets.QWidget):
             kind = tr("诊断")
             if doc["backend"] == "uipc.cuda":
                 schema = doc["layers"]["memberSchema"] if joint else doc["schemaVersion"]
-                kind = (tr("联合") if joint else tr("解算")) + (" MAS" if schema == 6 else tr(" 对角"))
+                kind = tr("联合") if joint else tr("解算")
+                if schema == 8:
+                    startup = doc["physics"]["initialization"]
+                    kind = tr("仅接触") if startup == "contact-only" else tr("无下坠")
+                    if startup == "sag-free-v1":
+                        kind += " v1"
+                method = doc["physics"].get("solver", {}).get("femPreconditioner")
+                kind += " MAS" if method == "mas" else tr(" 对角")
             # Keep the frame range together when the list wraps on a narrow dock.
             title = "{} · {}  {}\u2060–\u2060{}\n{}".format(
                 label, kind, doc["startFrame"], doc["endFrame"], " · ".join(status))

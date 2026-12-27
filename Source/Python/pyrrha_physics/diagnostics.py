@@ -66,6 +66,21 @@ def problem(message, names, start=None, end=None, substeps=None, joint=False):
         else:
             hint = tr("解算未完成。请检查此时的运动和接触，详细原因见任务日志。")
         return located(hint, start + step/substeps, step=step)
+    if "Sag-free:" in message:
+        detail = tr("无下坠反求未通过。请检查静止帧的衣形、厚度与承托。")
+        if "insufficient support" in message:
+            detail = tr("初始承托不足。请检查每片布的接触间隙、受力方向和固定点。")
+        elif "unresolved force" in message:
+            detail = tr("初始受力无法配平。请扩大实际承托区域并检查局部褶皱。")
+        point = re.search(r"vertex (\d+)", message)
+        if point:
+            detail += tr(" · 顶点 {}").format(point[1])
+        return located(detail, start) if start is not None else Finding(detail)
+    initial_self = re.search(r"Initial self overlap on cloth faces (\d+) and (\d+)",message)
+    if initial_self:
+        detail = tr("起始帧衣服自身的面 {} 和 {} 间距不足。请在初始承托检查中定位。").format(
+            *initial_self.groups())
+        return located(detail, start) if start is not None else Finding(detail)
     if "Rest self-contact:" in message:
         detail = tr("静止帧有过密三角形，请在解算页点击检查并定位问题面。")
         return located(detail, start) if start is not None else Finding(detail)
@@ -87,6 +102,12 @@ class Measure(NamedTuple):
     label: str
     value: str
     frame: float = None
+    component: str = ""
+    edge_vertices: tuple = ()  # Solver edge IDs do not follow Maya edge order.
+
+    @property
+    def indexed(self):
+        return bool(self.component or self.edge_vertices)
 
 
 def number(value, nonnegative=False):
@@ -162,6 +183,9 @@ def report(path, doc, out):
             last_active.remove(uid)
             add(obj,"首次解除",0,step)
 
+    if doc.get("schemaVersion")==8:
+        from .startup_report import measurements
+        out.extend((yield from measurements(folder,doc)))
     yield from read_table(folder/"contact.csv",steps,contacts,contact)
     yield from read_table(folder/"drives.csv",steps,drives,drive)
     for obj in contacts + drives:

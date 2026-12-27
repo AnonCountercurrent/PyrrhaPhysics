@@ -39,9 +39,13 @@ def test(project):
     tray = make_tray()
     node = cmds.pyrCreateCollider()
     friction, enabled = node+".friction", node+".enabled"
+    internal = node+".selfContact"
+    assert cmds.getAttr(internal) and cmds.getAttr(contact)
     method = solver+".femPreconditioner"
+    startup = cloth+".initialization"
+    assert cmds.getAttr(startup) == 0
     assert cmds.getAttr(method) == 0
-    for plug in (gravity, contact, friction, enabled, method):
+    for plug in (gravity, contact, friction, enabled, method, startup, internal):
         name, attr = plug.split(".")
         assert not cmds.attributeQuery(attr, node=name, connectable=True)
         assert not cmds.getAttr(plug, keyable=True)
@@ -54,7 +58,13 @@ def test(project):
     assert scene.colliders(active_only=True) == [node]
     original = initial["inputHash"]
     assert original != empty
-    for attr, new in ((friction, 0), (gravity, 0), (contact, False), (enabled, False), (method, 1)):
+    assert "selfContact" not in props["colliders"][0]
+    cmds.setAttr(internal, False)
+    alternate = record("independent")["physics"]
+    assert alternate["colliders"][0]["selfContact"] is False and alternate["selfContact"] is True
+    cmds.setAttr(internal, True)
+    assert record() == original
+    for attr, new in ((friction, 0), (internal, False), (gravity, 0), (contact, False), (enabled, False), (method, 1), (startup, 2)):
         start()
         cmds.setAttr(attr, new)
         expect_error(lambda: cmds.pyrCapture(sample=True))
@@ -98,6 +108,12 @@ def test(project):
     inactive = cmds.pyrCreateCollider()
     cmds.setAttr(inactive + ".enabled", False)
     assert record() == doc["inputHash"]
+    cmds.setAttr(startup,1)
+    expect_error(lambda: cmds.pyrValidate(physics=True))
+    cmds.setAttr(startup,2)
+    balanced = record("balanced")
+    assert balanced["schemaVersion"] == 8 and balanced["inputHash"] != doc["inputHash"]
+    assert balanced["physics"]["initialization"] == "sag-free-v2"
     for ext, kind in (("ma","mayaAscii"), ("mb","mayaBinary")):
         path = (project/("settings." + ext)).as_posix()
         cmds.file(rename=path)
@@ -106,7 +122,10 @@ def test(project):
         cmds.file(path, open=True, force=True)
         assert cmds.getAttr(method) == 1
         assert scene.colliders(active_only=True) == [node]
-        assert len(scene.colliders()) == 2 and record() == doc["inputHash"]
+        assert cmds.getAttr(startup) == 2
+        assert len(scene.colliders()) == 2 and record() == balanced["inputHash"]
+    cmds.setAttr(startup,0)
+    assert record() == doc["inputHash"]
     cmds.currentTime(1)
     grid(name="shirt", height_cm=120)
     second = cmds.pyrCreateCloth()

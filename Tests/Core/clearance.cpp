@@ -50,6 +50,9 @@ void analytic()
     if(pin.vertex != 1 || pin.face != 0) throw std::runtime_error("Wrong closest pin");
     reject([&] { pinDistance(a, {3}, {a, face}); });
     const Positions before{0,0,-2, 4,0,-2, 0,4,-2}, after{0,0,1, 4,0,1, 0,4,1};
+    if(sweptPinConflict({1,1,0}, {}, before, {after,face}, 0.001))
+        throw std::runtime_error("A garment without pins cannot have a pin conflict");
+    reject([&] { sweptPinConflict({1,1,0}, {}, before, {after,{0,0,2}}, 0.001); });
     auto hit = sweptPinConflict({1,1,0}, {0}, before, {after,face}, 0.001);
     if(!hit || hit->vertex || hit->face) throw std::runtime_error("Missed substep crossing");
     if(sweptPinConflict({3,3,0}, {0}, before, {after,face}, 0.001))
@@ -66,6 +69,48 @@ void analytic()
     reject([&] { surfaceDistance({a, face}, {Positions(9), face}); });
     reject([&] { trackingError(a, {}); });
     reject([&] { trackingError(a, Positions(9, std::numeric_limits<float>::infinity())); });
+}
+
+void selfContact()
+{
+    const Positions x{0,0,0, 2,0,0, 2,2,0, 0,2,0,
+                      .5f,.5f,1, 1.5f,.5f,1, .5f,1.5f,1};
+    const Indices indices{0,1,2, 0,2,3, 4,5,6};
+    IndexedSurface surface({x,indices});
+    auto outside = surface.selfClearance(.5,.25);
+    if(outside.pairs || outside.conflicts || std::isfinite(outside.closest.distance))
+        throw std::runtime_error("Shared corners counted as contacts");
+    outside.requireClear();
+    auto near = surface.selfClearance(.75,.25);
+    near.requireClear();
+    close(near.closest.distance,1);
+    if(near.pairs != 2 || near.closest.firstFace != 0 || near.closest.secondFace != 2)
+        throw std::runtime_error("Expected two distinct pairs on the search boundary");
+    auto equal = surface.selfClearance(1,0);
+    if(equal.conflicts != 2) throw std::runtime_error("Equality must be a conflict");
+    reject([&] { equal.requireClear(); });
+    auto y = x;
+    y[14] = -1;
+    surface.refit(y);
+    auto crossed = surface.selfClearance(.001,.0005);
+    close(crossed.closest.distance,0);
+    reject([&] { crossed.requireClear(); });
+    reject([&] { surface.selfClearance(-1,1); });
+    reject([&] { surface.selfClearance(.1,-.01); });
+    // Repeated ties across partitions must give the same ordered pair.
+    Positions stack;
+    Indices faces;
+    for(unsigned i = 0; i < 411; ++i)
+    {
+        float z = float(i);
+        stack.insert(stack.end(),{0,0,z, 2,0,z, 0,2,z});
+        faces.insert(faces.end(),{3*i,3*i+1,3*i+2});
+    }
+    IndexedSurface layers({stack,faces});
+    auto result = layers.selfClearance(1,.125);
+    if(result.pairs != 410 || result.conflicts != 410 || result.closest.firstFace != 0
+       || result.closest.secondFace != 1)
+        throw std::runtime_error("Parallel self-contact mismatch");
 }
 
 void repositioned()
@@ -144,11 +189,44 @@ void compareWithExhaustiveSearch()
         close(second->distanceTo(*first).distance, slow);
     }
 }
+
+void partitioned()
+{
+    // The closest patch migrates across several independent search tasks.
+    // Coplanar ties must still select a deterministic witness.
+    Positions a,b;
+    Indices t;
+    for(unsigned i = 0; i < 64*64; ++i)
+    {
+        float x = float(i%64), z = float(i/64);
+        t.insert(t.end(),{3*i,3*i+1,3*i+2});
+        a.insert(a.end(),{x,0,z, x+.45f,0,z, x,0,z+.65f});
+    }
+    b = a;
+    for(unsigned i = 1; i < b.size(); i+=3) b[i] = .02f;
+    IndexedSurface first({a,t}), second({b,t});
+    auto tied = first.distanceTo(second);
+    close(tied.distance,.02);
+    for(unsigned id : {102U,4095U,3087U,0U})
+    {
+        auto moved = b;
+        moved[9*id+1] = .002f;
+        second.refit(moved);
+        auto candidate = first.distanceTo(second);
+        close(candidate.distance,surfaceDistance({a,t},{moved,t}).distance);
+        if(candidate.firstFace!=id || candidate.secondFace!=id)
+            throw std::runtime_error("Lost the moving minimum in a different partition");
+        second.refit(b);
+        auto again = first.distanceTo(second);
+        if(tied.firstFace!=again.firstFace || tied.secondFace!=again.secondFace)
+            throw std::runtime_error("Non-deterministic parallel clearance");
+    }
+}
 }
 
 int main()
 {
-    try { analytic(); repositioned(); compareWithExhaustiveSearch(); }
+    try { analytic(); selfContact(); repositioned(); compareWithExhaustiveSearch(); partitioned(); }
     catch(const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
     return 0;
 }

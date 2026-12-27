@@ -3,13 +3,19 @@
 param(
     [Parameter(Mandatory=$true)][string]$Project,
     [string]$Scene,
+    [int]$Frame,
     [string]$Maya = "$env:ProgramFiles/Autodesk/Maya2022/bin/maya.exe",
     [switch]$Textured,
     [switch]$LayerStart,
     [switch]$Check,
     [ValidatePattern('^[0-9a-f]{32}$')][string]$GapJob,
     [ValidatePattern('^[a-zA-Z0-9_-]{1,128}$')][string]$GapWith,
-    [ValidatePattern('^[0-9a-f]{32}$')][string]$CompareJob
+    [ValidatePattern('^[0-9a-f]{32}$')][string]$CompareJob,
+    [ValidatePattern('^[A-Za-z_][A-Za-z0-9_:]*$')][string]$Camera,
+    [ValidateRange(-10,10)][double]$Exposure = 0,
+    [string]$ViewTransform,
+    [ValidateSet("en","ja","zh")][string]$Language,
+    [switch]$SceneLights
 )
 $ErrorActionPreference = "Stop"
 $Project = (Resolve-Path -LiteralPath $Project).Path
@@ -24,6 +30,13 @@ if ($CompareJob -and (-not $Scene -or $GapJob -or $LayerStart)) {
 }
 if ($LayerStart -and (-not $Scene -or $GapJob)) { throw "LayerStart requires a scene and cannot open a gap review." }
 if ($GapJob -and -not $Scene) { throw "A gap review requires an open scene." }
+if ($Camera -and -not $Scene) { throw "A scene camera requires an open scene." }
+$startFrame = ""
+if ($PSBoundParameters.ContainsKey("Frame")) {
+    if (-not $Scene) { throw "A playback frame requires an open scene." }
+    $startFrame = $Frame.ToString([Globalization.CultureInfo]::InvariantCulture)
+}
+if (($Exposure -ne 0 -or $ViewTransform -or $SceneLights) -and -not $Scene) { throw "Viewport adjustments require a scene." }
 if ($GapWith -and -not $GapJob) { throw "Specify the failed job as well." }
 $stage = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "../build/stage")).Path
 if (-not (Test-Path -LiteralPath (Join-Path $stage "PyrrhaPhysics/plug-ins/PyrrhaMaya.mll"))) {
@@ -44,10 +57,16 @@ $variables = @{
     PYRRHA_LAUNCH_FILE = (Join-Path $PSScriptRoot "open_session.py")
     PYRRHA_LAUNCH_PROJECT = $Project
     PYRRHA_LAUNCH_SCENE = $Scene
+    PYRRHA_LAUNCH_FRAME = $startFrame
+    PYRRHA_LAUNCH_CAMERA = $Camera
+    PYRRHA_LAUNCH_EXPOSURE = $Exposure.ToString([Globalization.CultureInfo]::InvariantCulture)
+    PYRRHA_LAUNCH_TRANSFORM = $ViewTransform
+    PYRRHA_LAUNCH_LANGUAGE = $Language
     PYRRHA_LAUNCH_GAP = $GapJob
     PYRRHA_LAUNCH_COMPARE = $CompareJob
     PYRRHA_LAUNCH_OTHER = $GapWith
     PYRRHA_LAUNCH_START = ([int]$LayerStart.IsPresent).ToString()
+    PYRRHA_LAUNCH_SCENE_LIGHTS = ([int]$SceneLights.IsPresent).ToString()
     PYRRHA_LAUNCH_TEXTURED = ([int]$Textured.IsPresent).ToString()
     PYRRHA_LAUNCH_CHECK = ([int]$Check.IsPresent).ToString()
 }

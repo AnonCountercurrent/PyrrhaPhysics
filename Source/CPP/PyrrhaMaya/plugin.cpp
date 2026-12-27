@@ -87,6 +87,7 @@ const Command commands[] = {
     {"pyrValidate", validateCommand, validateSyntax},
     {"pyrCapture", captureCommand, captureSyntax},
     {"pyrInspectLayers", inspectLayersCommand, inspectLayersSyntax},
+    {"pyrInspectSupport", inspectSupportCommand, inspectSupportSyntax},
     {"pyrExportSequence", sequenceCommand, sequenceSyntax},
     {"pyrBakePose", poseCommand, poseSyntax},
     {"pyrPoseFit", fitCommand, fitSyntax},

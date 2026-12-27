@@ -11,6 +11,13 @@ Contacts::Contacts(const Job& input, const physics::Sheet& sheet, const fs::path
                    const Checkpoint& cancel)
     : job(input), cloth(sheet), captureFailure(diagnostics == input.directory)
 {
+    const auto& p = *input.spec.physics;
+    if(p.initialization != Initialization::rest && p.selfContact)
+    {
+        garment.emplace(SurfaceView{cloth.rest, cloth.triangles});
+        garment->selfClearance(p.thickness,0).requireClear();
+        if(cancel) cancel();
+    }
     if(!job.spec.hasMotion()) return;
     csv.exceptions(std::ios::badbit | std::ios::failbit);
     csv.open(diagnostics / "contact.csv");
@@ -42,7 +49,7 @@ void Contacts::prepare(const Checkpoint& cancel)
     offsets.push_back(0);
     for(const auto& c : specs) offsets.push_back(offsets.back() + 3ull*c.vertices);
     entries.resize(specs.size());
-    garment.emplace(SurfaceView{cloth.rest, cloth.triangles});
+    if(!garment) garment.emplace(SurfaceView{cloth.rest, cloth.triangles});
     colliders.reserve(specs.size());
     std::vector<bool> moves(specs.size());
     std::vector<Positions> previous(specs.size());
@@ -60,6 +67,7 @@ void Contacts::prepare(const Checkpoint& cancel)
                 mesh.radius = specs[j].radius;
                 entries[j].strength = specs[j].strength;
                 entries[j].friction = specs[j].friction;
+                entries[j].selfContact = specs[j].selfContact;
                 colliders.emplace_back(SurfaceView{aim, mesh.triangles});
                 const auto start = initialContact(*garment, colliders.back(), cloth.radius, mesh.radius);
                 if(!start.clear())

@@ -86,6 +86,8 @@ MStatus Constraint::initialize()
     bindFrame = number.create("bindFrame", "bf", MFnNumericData::kDouble, 0.0);
     number.setConnectable(false);
     strength = influence("strength", "str");
+    muteStrength = number.create("muteStrength", "mstr", MFnNumericData::kBoolean, false);
+    number.setConnectable(false);
     topology = storedData("boundTopology", "btp", MFnData::kString);
     weights = storedData("weights", "wts", MFnData::kDoubleArray);
     bindPositions = storedData("bindPositions", "bpo", MFnData::kPointArray);
@@ -96,7 +98,7 @@ MStatus Constraint::initialize()
     bindInverse = matrix.create("bindInverse", "binv");
     matrix.setHidden(true);
     matrix.setConnectable(false);
-    for(auto attr : {cloth, ownerId, kind, bindFrame, topology, weights, strength,
+    for(auto attr : {cloth, ownerId, kind, bindFrame, topology, weights, strength, muteStrength,
                      target, targetId, bindInverse, bindPositions})
     {
         auto result = addAttribute(attr);
@@ -143,6 +145,12 @@ MStatus Cloth::initialize()
     const Physics defaults;
     selfContact = number.create("selfContact", "sct", MFnNumericData::kBoolean, true);
     number.setConnectable(false);
+    MFnEnumAttribute mode;
+    initialization = mode.create("initialization", "ini", 0);
+    mode.addField("Standard", 0);
+    mode.addField("ContactOnly", 1);
+    mode.addField("SagFree", 2);
+    mode.setConnectable(false);
     thickness = parameter("thicknessMm", "tmm", defaults.thickness * 1000);
     material = link.create("material", "mat");
     requiresMaterial = number.create("requiresMaterial", "rmat", MFnNumericData::kBoolean, false);
@@ -157,7 +165,7 @@ MStatus Cloth::initialize()
     shear = parameter("shear", "shr", defaults.shear, true);
     bending = parameter("bending", "bnd", defaults.bending, true);
     for(auto attr : {solver, input, matrix, restFrame, restTopology, fixed, noFixed, material, requiresMaterial,
-                     followStrength, followWeights, followTopology, selfContact,
+                     followStrength, followWeights, followTopology, selfContact, initialization,
                      density, thickness, stretch, shear, bending})
     {
         MStatus result = addAttribute(attr);
@@ -188,7 +196,9 @@ MStatus ColliderNode::initialize()
     friction = number.create("friction", "frc", MFnNumericData::kDouble, defaultFriction);
     number.setMin(0.0);
     number.setConnectable(false);
-    for(auto attr : {solver, input, matrix, radius, strength, enabled, friction})
+    selfContact = number.create("selfContact", "sct", MFnNumericData::kBoolean, true);
+    number.setConnectable(false);
+    for(auto attr : {solver, input, matrix, radius, strength, enabled, friction, selfContact})
     {
         auto result = addAttribute(attr);
         if(!result) return result;

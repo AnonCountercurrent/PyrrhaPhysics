@@ -42,6 +42,7 @@ add_library(PyrrhaMaya MODULE Source/CPP/PyrrhaMaya/plugin.cpp
     Source/CPP/PyrrhaMaya/sequence_mesh.cpp
     Source/CPP/PyrrhaMaya/capture.cpp
     Source/CPP/PyrrhaMaya/layer_start.cpp
+    Source/CPP/PyrrhaMaya/sag_support.cpp
     Source/CPP/PyrrhaMaya/cache_layers.cpp
     Source/CPP/PyrrhaMaya/playback.cpp)
 set_target_properties(PyrrhaMaya PROPERTIES PREFIX "" SUFFIX ".mll")

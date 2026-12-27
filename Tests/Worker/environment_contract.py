@@ -1,5 +1,7 @@
 """Versioned physical parameters, strict parsing, fingerprints and real worker output."""
 import argparse
+import csv
+import hashlib
 from copy import deepcopy
 import json
 import os
@@ -15,7 +17,9 @@ def read(path):
 
 def validate_inputs(core, root):
     docs = {p.parent.name: read(p) for p in root.glob("*/job.json")}
-    assert set(docs)=={"zero","shelf","through","earth","half","slick","rough","legacy","rough_mas","shelf_mas"}
+    assert set(docs)=={"zero","shelf","through","earth","half","slick","rough","legacy","rough_mas",
+                       "shelf_mas","contact","balanced","balanced_mas","balanced_v1","separate","moving",
+                       "ordinary","mixed"}
     assert len(set(d["inputHash"] for d in docs.values())) == len(docs)
     for name, doc in docs.items():
         config = doc["physics"]
@@ -26,25 +30,68 @@ def validate_inputs(core, root):
         mas = name.endswith("_mas")
         if mas:
             name = name[:-4]
-        assert doc["schemaVersion"] == (6 if mas else 5)
+        if name in ("contact","balanced","balanced_v1"):
+            assert doc["schemaVersion"] == 8
+            assert config["initialization"] == {"contact":"contact-only","balanced":"sag-free-v2",
+                                                "balanced_v1":"sag-free-v1"}[name]
+        else:
+            assert doc["schemaVersion"] == (6 if mas else 5)
+            assert "initialization" not in config
         expected = dict(integrator="bdf1", linearRelativeTolerance=1e-7, velocityTolerance=0.005)
+        if doc["schemaVersion"]==8:
+            expected["animatedColliderStrainRate"] = 0.
+            expected["newtonLimit"] = 320
         if mas:
             expected["femPreconditioner"] = "mas"
         assert config["solver"] == expected
-        assert config["selfContact"] == (name!="through")
+        assert config["selfContact"] == (name not in ("through", "separate"))
         assert config["gravityY"] == {"zero":0, "half":-4.905}.get(name,-9.81)
-        motion = name in ("slick","rough","shelf","through")
-        driven = name in ("slick","rough","earth","half")
+        motion = name in ("ordinary","mixed","slick","rough","moving","shelf","through","separate","contact","balanced","balanced_v1")
+        driven = name in ("ordinary","mixed","slick","rough","moving","earth","half")
         assert ("motion" in doc)==motion and ("driveStreams" in doc)==driven
         if motion:
-            assert config["colliders"][0]["friction"] == {"slick":0,"rough":0.7}.get(name,0.35)
+            assert len(config["colliders"]) == (2 if name=="mixed" else 1)
+            if name=="mixed":
+                remote = config["colliders"][1]
+                assert remote["selfContact"] is False and remote["friction"] == 0
+            body = config["colliders"][0]
+            assert body["friction"] == {"slick":0,"rough":0.7,"moving":0.7}.get(name,0.35)
+            if name in ("moving", "separate"):
+                assert body["selfContact"] is False
+            else:
+                assert "selfContact" not in body
     # Keep all binary streams intact. Some changes are valid in isolation
     # but must fail verification against the original input fingerprint.
+    path = root/"balanced"/"job.json"
+    saved = path.read_bytes()
+    for version, mode in ((8,"contact-only"), (8,"sag-free-v1"), (8,"other"), (8,None),
+                          (5,"sag-free-v2"), (7,None)):
+        bad = deepcopy(docs["balanced"])
+        bad["schemaVersion"] = version
+        if mode:
+            bad["physics"]["initialization"] = mode
+        else:
+            del bad["physics"]["initialization"]
+        path.write_text(json.dumps(bad))
+        process = subprocess.run([core,"read",str(path)],capture_output=True)
+        assert process.returncode == 1, (version,mode)
+        if mode in ("contact-only","sag-free-v1"):
+            assert b"checksum mismatch" in process.stderr.lower()
+    for value in (None,100,False):
+        bad = deepcopy(docs["balanced"])
+        solver = bad["physics"]["solver"]
+        if value is None:
+            del solver["animatedColliderStrainRate"]
+        else:
+            solver["animatedColliderStrainRate"] = value
+        path.write_text(json.dumps(bad))
+        assert subprocess.run([core,"read",str(path)],capture_output=True).returncode == 1
+    path.write_bytes(saved)
     path = root/"rough"/"job.json"
     saved = path.read_bytes()
     for key in ("friction","negative","missing","text","gravity","gravity_bool","self","integer",
                 "integrator","pcg","missing_tol","additional","older","newer","missing_collider",
-                "no_motion","no_drive"):
+                "no_motion","no_drive","collider_self","collider_int","collider_default"):
         bad = deepcopy(docs["rough"])
         p = bad["physics"]
         c = p["colliders"][0]
@@ -62,6 +109,12 @@ def validate_inputs(core, root):
             p["gravityY"] = True
         elif key=="self":
             p["selfContact"] = False
+        elif key=="collider_self":
+            c["selfContact"] = False
+        elif key=="collider_int":
+            c["selfContact"] = 0
+        elif key=="collider_default":
+            c["selfContact"] = True
         elif key=="integer":
             p["selfContact"] = 1
         elif key=="integrator":
@@ -85,7 +138,7 @@ def validate_inputs(core, root):
         path.write_text(json.dumps(bad))
         process = subprocess.run([core,"read",str(path)],capture_output=True)
         assert process.returncode==1, key
-        if key in ("friction","gravity","self"):
+        if key in ("friction","gravity","self","collider_self"):
             assert b"checksum mismatch" in process.stderr.lower(), (key,process.stderr)
     path.write_bytes(saved)
     subprocess.run([core,"read",str(path)],check=True)
@@ -134,13 +187,27 @@ def run_worker(args, root):
         assert ("contactSurfaces" in doc) == ("motion" in capture)
         systems = read(directory/"engine/systems.json")["sim_systems"]
         active = [entry["name"].split("::")[-1] for entry in systems if "Preconditioner" in entry["name"]]
-        expected = "FEMMASPreconditioner" if doc["schemaVersion"]==6 else "FEMDiagPreconditioner"
+        expected = "FEMMASPreconditioner" if directory.name.endswith("_mas") else "FEMDiagPreconditioner"
         assert active == [expected], active
         (directory/"input").rename(directory/"archived")
         subprocess.run([args.core,"verify",str(result)],check=True)
         data = (directory/"output/positions.bin").read_bytes()
         width = doc["vertexCount"]*12
         assert len(data)==17*width
+        if doc["schemaVersion"] == 8:
+            with (directory/"startup.csv").open(newline="") as table:
+                rows = list(csv.DictReader(table))
+            assert len(rows) == capture["physics"]["substeps"]
+            assert max(float(row["free_max_m"]) for row in rows) < .0005
+            if capture["physics"]["initialization"] in ("sag-free-v1","sag-free-v2"):
+                report = read(directory/"sag-free.json")
+                assert report["inputHash"] == capture["inputHash"]
+                assert report["topologyHash"] == capture["topologyHash"]
+                state = (directory/"sag-free.bin").read_bytes()
+                assert hashlib.sha256(state).hexdigest() == report["stateHash"]
+                assert report["support_normals"] > 0 and report["fixed_vertices"] == 0
+            else:
+                assert not (directory/"sag-free.bin").exists()
 
         def mean(t, axis):
             return sum(struct.unpack_from("<f",data,t*width+i*12+4*axis)[0] for i in range(36))/36
@@ -152,7 +219,12 @@ def run_worker(args, root):
     assert abs(values["half"][1]+0.4765)<2e-5
     for mode in ("shelf","legacy","shelf_mas"):
         assert 0.018999 < values[mode][1] < 0.020
-    assert 0.000999 < values["through"][1] < 0.002
+    for name in ("through", "separate"):
+        assert 0.000999 < values[name][1] < 0.002
+    # Adding a remote frictionless hand must leave the belt's default friction intact.
+    assert values["ordinary"][0] > .01
+    assert abs(values["mixed"][0]-values["ordinary"][0]) < .0005
+    assert 0.045 < values["moving"][0] < 0.061
     assert 0.045 < values["rough_mas"][0] < 0.061
     assert abs(values["slick"][0]) < 0.001 and 0.045 < values["rough"][0] < 0.061
 

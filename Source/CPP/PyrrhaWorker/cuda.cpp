@@ -52,6 +52,16 @@ void compute(const Job& job, const Append& append, const Checkpoint& cancel)
 
 void compute(const Job& job, const Append& append, const Checkpoint& cancel, const Intermediate& between)
 {
-    solve(job, modules(), job.directory, settings(job), append, cancel, between);
+    auto environment = settings(job);
+    if(environment.sagFree)
+        environment.fitProgress = [&](physics::FitStage stage, int current, int total) {
+            using physics::FitStage;
+            if(stage == FitStage::complete)
+                writeStatus(job.directory, "processing", 1, job.spec.frames());
+            else
+                writeStatus(job.directory, stage == FitStage::support ? "support" :
+                            stage == FitStage::factorize ? "factorize" : "equilibrium", current, total);
+        };
+    solve(job, modules(), job.directory, environment, append, cancel, between);
 }
 }

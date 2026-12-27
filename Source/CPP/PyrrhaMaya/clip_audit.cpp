@@ -282,6 +282,7 @@ class Audit
             const auto& mesh = active[i];
             if (!(live.id == ref.id && live.topologyHash == ref.topologyHash && live.radius == ref.radius &&
                   live.strength == ref.strength && live.friction == ref.friction &&
+                  live.selfContact == ref.selfContact &&
                   mesh.node == bodies[i].node && mesh.input == bodies[i].input &&
                   mesh.parent == bodies[i].parent && mesh.topology == bodies[i].topology))
                 throw std::runtime_error("Changed collider settings or topology for " + ref.id);

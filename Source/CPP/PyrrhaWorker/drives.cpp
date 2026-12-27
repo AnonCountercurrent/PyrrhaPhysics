@@ -22,7 +22,8 @@ Drive DriveTracking::driver()
 {
     if(!reader) return {};
     return [this](int step, DriveField& field) {
-        reader->read(step, sample);
+        // The initial inverse solve consumes the already buffered rest sample.
+        if(step != 0) reader->read(step, sample);
         accumulateGoals(job, sample, field);
     };
 }

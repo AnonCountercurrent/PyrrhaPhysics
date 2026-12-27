@@ -305,6 +305,11 @@ class Controller(QtCore.QObject):
             if status["phase"] in ("validating", "processing", "verifying"):
                 self.phase = status["phase"]
                 self.completed = max(0, min(self.total, int(status["completed"])))
+            elif status["phase"] in ("support","factorize","equilibrium") and self.physics and not self.layers:
+                done,total = int(status["completed"]),int(status["total"])
+                if 0<=done<=total<=100000:
+                    self.fit_steps = done,total
+                    self.phase = status["phase"]
             elif status["phase"] == "failed":
                 self.message = str(status["message"])
         except (OSError, KeyError, TypeError, ValueError):

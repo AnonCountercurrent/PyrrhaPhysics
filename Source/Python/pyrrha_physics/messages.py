@@ -3,6 +3,125 @@
 # Each entry contains English and Japanese, in that order.
 MESSAGES = {
 
+    # Settling and displacement from the first cached frame
+    "第 {frame} 帧 · 顶点 {vertex} · {mm:.6g} mm · {mmPerSecond:.6g} mm/s": (
+        "Frame {frame} · Vertex {vertex} · {mm:.6g} mm · {mmPerSecond:.6g} mm/s",
+        "フレーム {frame} · 頂点 {vertex} · {mm:.6g} mm · {mmPerSecond:.6g} mm/s"),
+    "{:.4g} mm  ·  帧 {}": ("{:.4g} mm  ·  F{}", "{:.4g} mm  ·  F{}"),
+    "无": ("None", "なし"),
+    "末窗": ("Final window", "最終区間"),
+    "超限": ("Over limit", "超過"),
+    "连续两窗通过": ("Two windows passed", "2 区間連続合格"),
+    "通过": ("Passed", "合格"),
+    "末窗单步 P95 上界": ("Last max step P95", "最終区間の最大ステップ P95"),
+    "对应平均速率": ("Mean speed at P95", "対応する平均速度"),
+    "首尾漂移 P95": ("Window drift P95", "区間内の変位 P95"),
+    "末窗峰值": ("Last window peak", "最終区間の最大値"),
+    "合格窗口": ("Passing windows", "合格区間数"),
+    "首次通过帧": ("First pass", "初回合格フレーム"),
+    "通过后首次失效": ("First fail after pass", "合格後の初回超過"),
+    "最后单点超限": ("Last point over limit", "最後に超過した頂点"),
+    "全段单步峰值": ("Max step in range", "全区間のステップ最大値"),
+    "参考帧": ("Reference frame", "基準フレーム"),
+    "相对首帧 · 最大 P95": ("Max P95 from start", "初期比 · 最大 P95"),
+    "相对缓存首帧的位移 P95 在第 {} 帧达到最大值。": (
+        "Displacement P95 from the first cached frame peaks at frame {}.",
+        "キャッシュ先頭からの変位 P95 はフレーム {} で最大です。"),
+    "相对首帧 · 末帧 P95": ("End P95 from start", "初期比 · 最終 P95"),
+    "所选区间末帧相对缓存首帧的位移。": (
+        "Displacement from the first cached frame to the end of this range.",
+        "キャッシュ先頭から選択区間の最終フレームまでの変位です。"),
+    "相对首帧 · 峰值": ("Peak from start", "初期比 · 最大変位"),
+    "最大下移": ("Largest drop", "最大下降量"),
+    "最大上移": ("Largest rise", "最大上昇量"),
+    "第 {frame} 帧 · 顶点 {vertex} · {mm:.6g} mm": (
+        "Frame {frame} · Vertex {vertex} · {mm:.6g} mm",
+        "フレーム {frame} · 頂点 {vertex} · {mm:.6g} mm"),
+    "Pyrrha · 缓存停稳检查": ("Pyrrha · Cache settling", "Pyrrha · キャッシュの静止判定"),
+    "{}   ·   {}   ·   {:,} 点   ·   帧 {}   ·   {:g} fps": (
+        "{}   ·   {}   ·   {:,} points   ·   Frames {}   ·   {:g} fps",
+        "{}   ·   {}   ·   {:,} 頂点   ·   フレーム {}   ·   {:g} fps"),
+    "选择动作到位后的保持段。仅测量缓存运动，输入一致性与接触需另行核对。": (
+        "Choose a hold after the motion. This measures cached motion only. Check inputs and contact separately.",
+        "動作後の保持区間を選択してください。キャッシュの動きのみを測定します。入力の一致と接触は別途確認してください。"),
+    "同时检查所选输出顶点": ("Also check selected output vertices", "選択した出力頂点も検査"),
+    "启动检查时读取选区。仍然检查整个缓存。": (
+        "The check reads your selection at startup and also measures the full cache.",
+        "検査開始時に選択を読み取ります。キャッシュ全体も検査します。"),
+    "窗口长度（帧间隔）": ("Window (intervals)", "区間長（フレーム間隔数）"),
+    "单步 P95 上限 (mm)": ("Step P95 limit (mm)", "ステップ P95 上限 (mm)"),
+    "单点上限 (mm)": ("Point limit (mm)", "頂点上限 (mm)"),
+    "漂移 P95 上限 (mm)": ("Drift P95 limit (mm)", "変位 P95 上限 (mm)"),
+    "开始检查": ("Run check", "検査開始"),
+    "取消检查": ("Cancel check", "検査を中止"),
+    "指标": ("Measure", "指標"),
+    "全衣": ("Garment", "衣服全体"),
+    "选区": ("Selection", "選択範囲"),
+    "选中带帧号的数据可以定位。检查本身不改变时间和选择。": (
+        "Select a value with a frame to go there. Running the check keeps your time and selection.",
+        "フレーム番号付きの値を選ぶと移動できます。検査中は時間と選択を変更しません。"),
+    "每窗含 {} 帧，跨度 {:.4g} 秒。": ("Each window spans {} frames over {:.4g} seconds.", "各区間は {} フレーム、{:.4g} 秒です。"),
+    "当前输入已变更，请重新核对或求解。": ("Inputs changed. Check again or solve.", "入力が変わりました。再確認または再計算してください。"),
+    "正在启动停稳检查…": ("Starting settling check…", "静止判定を開始中…"),
+    "无法开始检查。": ("Could not start the check. ", "検査を開始できません。"),
+    "正在取消…": ("Cancelling…", "中止中…"),
+    "未取得完整报告。": ("Incomplete report.", "完全なレポートを取得できませんでした。"),
+    "末窗为第 {} 帧。下方区间按窗口结束帧统计。": (
+        "Final window covers frames {}. Ranges below use window end frames.",
+        "最終区間はフレーム {} です。以下の範囲は区間の終了フレームで示します。"),
+    "{} · {:,} 点": ("{} · {:,} points", "{} · {:,} 頂点"),
+    "查看合格的结束帧区间": ("Show passing end frames", "合格した終了フレームの範囲"),
+    "（最近 64 段）": (" (last 64 ranges)", "（直近 64 区間）"),
+    "跳帧并选点": ("Go to vertex", "移動して頂点を選択"),
+    "定位帧": ("Go to frame", "フレームに移動"),
+    "定位到该段最后一个合格的窗口结束帧 {}。": (
+        "Go to the last passing end frame in this range ({}).",
+        "この範囲の最後に合格した終了フレーム {} に移動します。"),
+    "请选择标有帧号的数值或合格区间。": (
+        "Choose a value with a frame number or a passing range.",
+        "フレーム番号付きの値または合格範囲を選択してください。"),
+    "定位到窗口结束帧 {}。": ("Go to window end frame {}.", "区間の終了フレーム {} に移動します。"),
+    "停稳报告不完整或与当前请求不一致。": (
+        "The settling report is incomplete or does not match the request.",
+        "静止判定のレポートが不完全か、要求と一致しません。"),
+    "正在检查第 {} 帧，至 {} 帧": ("Checking frame {} of range ending at {}", "フレーム {} を検査中、終了フレーム {}"),
+    "缓存、衣件或场景已变更。请重新打开停稳检查。": (
+        "Cache, garment or scene changed. Reopen the settling check.",
+        "キャッシュ、衣服またはシーンが変わりました。静止判定を開き直してください。"),
+    "请只选择此布料缓存输出网格上的顶点。": (
+        "Select only vertices of this cloth cache output mesh.",
+        "このクロスのキャッシュ出力メッシュの頂点だけを選択してください。"),
+    "请先挂载并显示要检查的缓存。": ("Attach and show the cache to check.", "検査するキャッシュを適用して表示してください。"),
+    "请挂载当前工程中的缓存。": ("Attach a cache from this project.", "現在のプロジェクトのキャッシュを適用してください。"),
+    "缓存清单位于工程目录之外。": ("Cache manifest is outside the project.", "キャッシュのマニフェストがプロジェクトの外にあります。"),
+    "此缓存没有可测量的帧间隔。": ("This cache has no measurable frame intervals.", "このキャッシュには測定できるフレーム間隔がありません。"),
+    "请在此缓存的有效帧内显示已挂载结果，并确认拓扑与帧率。": (
+        "Show the attached result within the cache range. Check topology and frame rate.",
+        "キャッシュの有効範囲で適用結果を表示し、トポロジとフレームレートを確認してください。"),
+    "起止帧之间至少要包含一个完整观察窗。": (
+        "Choose a frame range long enough for one complete window.",
+        "開始から終了までに少なくとも 1 区間が収まるようにしてください。"),
+    "三个位移上限都应大于零。": ("All three displacement limits must be positive.", "3 つの変位上限にはすべて正の値を指定してください。"),
+    "该帧或顶点超出缓存范围。": ("Frame or vertex is outside the cache range.", "フレームまたは頂点がキャッシュ範囲外です。"),
+    "请先暂停播放。": ("Pause playback first.", "先に再生を一時停止してください。"),
+    "无法选中输出点，请检查选择限制。": (
+        "Cannot select the output vertex. Check selection masks.",
+        "出力頂点を選択できません。選択マスクを確認してください。"),
+    "无法完成检查，请核对缓存文件和版本。": (
+        "Could not complete the check. Verify the cache files and version.",
+        "検査を完了できません。キャッシュファイルとバージョンを確認してください。"),
+    "正在校验全部缓存帧…": ("Verifying all cache frames…", "全キャッシュフレームを確認中…"),
+    "请创建新的检查任务。": ("Create a new check.", "新しい検査を開始してください。"),
+    "请安装与本模块配套的 PyrrhaReviewWorker。": (
+        "Install the matching PyrrhaReviewWorker.",
+        "このモジュールに対応する PyrrhaReviewWorker をインストールしてください。"),
+    "无法创建独立的取消目录。": ("Could not create a temporary cancellation directory.", "中止処理用の一時フォルダを作成できません。"),
+    "发送检查参数失败。": ("Could not send check parameters.", "検査パラメータを送信できませんでした。"),
+    "无法启动检查，请检查工具安装。": ("Could not start the check. Verify the installation.", "検査を開始できません。インストールを確認してください。"),
+    "复核工具返回了无法识别的数据。": ("Unrecognized data from the review worker.", "検査ツールが不明なデータを返しました。"),
+    "已取消检查。": ("Check cancelled.", "検査を中止しました。"),
+    "无法读取检查结果。": ("Could not read the check result.", "検査結果を読み取れません。"),
+
     # manager
     "约束 {}": ("Constraint {}", "拘束 {}"),
     "控制 {}": ("Control {}", "制御 {}"),
@@ -34,9 +153,12 @@ MESSAGES = {
         "Select a triangulated body or prop. A soft constraint follows its animation at each substep.",
         "身体や小物の三角形メッシュを選択します。各サブステップでアニメーションを取得し、ソフト拘束で追従させます。"),
     "绑定静止帧": ("Bind Rest Frame", "静止フレームをバインド"),
-    "用起始帧的输入网格作为布料的自然形态。保留已有的固定顶点和其他约束。": (
-        "Use the start mesh as the rest shape. Keep fixed vertices and other constraints.",
-        "開始フレームの入力を自然形状にします。固定頂点と他の拘束は維持されます。"),
+    "记录起始帧的网格和点序，保留固定顶点与其他约束。起步方式在运行页选择。": (
+        "Record the start mesh and vertex order. Keep pins and other constraints. Choose Initialization in Simulation.",
+        "開始メッシュと頂点順を記録し、固定頂点とその他の拘束を維持します。初期化方法はシミュレーションで選択します。"),
+    "静止帧 {} · 请检查碰撞体与衣服的起始间距。": (
+        "Rest frame {} · Check the initial gap between cloth and colliders.",
+        "静止フレーム {} · 衣服とコライダの初期間隔を確認してください。"),
     "求解设置": ("Solver Settings", "ソルバ設定"),
     "数据诊断": ("Data Diagnostic", "データ診断"),
     "布料解算 · CUDA": ("Cloth Simulation · CUDA", "クロス計算 · CUDA"),
@@ -65,9 +187,9 @@ MESSAGES = {
         "もう1着を選んで初期間隔を確認し、相互衝突を含めて計算します。"),
     "CUDA 不可用 · ": ("CUDA unavailable · ", "CUDA 使用不可 · "),
     "请检查当前帧和输入。": ("Check the current frame and inputs.", "現在のフレームと入力を確認してください。"),
-    "起始帧为自然形态，初速度为零。固定顶点保持世界位置。用跟随权重指定由输入动画驱动的区域。": (
-        "The cloth starts at rest in its natural shape. Fixed vertices stay in world space. Follow weights control which areas follow the input animation.",
-        "初期形状は自然な状態で、初速度はゼロです。固定頂点はワールド座標に留まります。入力アニメーションに追従する範囲をウェイトで指定します。"),
+    "从绑定帧零速起步。改变姿势、重力或支撑后，请重新解算。可在缓存页查看起步指标。": (
+        "Start at zero velocity on the bound frame. Solve again after changing the pose, gravity or supports. Review startup metrics in Cache.",
+        "バインドしたフレームから初速度ゼロで開始します。ポーズ、重力、支持を変更したら再計算してください。初期化の指標はキャッシュで確認できます。"),
     "诊断按帧增加高度，用于检查数据传递，不模拟布料。": (
         "The diagnostic raises the mesh each frame to test data transfer. It skips cloth physics.",
         "診断では毎フレーム高さを加えてデータ転送を確認します。クロスの物理計算は行いません。"),
@@ -188,6 +310,115 @@ MESSAGES = {
         "Shared gravity along Y. Enter 0 to disable gravity.",
         "共通の Y 方向の重力加速度です。0 で重力を無効にします。"),
     "本件自碰撞": ("Self-collision", "この衣服の自己衝突"),
+    "起步方式": ("Initialization", "初期化"),
+    "检查初始承托": ("Checking initial support", "初期支持を確認中"),
+    "分解静力平衡矩阵": ("Factoring equilibrium matrix", "静的釣り合い行列を分解中"),
+    "反求材料应力": ("Fitting material stress", "材料応力を逆算中"),
+    "起步指标": ("Startup metrics", "初期化の指標"),
+    "衣服质量": ("Garment mass", "衣服の質量"),
+    "应力反求耗时": ("Stress fit time", "応力逆算の所要時間"),
+    "其中矩阵分解耗时": ("Of which matrix factorization", "うち行列分解の所要時間"),
+    "初始膜应力积分": ("Initial membrane stress integration", "初期膜応力の時間積分"),
+    "v2 · 正系数项隐式求解": ("v2 · Positive terms implicit", "v2 · 正係数の項を陰的に評価"),
+    "v1 · 全部取子步起点值": ("v1 · All at substep start", "v1 · 全項をサブステップ開始時に評価"),
+    "受力残差 RMS": ("RMS residual acceleration", "残留加速度 RMS"),
+    "最大膜应力范数": ("Peak membrane stress norm", "膜応力ノルムの最大値"),
+    "最大参考弯角偏移": ("Peak rest angle shift", "静止曲げ角の最大変化"),
+    "承托法线数": ("Support normals used", "支持法線の採用数"),
+    "反求固定点支反力 Y": ("Fitted pin reaction Y", "固定点の推定反力 Y"),
+    "反求法向支反力 Y": ("Fitted normal reaction Y", "法線方向の推定反力 Y"),
+    "首子步接触力 Y（末次装配）": (
+        "First substep contact force Y (last assembly)", "最初のサブステップの接触力 Y（最終組立）"),
+    "首帧末接触力 Y（末次装配）": (
+        "First frame final contact force Y (last assembly)", "最初の1フレーム終了時の接触力 Y（最終組立）"),
+    "首子步动能": ("First substep kinetic energy", "最初のサブステップの運動エネルギー"),
+    "首子步最大速度": ("First substep peak speed", "最初のサブステップの最大速度"),
+    "首子步非重力合力 Y": ("First substep force Y excluding gravity", "最初のサブステップの重力を除く合力 Y"),
+    "首帧内最大 P95 位移": ("First frame peak P95 displacement", "最初の1フレーム内の最大 P95 変位"),
+    "首帧内峰值位移": ("First frame peak displacement", "最初の1フレーム内の最大変位"),
+    "首帧内最大质心偏移 Y": ("First frame peak centre of mass shift Y", "最初の1フレーム内の最大重心変位 Y"),
+    "位移相对绑定帧。接触力取末次牛顿装配，非重力合力由动量变化估计。余量已扣除接触半径。": (
+        "Displacements use the bound frame. Contact forces use the last Newton assembly. Momentum change estimates the net force excluding gravity. Margins exclude contact radii.",
+        "変位はバインド時が基準です。接触力は最終ニュートン反復の組立値、重力を除く合力は運動量の変化からの推定値です。余裕は接触半径を差し引いています。"),
+    "定位网格元素": ("Select Component", "要素を選択"),
+    "网格拓扑已改变，请重新检查。": ("Topology changed. Check the mesh again.", "トポロジが変更されました。メッシュを再確認してください。"),
+    "常规": ("Standard", "標準"),
+    "仅接触": ("Contact only", "接触のみ"),
+    "无下坠": ("Sag-free", "たるみ防止"),
+    "无下坠会在每次解算前反求初始应力。仅接触可用相同碰撞体做普通起步对照。": (
+        "Sag-free fits initial stress before each solve. Use Contact only for a baseline with the same colliders.",
+        "たるみ防止では計算ごとに初期応力を求めます。同じコライダで接触のみの場合と比較できます。"),
+    "请先摆好衣形。解算时会检查初始承托，保留重力和动态响应。": (
+        "Pose the cloth first. The solver checks support at startup. Gravity and motion stay active.",
+        "衣服の形を整えてください。計算開始時に支持を確認し、重力と動的な応答を保ちます。"),
+    "无固定和软目标。碰撞体离开后布料可自由下落。": (
+        "No pins or soft targets. The cloth can fall when the collider moves away.",
+        "固定点とソフトターゲットは使いません。コライダが離れると布は自由に落下します。"),
+    "初始承托检查…": ("Check Initial Support…", "初期支持の確認…"),
+    "仅测起始帧的间隙、合力和力矩。可以定位接触候选点。": (
+        "Check gaps, forces and moments at the start frame. Select candidate contacts.",
+        "開始フレームの間隔、合力、モーメントを確認し、接触候補点を選択できます。"),
+    "\n请打开「初始承托检查」定位。": (
+        "\nOpen Check Initial Support to locate the problem.", "\n「初期支持の確認」で該当箇所を選択できます。"),
+    "Pyrrha · {} · 初始承托": ("Pyrrha · {} · Initial Support", "Pyrrha · {} · 初期支持"),
+    "接触对象": ("Collider", "コライダ"),
+    "半径和 mm": ("Sum of radii mm", "半径の和 mm"),
+    "候选点": ("Candidates", "候補点"),
+    "估计 Y 力 N": ("Est. Y force N", "推定 Y 力 N"),
+    "选择双方最近面": ("Select Closest Faces", "両方の最近接面を選択"),
+    "选择衣服候选点": ("Select Candidate Vertices", "衣服の候補頂点を選択"),
+    "选择承托不足的衣片": ("Select Unsupported Pieces", "支持が不足する布片を選択"),
+    "选择衣服自身最近面": ("Select Closest Cloth Pair", "衣服内で最も近い面の組を選択"),
+    "衣服自身有 {} 对面间距不足，最近余量 {:.5g} mm。请先分开褶层。": (
+        "{} cloth pairs are too close. Minimum margin {:.5g} mm. Separate the layers first.",
+        "衣服内で {} 組の面の間隔が不足しています。最小余裕は {:.5g} mm です。先に布の層を離してください。"),
+    "自碰撞 · {:.4g} mm 内有 {} 对不共享顶点的面": (
+        "Self contact · Within {:.4g} mm · {} face pairs with no shared vertices",
+        "自己衝突 · {:.4g} mm 以内に頂点を共有しない面が {} 組"),
+    " · 最近余量 {:.5g} mm": (" · Minimum margin {:.5g} mm", " · 最小余裕 {:.5g} mm"),
+    "起始帧衣服自身的面 {} 和 {} 间距不足。请在初始承托检查中定位。": (
+        "Cloth faces {} and {} are too close at the start. Locate them in Check Initial Support.",
+        "開始時に衣服の面 {} と {} が近すぎます。「初期支持の確認」で位置を確認してください。"),
+    "重新检查承托": ("Recheck Support", "支持を再確認"),
+    "候选点位于接触带内。估计值只平衡各片的合力和力矩，未计摩擦。实际接触力请在解算后查看。": (
+        "Candidates lie in the contact band. Estimates balance force and moment per piece without friction. Inspect actual contact forces after simulation.",
+        "候補点は接触帯内にあります。推定値は摩擦を除いた布片ごとの合力とモーメントの釣り合いから求めます。実際の接触力は計算後に確認してください。"),
+    "{} 起始余量 {:.5g} mm，必须大于 0。请先分开两个表面。": (
+        "{} has a starting margin of {:.5g} mm. Separate the surfaces until the margin is positive.",
+        "{} の初期余裕は {:.5g} mm です。正の値になるまで両面を離してください。"),
+    "{} / {} 片受力或力矩无法配平。请检查顶点 {} 所在衣片的承托。": (
+        "{} / {} pieces cannot balance force and moment. Check the piece containing vertex {}.",
+        "{} / {} 枚で力とモーメントが釣り合いません。頂点 {} を含む布片の支持を確認してください。"),
+    "{} 片可配平 · {} 个候选法向。仍需反求和正向验证。": (
+        "Pieces in balance {} · Candidate normals {}. Stress fitting and simulation are still needed.",
+        "釣り合う布片 {} 枚 · 候補法線 {} 本。応力逆算と順方向の検証が必要です。"),
+    "起始帧 {} · 固定点 {} · 软目标 {}\n{}": (
+        "Start {} · Pins {} · Soft targets {}\n{}", "開始フレーム {} · 固定点 {} · ソフトターゲット {}\n{}"),
+    "质量 {:.3f} g · 重力 Y {:.5f} N · 激活距离 {:.3f} mm": (
+        "Mass {:.3f} g · Gravity Y {:.5f} N · Activation distance {:.3f} mm",
+        "質量 {:.3f} g · 重力 Y {:.5f} N · 有効化距離 {:.3f} mm"),
+    "\n固定点估计支反力 Y {:.5f} N": (
+        "\nEstimated pin reaction Y {:.5f} N", "\n固定点の推定反力 Y {:.5f} N"),
+    "仅接触需要启用碰撞体，并清除固定点和软目标。": (
+        "For Contact only, enable a collider and remove pins and soft targets.",
+        "接触のみではコライダを有効にし、固定点とソフトターゲットを外してください。"),
+    "无下坠需要固定点或能承托衣服的碰撞体。": (
+        "Sag-free needs pins or a supporting collider.",
+        "たるみ防止には固定点または衣服を支えるコライダが必要です。"),
+    "联合解算前，请把两件衣服的起步方式都设为常规。": (
+        "Set both garments to Standard initialization before a joint solve.",
+        "連成計算の前に両方の衣服の初期化を標準に設定してください。"),
+    "请重新选择起步方式。": ("Select an initialization mode again.", "初期化方法を選び直してください。"),
+    "无下坠反求未通过。请检查静止帧的衣形、厚度与承托。": (
+        "Sag-free fitting failed. Check the start shape, thickness and supports.",
+        "初期応力を求められません。開始時の衣服の形、厚さ、支持を確認してください。"),
+    "初始承托不足。请检查每片布的接触间隙、受力方向和固定点。": (
+        "Insufficient support. Check the initial gap, contact directions and pins on each piece.",
+        "初期の支持が不足しています。布片ごとに接触間隔、力の向き、固定点を確認してください。"),
+    "初始受力无法配平。请扩大实际承托区域并检查局部褶皱。": (
+        "Forces do not balance. Widen the supporting area and check nearby folds.",
+        "初期の力が釣り合いません。支持領域を広げ、周辺のしわを確認してください。"),
+    " · 顶点 {}": (" · Vertex {}", " · 頂点 {}"),
     "关闭后允许同一件布料互穿，外部碰撞体仍有效。": (
         "Disabling this allows cloth to pass through itself. External collisions stay active.",
         "オフにすると同じ衣服の面同士がすり抜けます。外部との衝突は有効です。"),
@@ -209,6 +440,10 @@ MESSAGES = {
         "クロスとの摩擦係数です。単位はありません。0 で摩擦がなくなります。"),
     "接触半径 · mm": ("Radius · mm", "接触半径 · mm"),
     "摩擦系数": ("Friction", "摩擦係数"),
+    "自身碰撞": ("Self-contact", "自己衝突"),
+    "仅影响此碰撞体内部的接触。关闭前，请检查动画中的模型是否自相交。": (
+        "Only affects contact within this collider. Check the animation for self-intersections before disabling it.",
+        "このコライダー内部の接触だけに影響します。無効にする前にアニメーションでメッシュの自己交差を確認してください。"),
     "请检查外物的输入网格连接。": ("Check the collider input mesh connection.", "コライダの入力メッシュ接続を確認してください。"),
     "已停用 · ": ("Disabled · ", "無効 · "),
     "已启用 {} / {} 个碰撞体": ("Colliders enabled {} / {}", "有効なコライダ {} / {}"),
@@ -280,6 +515,14 @@ MESSAGES = {
         "Compare the current surface to stored positions. Update only after confirmation.",
         "現在の表面と保存位置を比較します。確認後にのみ更新します。"),
     "编辑属性": ("Edit Attributes", "属性を編集"),
+    "暂停施力": ("Mute strength", "強度をミュート"),
+    "已暂停 · ": ("Muted · ", "ミュート中 · "),
+    "按零强度采集这个约束，保留强度曲线、权重和目标运动。取消勾选可恢复。": (
+        "Capture this constraint at zero strength. Keep its curve, weights and target motion. Uncheck to restore.",
+        "強度を 0 として記録します。強度カーブ、ウェイト、ターゲットの動きは保持されます。オフにすると元に戻ります。"),
+    "已更改施力设置，请核对旧缓存。": (
+        "Strength setting changed. Check the previous cache.",
+        "強度の設定を変更しました。以前のキャッシュを確認してください。"),
     "已有动画时，修改强度会在当前帧打键。": (
         "Changing animated strength sets a key on the current frame.",
         "アニメーション付きの強度を変更すると現在のフレームにキーを設定します。"),
@@ -470,6 +713,9 @@ MESSAGES = {
     "切到缓存后可查看已录制的碰撞体。": (
         "Switch to cache playback to see recorded colliders.",
         "キャッシュ再生で記録したコライダを表示できます。"),
+    "此版关闭了该碰撞体的自身碰撞。": (
+        "This version disables self-contact on this collider.",
+        "このバージョンでは、このコライダーの自己衝突が無効です。"),
     "{} 点 · 接触半径 {:g} mm · 摩擦 {:g}": (
         "{} vertices · Radius {:g} mm · Friction {:g}",
         "{} 頂点 · 半径 {:g} mm · 摩擦 {:g}"),

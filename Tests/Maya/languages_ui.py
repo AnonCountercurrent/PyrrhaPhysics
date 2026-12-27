@@ -31,6 +31,14 @@ def checks(root, log, shot):
     panel.tabs.setCurrentIndex(panel.SIMULATION)
     panel.mode.setCurrentIndex(1 if panel.controller.probe.device else 0)
     panel.materials.preset.setCurrentIndex(2)
+    if panel.mode.currentIndex():
+        panel.forces.startup.setCurrentIndex(2)
+        panel.forces.startup.activated[int].emit(2)
+        yield 500
+        assert cmds.getAttr(cloth+".initialization")==2
+    modes = {"en": ("Standard","Contact only","Sag-free"),
+             "zh": ("常规","仅接触","无下坠"),
+             "ja": ("標準","接触のみ","たるみ防止")}
     initial = (panel.mode.currentIndex(), panel.start.value(), panel.end.value(), panel.substeps.value())
     expected = {"ja": ("クロス作成", "シミュレーション", "ソルバ"),
                 "zh": ("创建布料", "运行", "解算器"), "en": ("Create Cloth", "Simulation", "Solver")}
@@ -42,6 +50,11 @@ def checks(root, log, shot):
         assert panel.materials.preset.currentIndex() == 2
         assert initial == (panel.mode.currentIndex(), panel.start.value(), panel.end.value(), panel.substeps.value())
         assert panel.nodes["Cloth"] == cloth and panel.nodes["Solver"] == solver
+        if initial[0]:
+            startup = panel.forces.startup
+            assert startup.isVisible() and panel.forces.start_note.isVisible()
+            assert startup.currentData()==2 and cmds.getAttr(cloth+".initialization")==2
+            assert tuple(startup.itemText(i) for i in range(3))==modes[code]
         create, simulation, role = expected[code]
         assert panel.create.text() == create, panel.create.text()
         assert panel.tree_items["Solver"].text(0) == role
@@ -49,6 +62,9 @@ def checks(root, log, shot):
         panel.setFixedSize(900, 695)
         yield 100
         assert panel.tabs.tabText(panel.SIMULATION) == simulation
+        if initial[0]:
+            panel.tabs.currentWidget().ensureWidgetVisible(panel.forces.startup)
+            shot(panel, "{}-startup".format(code))
         for width in (355, 230):
             panel.setFixedSize(width, 710)
             yield 120

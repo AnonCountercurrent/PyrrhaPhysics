@@ -9,6 +9,17 @@ from .widgets import button, description, row
 from .i18n import tr
 
 
+def select_component(shape,value):
+    if value.edge_vertices:
+        pair = [shape+".vtx[{}]".format(i) for i in value.edge_vertices]
+        edges = cmds.polyListComponentConversion(*pair,fromVertex=True,toEdge=True,internal=True)
+        if not edges or len(edges)!=1:
+            raise ValueError(tr("网格拓扑已改变，请重新检查。"))
+        cmds.select(edges[0],replace=True)
+    else:
+        cmds.select(shape+"."+value.component,replace=True)
+
+
 class Report(QtWidgets.QDialog):
     def __init__(self, parent, controller, relative, label):
         super().__init__(parent)
@@ -18,6 +29,8 @@ class Report(QtWidgets.QDialog):
         self.controller = controller
         self.relative = relative
         self.targets = Targets(cloth,doc["fps"])
+        self.topology = doc["topologyHash"]
+        self.startup = doc["schemaVersion"]==8
         self.setWindowTitle(tr("Pyrrha · {} · {} 解算指标").format(cloth,label))
         self.setAttribute(QtCore.Qt.WA_DeleteOnClose)
         self.resize(max(570,self.fontMetrics().horizontalAdvance("模")*41),self.fontMetrics().height()*26)
@@ -71,12 +84,14 @@ class Report(QtWidgets.QDialog):
     def populate(self):
         self.note.setText(tr("按子步测量，余量已扣除双方厚度半径。软约束边缘可能出现较大偏差。")
                           if self.values else tr("此版本没有运动碰撞体或约束的子步记录。"))
+        if self.startup:
+            self.note.setText(tr("位移相对绑定帧。接触力取末次牛顿装配，非重力合力由动量变化估计。余量已扣除接触半径。"))
         groups = {}
         for index,value in enumerate(self.values):
             uid = value.identity
             if uid not in groups:
                 kind = {"follow":tr("动画跟随"),"grab":tr("抓取"),"pin":tr("固定"),"attach":tr("附着"),
-                        "collider":tr("碰撞")}.get(value.kind,value.kind)
+                        "collider":tr("碰撞"),"startup":tr("起步指标")}.get(value.kind,value.kind)
                 title = "{} · {}".format(kind,self.targets.name(uid) or uid[:8])
                 group = QtWidgets.QTreeWidgetItem([title])
                 group.setToolTip(0,uid)
@@ -103,6 +118,7 @@ class Report(QtWidgets.QDialog):
                        self.targets.resolve(value.identity))
         self.jump.setEnabled(allowed)
         self.pick.setEnabled(allowed)
+        self.pick.setText(tr("定位网格元素") if value and value.indexed else tr("定位对象"))
         hint = ""
         if value and not allowed:
             hint = tr("当前对象、场景或采集状态不允许定位。请核实所选版本。")
@@ -119,6 +135,12 @@ class Report(QtWidgets.QDialog):
         if self.jump.isEnabled():
             value = self.selected()
             try:
-                self.targets.act(value.identity, value.frame if jump else None)
-            except RuntimeError as exc:
+                if not jump and value.indexed:
+                    snapshot = scene.validate()
+                    if snapshot["topologyHash"]!=self.topology:
+                        raise RuntimeError(tr("网格拓扑已改变，请重新检查。"))
+                    select_component(snapshot["result"],value)
+                else:
+                    self.targets.act(value.identity, value.frame if jump else None)
+            except (RuntimeError,ValueError) as exc:
                 self.hint.setText(str(exc))

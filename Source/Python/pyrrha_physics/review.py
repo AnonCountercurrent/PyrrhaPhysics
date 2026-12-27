@@ -93,6 +93,7 @@ class ContactReview(QtWidgets.QWidget):
         valid = all(isinstance(b, dict) and isinstance(b.get("id"), str)
                     and isinstance(b.get("radius"), (float, int))
                     and isinstance(b.get("friction", 0.35), (float, int))
+                    and isinstance(b.get("selfContact", True), bool)
                     and isinstance(b.get("vertexCount"), int) for b in bodies)
         attachment = doc.get("contactSurfaces")
         available = bool(bodies and valid and isinstance(attachment, dict)
@@ -179,8 +180,11 @@ class ContactReview(QtWidgets.QWidget):
         elif live:
             self.rename()
             body = self.bodies[self.body.currentIndex()]
-            self.detail.setText(tr("{} 点 · 接触半径 {:g} mm · 摩擦 {:g}").format(
-                body["vertexCount"], 1000*body["radius"], body.get("friction", 0.35)))
+            details = tr("{} 点 · 接触半径 {:g} mm · 摩擦 {:g}").format(
+                body["vertexCount"], 1000*body["radius"], body.get("friction", 0.35))
+            if not body.get("selfContact", True):
+                details += "\n" + tr("此版关闭了该碰撞体的自身碰撞。")
+            self.detail.setText(details)
             if state[0] == "ok":
                 message = tr("帧 {} · 最大偏差 {:.6g} mm\n顶点 {} · 目标取自解算时的动画").format(
                     state[1], float(state[2]), state[3])

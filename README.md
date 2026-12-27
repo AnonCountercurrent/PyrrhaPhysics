@@ -58,6 +58,12 @@ or `pyrrha_physics_tools;` in MEL. The command takes no arguments.
 Alternatively, use `./Tools/Open-Maya2022.ps1 -Project "<project root>"`.
 It opens an isolated Maya session with the staged module and Manager.
 Add `-Scene "scenes/example.mb"` for a trusted scene in that project.
+Use `-Textured -Camera PortraitCam` to open a saved view if the scene has
+that camera transform. Choose `-Language en`, `ja` or `zh` for this session.
+Use `-Frame 60` to inspect an integer frame inside the scene's playback range.
+If the scene includes lights, add `-SceneLights` to use them in the viewport.
+For dark fabric, try `-ViewTransform "Un-tone-mapped (sRGB)" -Exposure 1.35`
+in the standard Maya 2022 color configuration. These options affect only the viewport.
 Use `-Check` to verify loading in a separate test process and then exit.
 
 Loading the plug-in adds a **Pyrrha** button to Maya's **Custom** shelf.
@@ -158,7 +164,7 @@ pages are Setup, Materials, Constraints, Simulation, Cache, Wrap, Output
 and Debug.
 
 1. Set the range and go to its start frame. Switch playback to the input.
-   The shape at this frame defines the stress-free surface, initially at rest.
+   The shape at this frame defines the initial surface. Initial velocity is zero.
    Use clean, consistently wound non-degenerate triangles.
 2. Click **Bind Rest Frame** in Setup. This ignores the selection and keeps
    existing fixed vertices when the topology is unchanged. In Constraints,
@@ -181,6 +187,10 @@ and Debug.
    collider to edit the radius in mm or its friction coefficient (default
    0.35, zero for frictionless contact). Clear **Enabled** to omit the model
    from capture without deleting it. **Select Mesh** selects its input.
+   Leave **Self-contact** enabled by default. For a densely sampled animated
+   hand with verified finger clearance, you can turn it off on that collider.
+   Cloth contact, cloth self-contact and contact with other colliders stay
+   independent. Check finger motion across the full shot before and after solving.
 5. Choose **Cloth Simulation · CUDA** in Simulation, check, run and explicitly mount
    the desired output under Cache. Changing bending, thickness or
    editing shared parameters requires a new solve to see the new motion.
@@ -203,6 +213,35 @@ One solver owns the shared range, substep count and colliders. Select a
 garment or use the Manager's selector to submit and inspect a specific cloth.
 By default each cloth runs independently. Use **Solve Pair…** for two garments. The physical materials
 have no effect on render shaders.
+
+## Start under gravity
+
+After **Bind Rest Frame**, choose **Simulation → Initialization** on the
+active garment. **Standard** keeps the usual stress-free start with fixed
+vertices or soft targets. For a garment resting on a body, try two independent
+CUDA solves with the same initial shape, material, motion and gravity.
+
+1. Enable the collider. For **Contact only**, clear fixed vertices and all
+   soft targets. This gives a stress-free baseline with contact.
+2. Select **Sag-free**. Use **Check Initial Support…** to inspect the
+   gaps and select candidate vertices. With self contact enabled, use
+   **Select Closest Cloth Pair** to inspect nearby layers. Separate any
+   pairs with nonpositive margin. Run again. The worker computes internal stress
+   once before advancing. It keeps the first positions and mass unchanged.
+   Free vertices can still slide, lift and fall when support moves away.
+3. Mount each version in **Cache**. Inspect **Solver Metrics** and use
+   **Select Component** on a peak row. After changing inputs, run
+   **Check Inputs** and solve again to update the material state.
+
+Each disconnected part must be supported. For body support, keep the
+start distance strictly above the sum of radii and within 0.5 mm of it
+at suitable contacts. The fit assumes compressive normal reactions,
+without relying on friction. Explicit pins are also supported in Sag-free.
+Use Standard for a joint solve. See [setup, diagnostics and limits](Docs/SagFree.md).
+
+New Sag-free solves integrate the positive squared-edge terms of the
+initial stress implicitly during motion. Older **Sag-free v1** caches
+remain playable. Simulate again to use the new integration.
 
 ## Manage fixed vertices
 
@@ -236,6 +275,13 @@ vertices on the cloth, then choose a type.
   the binding positions.
 - **Follow Input** drives the selected region from the animated input mesh.
   Fill the selection or the whole garment and set the strength.
+
+Use **Mute strength** on a Pin, Attach or Grab to capture every step at
+zero strength. The animation curve, weights, target motion and contacts stay
+intact. The dimmed field shows the stored value. Clear the checkbox to
+restore it. Recheck the input and run a new solve for each comparison.
+The switch is saved as `pyrConstraint.muteStrength` and supports Undo.
+It applies to the entire recording. To release at one frame, use the curve.
 
 Use **K** to key the strength. On an animated strength, editing its value
 in the Manager sets a key at the current frame. Use Maya's Graph Editor

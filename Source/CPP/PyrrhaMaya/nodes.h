@@ -20,7 +20,7 @@ struct Cloth final : MPxNode
     inline static const MTypeId id{0x0007a511};
     inline static constexpr auto name = "pyrCloth";
     inline static MObject solver, input, matrix, material, requiresMaterial;
-    inline static MObject followStrength, followWeights, followTopology, selfContact;
+    inline static MObject followStrength, followWeights, followTopology, selfContact, initialization;
     inline static MObject restFrame, restTopology, fixed, noFixed, density, thickness, stretch, shear, bending;
     static void* create() { return new Cloth; }
     static MStatus initialize();
@@ -30,7 +30,7 @@ struct Constraint final : MPxNode
 {
     inline static const MTypeId id{0x0007a515};
     inline static constexpr auto name = "pyrConstraint";
-    inline static MObject cloth, ownerId, kind, bindFrame, topology, weights, strength;
+    inline static MObject cloth, ownerId, kind, bindFrame, topology, weights, strength, muteStrength;
     inline static MObject target, targetId, bindInverse, bindPositions;
     enum Kind : short { Pin, Attach, Grab };
     static void* create() { return new Constraint; }
@@ -50,7 +50,7 @@ struct ColliderNode final : MPxNode
 {
     inline static const MTypeId id{0x0007a513};
     inline static constexpr auto name = "pyrCollider";
-    inline static MObject solver, input, matrix, radius, strength, enabled, friction;
+    inline static MObject solver, input, matrix, radius, strength, enabled, friction, selfContact;
     static void* create() { return new ColliderNode; }
     static MStatus initialize();
 };

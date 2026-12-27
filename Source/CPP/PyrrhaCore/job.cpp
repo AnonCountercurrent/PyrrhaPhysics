@@ -148,8 +148,22 @@ Json physicsInfo(const Physics& p)
         // Diagonal jobs keep their exact schema 5 solver block and fingerprint.
         if(p.preconditioner == Preconditioner::mas)
             settings["solver"]["femPreconditioner"] = "mas";
+        if(p.initialization != Initialization::rest)
+        {
+            const char* mode = "contact-only";
+            if(p.initialization == Initialization::sagFree) mode = "sag-free-v2";
+            if(p.initialization == Initialization::laggedSagFree) mode = "sag-free-v1";
+            settings["initialization"] = mode;
+            settings["solver"]["animatedColliderStrainRate"] = p.animatedColliderStrainRate();
+            settings["solver"]["newtonLimit"] = contactStartNewtonLimit;
+        }
         for(std::size_t i = 0; i < p.colliders.size(); ++i)
-            settings["colliders"][i]["friction"] = p.colliders[i].friction;
+        {
+            auto& item = settings["colliders"][i];
+            item["friction"] = p.colliders[i].friction;
+            // Keep the canonical JSON and hashes of existing jobs unchanged.
+            if(!p.colliders[i].selfContact) item["selfContact"] = false;
+        }
     }
     if(!p.drives.empty())
     {
@@ -171,10 +185,18 @@ Physics parsePhysics(const Json& block, int version)
                 "Expected gravityY and a boolean selfContact");
         p.gravityY = block.at("gravityY").get<double>();
         p.selfContact = block.at("selfContact").get<bool>();
-        if(version == 6)
+        if(version == 8)
+        {
+            const auto& mode = block.at("initialization");
+            if(mode == "sag-free-v2") p.initialization = Initialization::sagFree;
+            else if(mode == "sag-free-v1") p.initialization = Initialization::laggedSagFree;
+            else if(mode == "contact-only") p.initialization = Initialization::contactOnly;
+            else throw std::runtime_error("Unknown cloth initialization");
+        }
+        if(version == 6 || (version == 8 && block.at("solver").contains("femPreconditioner")))
         {
             require(block.at("solver").at("femPreconditioner") == "mas",
-                    "Schema 6 requires MAS");
+                    "Unsupported FEM preconditioner for this schema");
             p.preconditioner = Preconditioner::mas;
         }
     }
@@ -210,6 +232,11 @@ Physics parsePhysics(const Json& block, int version)
             {
                 require(item.at("friction").is_number(), "Expected numeric collider friction");
                 c.friction = item.at("friction").get<double>();
+                if(item.contains("selfContact"))
+                {
+                    require(item.at("selfContact").is_boolean(), "Expected boolean collider selfContact");
+                    c.selfContact = item.at("selfContact").get<bool>();
+                }
             }
             c.topologyHash = hashField(item, "topologyHash");
         }
@@ -233,6 +260,7 @@ Physics parsePhysics(const Json& block, int version)
 
 int schema(const Spec& s)
 {
+    if(s.physics && s.physics->initialization != Initialization::rest) return 8;
     if(s.physics && !s.physics->legacy)
         return s.physics->preconditioner == Preconditioner::mas ? 6 : 5;
     if(s.hasDrives()) return 4;
@@ -253,7 +281,7 @@ Json common(const Spec& s, const std::string& topology, const std::string& input
 
 Spec parseSpec(const Json& doc, int version)
 {
-    require(version >= 1 && version <= 6, "Unsupported schemaVersion");
+    require((version >= 1 && version <= 6) || version == 8, "Unsupported schemaVersion");
     require(doc.contains("physics") == (version >= 2), "Wrong schema for physics input");
     require(doc.at("space") == "world" && doc.at("units") == "m" && doc.at("upAxis") == "Y"
             && doc.at("byteOrder") == "little", "Unsupported coordinate or byte convention");
@@ -402,7 +430,16 @@ void Physics::validate(int start, std::uint32_t vertices) const
             "Legacy settings require default gravity and self contact.");
     require(restFrame == start, "Bind the resting pose at the solver start frame.");
     require(substeps > 0 && substeps <= 128, "Substeps must be in the range 1..128");
-    require((!fixed.empty() || !drives.empty()) && fixed.size() < vertices,
+    require(initialization == Initialization::rest || (!legacy &&
+            (initialization == Initialization::contactOnly || hasPrestress())),
+            "Unsupported cloth initialization for this schema");
+    if(initialization == Initialization::contactOnly)
+        require(fixed.empty() && drives.empty() && !colliders.empty(),
+                "Contact-only startup needs an enabled collider and no pins or soft targets.");
+    if(hasPrestress())
+        require(!fixed.empty() || !colliders.empty() || gravityY == 0,
+                "Sag-free startup needs fixed vertices or an enabled supporting collider.");
+    require((initialization != Initialization::rest || !fixed.empty() || !drives.empty()) && fixed.size() < vertices,
             "Bind some, but not all, vertices or provide soft targets.");
     require(fixed.empty() || (std::is_sorted(fixed.begin(), fixed.end()) && fixed.back() < vertices
             && std::adjacent_find(fixed.begin(), fixed.end()) == fixed.end()),
@@ -444,6 +481,7 @@ void Physics::validate(int start, std::uint32_t vertices) const
         require(std::isfinite(c.friction) && c.friction >= 0,
                 "Collider friction must be finite and non-negative.");
         require(!legacy || c.friction == defaultFriction, "Legacy settings require default friction.");
+        require(!legacy || c.selfContact, "Legacy settings require collider self contact.");
         previous = c.id;
     }
 }

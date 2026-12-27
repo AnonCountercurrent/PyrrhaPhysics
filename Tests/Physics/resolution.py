@@ -32,10 +32,14 @@ if __name__=="__main__":
     parser.add_argument("exe",type=Path)
     parser.add_argument("sdk",type=Path)
     parser.add_argument("--output",type=Path)
+    parser.add_argument("--project")
     flags = parser.parse_args()
     if flags.output:
         flags.output.mkdir(parents=True)
         run(flags.exe.resolve(),flags.sdk.resolve(),flags.output)
     else:
-        with tempfile.TemporaryDirectory(prefix="Pyrrha local check ") as root:
+        base = Path(flags.project)/"data" if flags.project else None
+        if base:
+            base.mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix="Pyrrha local check ", dir=base) as root:
             run(flags.exe.resolve(),flags.sdk.resolve(),Path(root))

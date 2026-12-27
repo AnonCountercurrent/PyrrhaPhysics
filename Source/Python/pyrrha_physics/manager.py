@@ -16,7 +16,7 @@ from .widgets import align_labels, button, combo, description, fields, row
 from .versions import Versions
 from .output import Output
 from .watch import InputWatch
-from . import i18n
+from . import i18n, support
 from .i18n import tr
 
 CONTROL = "PyrrhaPhysicsWorkspaceControl"
@@ -253,6 +253,8 @@ class Manager(QtWidgets.QWidget):
     def change_language(self, index):
         i18n.set_language(self.language.itemData(index))
         self.translate_controls()
+        if self.support_dialog and shiboken2.isValid(self.support_dialog):
+            self.support_dialog.translate()
         self.collisions.signature = None
         self.availability()
         self.refresh(force=True)
@@ -357,7 +359,7 @@ class Manager(QtWidgets.QWidget):
         page.addWidget(self.collisions)
         self.rest_help = role(description(), "note")
         self.bind = button("绑定静止帧", self.bind_rest)
-        self.bind.setToolTip("用起始帧的输入网格作为布料的自然形态。保留已有的固定顶点和其他约束。")
+        self.bind.setToolTip("记录起始帧的网格和点序，保留固定顶点与其他约束。起步方式在运行页选择。")
         page.addWidget(self.rest_help)
         page.addWidget(self.bind)
         page.addStretch()
@@ -397,6 +399,10 @@ class Manager(QtWidgets.QWidget):
         page.addWidget(self.check_label)
         self.check_button = button("检查", self.validate)
         page.addLayout(row(self.range_button, self.check_button))
+        self.support_dialog = None
+        self.support_button = button("初始承托检查…", self.open_support)
+        self.support_button.setToolTip("仅测起始帧的间隙、合力和力矩。可以定位接触候选点。")
+        page.addWidget(self.support_button)
         self.dense = self.dense_status = None
         self.dense_button = button("到起始帧并选择过密面", self.select_dense)
         self.dense_button.hide()
@@ -411,6 +417,19 @@ class Manager(QtWidgets.QWidget):
         self.device = role(description(), "note")
         page.addWidget(self.device)
         page.addStretch(1)
+
+    def open_support(self):
+        from .support_dialog import SupportDialog
+        if self.controller.active:
+            return
+        try:
+            info = support.inspect(scene.current())
+            if self.support_dialog and shiboken2.isValid(self.support_dialog):
+                self.support_dialog.close()
+            self.support_dialog = SupportDialog(self,self.controller,info)
+            self.support_dialog.show()
+        except (RuntimeError,ValueError) as exc:
+            self.check_label.setText(tr("检查未通过 · ") + scene.guidance(str(exc)))
 
     def open_layers(self):
         from .layer_dialog import JointDialog
@@ -454,13 +473,14 @@ class Manager(QtWidgets.QWidget):
         self.clear_resolution()
         solve = self.mode.currentIndex() == 1
         self.forces.setVisible(solve)
+        self.support_button.setVisible(solve)
         self.quality.setVisible(solve)
         self.quality_label.setVisible(solve)
         self.substeps.setVisible(solve)
         self.steps_label.setVisible(solve)
         self.check_label.setText(tr("请检查当前帧和输入。"))
         self.explanation.setText(
-            tr("起始帧为自然形态，初速度为零。固定顶点保持世界位置。用跟随权重指定由输入动画驱动的区域。")
+            tr("从绑定帧零速起步。改变姿势、重力或支撑后，请重新解算。可在缓存页查看起步指标。")
             if solve else tr("诊断按帧增加高度，用于检查数据传递，不模拟布料。"))
         self.run_button.setText(tr("解算") if solve else tr("运行诊断"))
         self.joint.setVisible(solve and self.cloth_box.count() > 1 and bool(self.nodes.get("Cloth")))
@@ -579,6 +599,7 @@ class Manager(QtWidgets.QWidget):
     def validate(self):
         self.clear_resolution()
         solve = self.mode.currentIndex() == 1
+        initial = None
         try:
             info = resolution.inspect() if solve else scene.validate()
             if solve and info["count"]:
@@ -588,7 +609,13 @@ class Manager(QtWidgets.QWidget):
                 self.check_label.setToolTip(info["source"])
                 self.dense_button.show()
                 return False
-        except RuntimeError as exc:
+            if solve and cmds.getAttr(info["cloth"]+".initialization")==2:
+                initial = support.inspect(info["cloth"])
+                if not support.passed(initial):
+                    self.check_label.setText(tr("检查未通过 · ") + support.summary(initial)
+                                             + tr("\n请打开「初始承托检查」定位。"))
+                    return False
+        except (RuntimeError,ValueError) as exc:
             self.check_label.setText(tr("检查未通过 · ") + scene.guidance(str(exc)))
             return False
         self.check_label.setText(tr("{} · {} 帧 · {} 点 · {} 面\n当前帧检查通过，采集时逐帧核对拓扑。").format(
@@ -603,6 +630,10 @@ class Manager(QtWidgets.QWidget):
             if count:
                 text += tr(" · 跟随上限 0.5\u00a0mm")
             text += tr("\n预条件器 ") + method + (tr(" · 切换方法可能改变褶皱") if method == "MAS" else "")
+            if self.forces.startup.currentData():
+                text += "\n" + tr("起步方式") + " · " + self.forces.startup.currentText()
+                if initial:
+                    text += "\n" + support.summary(initial)
             sizes = resolution.summary(info)
             if sizes:
                 text += "\n" + sizes
@@ -701,7 +732,10 @@ class Manager(QtWidgets.QWidget):
                 bound = cmds.getAttr(nodes["Cloth"] + ".restTopology")
                 if bound:
                     frame = cmds.getAttr(nodes["Cloth"] + ".restFrame")
-                    self.rest_help.setText(tr("静止帧 {} · 在 Constraints（约束）页固定顶点。").format(frame))
+                    if cmds.getAttr(nodes["Cloth"] + ".initialization") == 0:
+                        self.rest_help.setText(tr("静止帧 {} · 在 Constraints（约束）页固定顶点。").format(frame))
+                    else:
+                        self.rest_help.setText(tr("静止帧 {} · 请检查碰撞体与衣服的起始间距。").format(frame))
                 else:
                     self.rest_help.setText(tr("回到起始帧 {}，切换至输入。无需选择顶点。").format(values[0]))
             self.controls()
@@ -763,6 +797,7 @@ class Manager(QtWidgets.QWidget):
         self.mode.setEnabled(not task.active)
         self.language.setEnabled(not task.active)
         self.dense_button.setEnabled(editable and not task.active)
+        self.support_button.setEnabled(editable and not task.active)
         self.quality.setEnabled(editable)
         for widget in (self.start, self.end, self.substeps, self.range_button, self.check_button):
             widget.setEnabled(editable)
@@ -828,6 +863,7 @@ class Manager(QtWidgets.QWidget):
         labels["checked"] = "核对完成"
         if task.physics:
             labels["processing"] = "CUDA 解算"
+            labels.update(support="检查初始承托", factorize="分解静力平衡矩阵", equilibrium="反求材料应力")
         if task.compare:
             labels["capture"] = "核对输入"
         if task.layers:
@@ -865,8 +901,10 @@ class Manager(QtWidgets.QWidget):
         self.status.setToolTip(single_line(task.message))
         heading = " · ".join(x for x in (task.target,status) if x)
         self.status.setText(heading + ("\n" + detail if detail else ""))
-        self.progress.setRange(0, task.total)
-        self.progress.setValue(task.completed)
+        done,total = (task.fit_steps if task.phase in ("support","factorize","equilibrium")
+                      else (task.completed,task.total))
+        self.progress.setRange(0,total)
+        self.progress.setValue(done)
         self.progress.setFormat("%v / %m    %p%")
 
     def finished(self):

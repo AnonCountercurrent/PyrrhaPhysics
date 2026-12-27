@@ -1,8 +1,39 @@
 #include "surface_tree.h"
+#include <execution>
 
 namespace pyrrha
 {
 using namespace geometry;
+
+Clearance geometry::SurfaceTree::partitionedDistance(const SurfaceTree& other) const
+{
+    if(faceCount() < 4096 || other.faceCount() < 1024)
+        return distanceTo(other);
+
+    // A truncated near-first traversal partitions the same search into
+    // disjoint products of subtrees. Reduce in traversal order so ties
+    // select the same witness as the serial implementation.
+    std::vector<Search> tasks;
+    tasks.reserve(1024);
+    Clearance pair;
+    double best2 = std::numeric_limits<double>::infinity();
+    nearest(other,0,0,best2,pair,&tasks,10);
+    const auto& initial = tasks.front();
+    nearest(other,initial.i,initial.j,best2,pair);
+    std::for_each(std::execution::par,tasks.begin()+1,tasks.end(),[&](Search& task) {
+        task.best2 = best2;
+        if(nodes[task.i].box.separation2(other.nodes[task.j].box) < best2)
+            nearest(other,task.i,task.j,task.best2,task.pair);
+    });
+    for(auto it = tasks.begin()+1; it != tasks.end(); ++it)
+        if(it->best2 < best2)
+        {
+            pair = it->pair;
+            best2 = it->best2;
+        }
+    pair.distance = std::sqrt(best2);
+    return pair;
+}
 
 namespace
 {
@@ -53,7 +84,72 @@ void IndexedSurface::refit(const Positions& xyz)
 Clearance IndexedSurface::distanceTo(const IndexedSurface& other) const
 {
     if(!state->valid || !other.state->valid) throw std::logic_error("Surface refit required");
-    return state->tree.distanceTo(other.state->tree);
+    return state->tree.partitionedDistance(other.state->tree);
+}
+
+SelfClearance IndexedSurface::selfClearance(double thickness, double activation) const
+{
+    if(!state->valid) throw std::logic_error("Surface refit required");
+    const double range = thickness + activation;
+    if(!(thickness > 0 && activation >= 0 && std::isfinite(range*range)))
+        throw std::invalid_argument("Invalid self-contact range");
+    const auto& t = state->triangles;
+    const auto& tree = state->tree;
+    const auto count = tree.faceCount();
+    auto adjacent = [&](std::size_t i, std::size_t j) {
+        for(int a = 0; a < 3; ++a)
+            for(int b = 0; b < 3; ++b)
+                if(t[i*3+a] == t[j*3+b]) return true;
+        return false;
+    };
+    // Count unordered face pairs, not contact primitives. Keep the range
+    // fixed so finding a closer pair does not prune later contacts.
+    struct Block
+    {
+        std::size_t first = 0, pairs = 0, conflicts = 0;
+        Clearance closest;
+    };
+    constexpr std::size_t batch = 128;
+    std::vector<Block> jobs((count+batch-1)/batch);
+    for(std::size_t i = 0; i < jobs.size(); ++i) jobs[i].first = i*batch;
+    std::for_each(std::execution::par,jobs.begin(),jobs.end(),[&](Block& block) {
+        for(auto i = block.first; i < std::min(count,block.first+batch); ++i)
+        {
+            const auto& f = tree.face(i);
+            double limit = range*range;
+            tree.visitClosest(Box(f),limit,[&](std::size_t j, const Face& other, double&) {
+                if(j <= i || adjacent(i,j)) return;
+                const double d2 = distance2(f,other);
+                if(d2 > limit) return;
+                const double d = std::sqrt(d2);
+                ++block.pairs;
+                if(d <= thickness) ++block.conflicts;
+                auto& nearest = block.closest;
+                if(d < nearest.distance || (d == nearest.distance && i == nearest.firstFace
+                                             && j < nearest.secondFace))
+                    nearest = {d,i,j};
+            });
+        }
+    });
+    SelfClearance result;
+    result.thickness = thickness;
+    result.range = range;
+    for(const auto& group : jobs)
+    {
+        result.pairs += group.pairs;
+        result.conflicts += group.conflicts;
+        if(group.closest.distance < result.closest.distance)
+            result.closest = group.closest;
+    }
+    return result;
+}
+
+void SelfClearance::requireClear() const
+{
+    if(!conflicts) return;
+    throw std::invalid_argument("Initial self overlap on cloth faces "
+        + std::to_string(closest.firstFace) + " and " + std::to_string(closest.secondFace)
+        + ". Separate non-adjacent surfaces by more than the full thickness.");
 }
 
 InitialContact initialContact(const IndexedSurface& cloth, const IndexedSurface& body,
@@ -104,6 +200,16 @@ std::optional<PinClearance> sweptPinConflict(const Positions& cloth, const Indic
     if(!(clearance >= 0 && std::isfinite(clearance)))
         throw std::invalid_argument("Invalid contact distance");
     const auto maxTravel = trackingError(current.positions, previous).distance;
+    if(pins.empty())
+    {
+        // A moving collider must still have valid faces, even when no pin
+        // can obstruct it. Avoid building a tree for an empty query set.
+        if(current.triangles.empty() || current.triangles.size() % 3)
+            throw std::invalid_argument("Expected xyz and triangle triplets");
+        for(std::size_t i = 0; i < current.triangles.size()/3; ++i)
+            (void)Face(current, i);
+        return {};
+    }
     const double range = clearance + maxTravel;
     SurfaceTree tree(current);
     for(auto id : pins)

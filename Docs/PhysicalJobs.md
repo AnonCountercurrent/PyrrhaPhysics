@@ -17,12 +17,39 @@ whole job directory to retain the inputs, optional diagnostics and
 | 5 | Physical with any supported combination of streams | Explicit, diagonal FEM preconditioning |
 | 6 | Same supported physical streams | Explicit, MAS FEM preconditioning |
 | 7 | [Joint result](Layers.md) only | Two captures with matching schema 5 or 6 settings |
+| 8 | [Single-cloth startup](SagFree.md) | Explicit initialization, diagonal or MAS |
 
 Schemas 5 and 6 keep the previous binary layouts. A collider array requires
 `motion` and `colliderTriangles`. A drive array requires `driveStreams`.
 Only participating colliders are sampled. Missing and extra stream
-descriptors are rejected. Every physical input needs a rest frame and
-either a nonempty set of fixed vertices or soft targets.
+descriptors are rejected. Every physical input needs a rest frame.
+Schemas 2 through 6 also require fixed vertices or soft targets.
+
+## Schema 8
+
+Schema 8 uses the same streams, units, gravity, self-contact, friction and
+solver tolerances as schemas 5 and 6. An absent `femPreconditioner` means
+diagonal. The only explicit value is `"mas"`. Both startup modes require
+`physics.solver.newtonLimit = 320` and `physics.solver.animatedColliderStrainRate = 0`.
+This disables the cubic extension penalty on driven collision surfaces.
+Their tracking and separation tests still run at each step. The cloth
+keeps its own extension penalty. All settings enter the input hash.
+
+* `physics.initialization = "contact-only"` requires at least one enabled
+  collider, no fixed vertices and no soft targets. The solver may start
+  with a gap and the cloth can fall.
+* `physics.initialization = "sag-free-v2"` performs a one-time equilibrium
+  fit. With gravity, enable a supporting collider or bind fixed vertices.
+  The worker checks force and torque balance per component. The positive
+  squared-edge terms of the initial membrane stress participate in the
+  implicit solve. The remaining terms use the substep's initial geometry.
+* Earlier `"sag-free-v1"` recordings remain readable. The worker retains
+  their step-start treatment of all initial stress forces. A fresh capture
+  uses v2 and therefore has a different input hash.
+
+These jobs are independent. Pair solves still require standard startup.
+The optional review files do not participate in cache playback. Preserve
+them together with the version to inspect the fit and first substeps.
 
 ## Schemas 5 and 6
 
@@ -35,6 +62,16 @@ either a nonempty set of fixed vertices or soft targets.
   coefficient for contact between this collider and the active cloth.
   The default is 0.35. The same default applies to fabric self-contact
   and to contact between colliders.
+- An individual collider may opt out of internal contact. In schemas 5,
+  6 and 8 the only nondefault representation is
+  `physics.colliders[i].selfContact: false`. Omit the field for true to
+  preserve existing input hashes. This static setting is part of the
+  fingerprint. Both garments in a joint solve must agree. Legacy jobs
+  require the default. Older readers reject the new field.
+  Each opted-out collider has its own contact element with only its own
+  diagonal disabled. It still interacts with the fabric and other bodies.
+  The target remains a soft drive. Inspect self-intersections of the
+  authored motion and tracking errors of the simulated surface separately.
 - The recorded solver block specifies `integrator` equal to `bdf1`,
   `linearRelativeTolerance` equal to `1e-7` and `velocityTolerance`
   equal to `0.005` m/s. These fields identify the supported configuration.

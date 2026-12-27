@@ -66,6 +66,14 @@ struct Scene
                 if(moving)
                     for(std::size_t k=0; k<samples.size(); k+=3)
                         samples[k] += float(0.001*std::max(0,i-20));
+                if(spec.physics->colliders.size()==2)
+                {
+                    // This remote, frictionless collider never touches the
+                    // test patch. Its material must not affect the belt.
+                    auto remote = floor.rest;
+                    for(std::size_t k=0; k<remote.size(); k+=3) remote[k] += 1.f;
+                    samples.insert(samples.end(),remote.begin(),remote.end());
+                }
                 output.appendMotion(samples);
             }
             if(spec.hasDrives())
@@ -74,7 +82,11 @@ struct Scene
         }
         auto job = output.finish();
         auto checked = loadJob(job.directory/"job.json");
+        for(std::size_t j = 0; j < spec.physics->colliders.size(); ++j)
+            if(checked.spec.physics->colliders.at(j).selfContact != spec.physics->colliders[j].selfContact)
+                throw std::runtime_error("Collider contact setting did not round trip.");
         if(checked.inputHash != job.inputHash || checked.spec.physics->legacy != spec.physics->legacy ||
+           checked.spec.physics->initialization != spec.physics->initialization ||
            checked.spec.physics->preconditioner != spec.physics->preconditioner)
             throw std::runtime_error("Capture did not round trip.");
         return checked;
@@ -90,6 +102,33 @@ void invalid(const Spec& spec)
 
 void create(const fs::path& root)
 {
+    Scene free("contact",false,true,false);
+    auto& init = *free.spec.physics;
+    invalid(free.spec);
+    for(std::size_t i = 1; i < free.cloth.rest.size(); i += 3) free.cloth.rest[i] = .001486f;
+    init.initialization = Initialization::contactOnly;
+    free.write(root);
+    init.fixed = {1};
+    invalid(free.spec);
+    init.fixed.clear();
+    init.initialization = Initialization::laggedSagFree;
+    free.spec.jobId = "balanced_v1";
+    free.write(root);
+    init.initialization = Initialization::sagFree;
+    free.spec.jobId = "balanced";
+    free.write(root);
+    init.legacy = true;
+    invalid(free.spec);
+    init.legacy = false;
+    init.preconditioner = Preconditioner::mas;
+    free.spec.jobId = "balanced_mas";
+    free.write(root);
+    init.colliders.clear();
+    invalid(free.spec);
+    init.initialization = Initialization::contactOnly;
+    invalid(free.spec);
+    init.initialization = static_cast<Initialization>(9);
+    invalid(free.spec);
     Scene shelf("shelf",true,true,false);
     shelf.write(root);
     shelf.spec.jobId = "shelf_mas";
@@ -101,10 +140,16 @@ void create(const fs::path& root)
     shelf.spec.jobId = "legacy";
     shelf.spec.physics->legacy = true;
     shelf.write(root);
+    shelf.spec.physics->colliders[0].selfContact = false;
+    invalid(shelf.spec);
+    shelf.spec.physics->colliders[0].selfContact = true;
     shelf.spec.jobId = "through";
     shelf.spec.physics->selfContact = false;
     invalid(shelf.spec);
     shelf.spec.physics->legacy = false;
+    shelf.write(root);
+    shelf.spec.jobId = "separate";
+    shelf.spec.physics->colliders[0].selfContact = false;
     shelf.write(root);
     Scene fall("earth",false,false,true);
     fall.write(root);
@@ -119,12 +164,34 @@ void create(const fs::path& root)
     zero.spec.physics->legacy = true;
     invalid(zero.spec);
     Scene belt("slick",false,true,true,true);
+    auto ordinary = belt;
+    ordinary.spec.jobId = "ordinary";
+    ordinary.write(root);
+    ordinary.spec.jobId = "mixed";
+    auto remote = ordinary.spec.physics->colliders.front();
+    remote.id = "remote";
+    remote.selfContact = false;
+    remote.friction = 0;
+    ordinary.spec.physics->colliders.push_back(remote);
+    ordinary.faces.push_back(ordinary.floor.triangles);
+    ordinary.write(root);
     auto& p = *belt.spec.physics;
     p.colliders[0].friction = 0;
     belt.write(root);
     belt.spec.jobId = "rough";
     p.colliders[0].friction = 0.7;
     belt.write(root);
+    auto moving = belt;
+    moving.spec.jobId = "moving";
+    moving.spec.physics->colliders[0].selfContact = false;
+    // A 0.25 mm strip on the animated surface is thinner than its
+    // 1 mm contact diameter. The cloth must still ride the rough belt.
+    for(int row = 0; row < 9; ++row)
+    {
+        const auto first = 3*9*row;
+        moving.floor.rest[first] = moving.floor.rest[first+3] - 0.00025f;
+    }
+    moving.write(root);
     belt.spec.jobId = "rough_mas";
     p.preconditioner = Preconditioner::mas;
     belt.write(root);
@@ -146,7 +213,8 @@ void verify(const fs::path& manifest)
     if(result.spec.hasMotion())
     {
         ContactCache contacts(result);
-        if(contacts.read(result.spec.end).size() != 1) throw std::runtime_error("Expected one contact");
+        if(contacts.read(result.spec.end).size() != result.spec.physics->colliders.size())
+            throw std::runtime_error("Unexpected number of contact caches");
     }
 }
 }

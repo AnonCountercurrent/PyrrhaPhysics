@@ -1,4 +1,8 @@
 #include "simulate.h"
+#include "prestress.h"
+#include <pyrrha/sag_support.h>
+#include "startup.h"
+#include "contact_loads.h"
 
 #include <uipc/core.h>
 #include <uipc/geometry.h>
@@ -6,6 +10,8 @@
 #include <uipc/constitution/discrete_shell_bending.h>
 #include <uipc/common/logger.h>
 #include <uipc/constitution/soft_position_constraint.h>
+#include <uipc/constitution/soft_vertex_stitch.h>
+#include <uipc/constitution/finite_element_external_force.h>
 
 #include <algorithm>
 #include <chrono>
@@ -24,7 +30,7 @@ std::string pathText(const fs::path& path)
     return std::string(reinterpret_cast<const char*>(bytes.data()), bytes.size());
 }
 
-geometry::SimplicialComplex buildSheet(const Sheet& sheet)
+geometry::SimplicialComplex buildSheet(const Sheet& sheet, double strainRate = 100.0)
 {
     using namespace constitution;
     using namespace geometry;
@@ -50,7 +56,7 @@ geometry::SimplicialComplex buildSheet(const Sheet& sheet)
     StrainLimitingBaraffWitkinShell membrane;
     membrane.apply_to(mesh, ElasticModuli2D::youngs_poisson(sheet.stretch, 0.3),
                       ElasticModuli2D::youngs_poisson(sheet.shear, 0.3),
-                      sheet.density, sheet.radius, 100.0);
+                      sheet.density, sheet.radius, strainRate);
     DiscreteShellBending().apply_to(mesh, sheet.bending);
     auto fixed = mesh.vertices().find<IndexT>(builtin::is_fixed);
     if(!fixed) throw std::runtime_error("Missing fixed-vertex attribute");
@@ -63,16 +69,37 @@ geometry::SimplicialComplex buildSheet(const Sheet& sheet)
     return mesh;
 }
 
+// For E = k |x_j-x_i|^2 / 2, lagging the gradient adds k |delta edge|^2 / 2
+// to the energy balance. Evaluate positive k at the Newton iterate instead.
+// The zero-rest-length harmonic element has exactly this potential. Both
+// endpoints belong to the cloth. No target, additional vertex or mass.
+void implicitMembrane(core::Scene& scene, const S<geometry::SimplicialComplexSlot>& cloth,
+                      Prestress& state)
+{
+    const auto terms = state.takeConvexTerms();
+    if(terms.empty()) return;
+    vector<Vector2i> pairs;
+    pairs.reserve(terms.size());
+    for(const auto& t : terms) pairs.emplace_back(t.i,t.j);
+    auto energy = constitution::SoftVertexStitch().create_geometry({cloth,cloth},pairs,1.,0.);
+    auto kappa = energy.instances().find<Float>("kappa");
+    if(!kappa || kappa->view().size() != terms.size())
+        throw std::runtime_error("Sag-free: missing harmonic coefficients");
+    auto weights = geometry::view(*kappa);
+    for(std::size_t i = 0; i < terms.size(); ++i) weights[i] = terms[i].weight;
+    scene.objects().create("membrane_prestress")->geometries().create(energy);
+}
+
 Json configuration(double dt, const Environment& environment)
 {
     auto cfg = core::Scene::default_config();
     cfg["dt"] = dt;
     cfg["gravity"] = Vector3{0, environment.gravityY, 0};
     cfg["contact"]["enable"] = true;
-    cfg["contact"]["d_hat"] = 0.0005;
+    cfg["contact"]["d_hat"] = activationDistance;
     cfg["contact"]["eps_velocity"] = 0.005;
     cfg["contact"]["constitution"] = "ipc";
-    cfg["newton"]["max_iter"] = 100;
+    cfg["newton"]["max_iter"] = environment.maximumIterations;
     cfg["newton"]["semi_implicit"]["enable"] = 0;
     cfg["newton"]["velocity_tol"] = environment.velocityTolerance;
     cfg["newton"]["min_iter"] = environment.minimumIterations;
@@ -120,15 +147,34 @@ Runtime simulate(const fs::path& modules, const fs::path& workspace,
             throw std::invalid_argument("Invalid sheet material parameter");
     if(!(environment.velocityTolerance > 0) || !std::isfinite(environment.velocityTolerance)
        || !(environment.linearTolerance > 0 && environment.linearTolerance < 1)
-       || environment.minimumIterations < 0 || environment.minimumIterations > 100)
+       || environment.minimumIterations < 0 || environment.maximumIterations <= 0
+       || environment.minimumIterations > environment.maximumIterations
+       || environment.maximumIterations > contactStartNewtonLimit)
         throw std::invalid_argument("Invalid convergence settings");
     if(environment.preconditioner != Preconditioner::diagonal && environment.preconditioner != Preconditioner::mas)
         throw std::invalid_argument("Unsupported FEM preconditioner");
     if(!std::isfinite(environment.gravityY)) throw std::invalid_argument("Invalid gravity");
+    if(!sheet.reference.empty() && (environment.sagFree || sheet.reference.size() != sheet.rest.size()))
+        throw std::invalid_argument("Expected one compatible reference surface or a sag-free fit");
     for(const auto& body : bodies)
         if(!std::isfinite(body.friction) || body.friction < 0)
             throw std::invalid_argument("Invalid contact friction");
     fs::create_directories(workspace);
+    std::optional<Prestress> prestress;
+    if(environment.sagFree)
+    {
+        DriveField initial;
+        if(drive)
+        {
+            initial.resize(sheet.rest.size()/3);
+            drive(0, initial);
+            if(initial.size() != sheet.rest.size()/3)
+                throw std::invalid_argument("Drive changed the number of sheet points");
+            for(auto i : sheet.fixed) initial.at(i) = Goal{};
+        }
+        prestress = Prestress::fit(sheet, bodies, environment.gravityY, workspace.parent_path(),
+                                    cancel, initial, environment.inputHash, environment.fitProgress);
+    }
     auto options = uipc::default_config();
     options["module_dir"] = pathText(modules);
     uipc::init(options);
@@ -142,9 +188,13 @@ Runtime simulate(const fs::path& modules, const fs::path& workspace,
     constexpr double resistance = 1e8;
     auto& contacts = scene.contact_tabular();
     contacts.default_model(defaultFriction, resistance);
-    // Keep the original all-default table for legacy settings. A disabled
-    // diagonal must not disable cloth-to-collider or collider-to-collider pairs.
-    auto fabric = environment.selfContact ? contacts.default_element() : contacts.create("fabric");
+    // Keep the all-default table for legacy settings. When a fabric pair
+    // overrides friction, do not share its row with ordinary colliders.
+    const bool customFriction = std::any_of(bodies.begin(), bodies.end(), [](const Body& b) {
+        return b.friction != defaultFriction;
+    });
+    auto fabric = environment.selfContact && !customFriction ? contacts.default_element()
+                                                              : contacts.create("fabric");
     if(!environment.selfContact)
         contacts.insert(fabric, fabric, defaultFriction, resistance, false);
     auto mesh = buildSheet(sheet);
@@ -158,15 +208,42 @@ Runtime simulate(const fs::path& modules, const fs::path& workspace,
         goals.resize(sheet.rest.size() / 3);
         constitution::SoftPositionConstraint().apply_to(mesh, 1.0);
     }
+    if(prestress)
+        constitution::FiniteElementExternalForce().apply_to(mesh, Vector3::Zero(), true);
     auto object = scene.objects().create("sheet");
-    auto [slot, rest] = object->geometries().create(mesh);
-    if(drive)
+    auto createSheet = [&] {
+        if(sheet.reference.empty()) return object->geometries().create(mesh);
+        // Explicit (current, rest) geometry normally changes lumped mass.
+        // Override it with the same F0 volume used by the baseline and fit.
+        auto volume = mesh.vertices().find<Float>(builtin::volume);
+        if(!volume) throw std::runtime_error("Missing initial vertex volume");
+        auto mass = view(*mesh.vertices().create<Float>("mass", 0.0));
+        for(std::size_t i = 0; i < mass.size(); ++i)
+            mass[i] = sheet.density * volume->view()[i];
+        auto natural = sheet;
+        natural.rest.swap(natural.reference);
+        return object->geometries().create(mesh, buildSheet(natural));
+    };
+    auto [slot, rest] = createSheet();
+    if(prestress && !environment.laggedMembrane)
+        implicitMembrane(scene,slot,*prestress);
+    if(drive || prestress)
     {
         // uipc multiplies strength_ratio by mass without a dt factor.
         // Convert a continuous spring stiffness per unit mass to a step ratio.
         const double ratio = (sheet.driveFrequency * dt) * (sheet.driveFrequency * dt);
         scene.animator().insert(*object, [&, ratio](core::Animation::UpdateInfo& info) {
             auto sc = info.geo_slots()[0]->geometry().as<geometry::SimplicialComplex>();
+            // Transport the remaining signed moments and nonpositive
+            // squared-edge terms in the current material frame.
+            if(prestress)
+            {
+                auto x = sc->positions().view();
+                auto f = view(*sc->vertices().find<Vector3>("external_force"));
+                prestress->forces({x.data(),x.size()}, {f.data(),f.size()});
+            }
+            drivenStep = static_cast<int>(info.frame());
+            if(!drive) return;
             auto aim = view(*sc->vertices().find<Vector3>(builtin::aim_position));
             auto active = view(*sc->vertices().find<IndexT>(builtin::is_constrained));
             auto strength = view(*sc->vertices().find<Float>("strength_ratio"));
@@ -177,7 +254,6 @@ Runtime simulate(const fs::path& modules, const fs::path& workspace,
                 strength[j] = ratio * g.influence;
                 if(active[j]) aim[j] = Vector3{g.position[0], g.position[1], g.position[2]};
             }
-            drivenStep = static_cast<int>(info.frame());
         });
     }
     std::vector<decltype(slot)> bodySlots;
@@ -186,13 +262,18 @@ Runtime simulate(const fs::path& modules, const fs::path& workspace,
     for(std::size_t index = 0; index < bodies.size(); ++index)
     {
         const auto& body = bodies[index];
-        auto geometry = buildSheet(body.mesh);
-        if(body.friction == defaultFriction)
+        // A deforming collision proxy already has a prescribed target.
+        // Keep its inertia, membrane, bending, thickness and contacts.
+        // Apply the versioned extension penalty only to this proxy.
+        auto geometry = buildSheet(body.mesh, body.target ? environment.animatedColliderStrainRate : 100.);
+        if(body.friction == defaultFriction && body.selfContact)
             contacts.default_element().apply_to(geometry);
         else
         {
             auto element = contacts.create("contact_" + std::to_string(index));
             contacts.insert(fabric, element, body.friction, resistance);
+            if(!body.selfContact)
+                contacts.insert(element, element, defaultFriction, resistance, false);
             element.apply_to(geometry);
         }
         auto driver = scene.objects().create("contact_" + std::to_string(index));
@@ -221,6 +302,24 @@ Runtime simulate(const fs::path& modules, const fs::path& workspace,
     world.init(scene);
     world.sync();
     checkState(world, engine, 0);
+    std::optional<Startup> startup;
+    std::optional<ContactLoads> reactions;
+    if(environment.recordStartSteps > 0)
+    {
+        startup.emplace(sheet,workspace.parent_path()/"startup.csv",dt,environment.gravityY);
+        if(!bodySlots.empty())
+        {
+            auto range = [](const auto& s) {
+                const auto& g = s->geometry();
+                auto id = g.meta().template find<IndexT>(builtin::global_vertex_offset);
+                if(!id) throw std::runtime_error("Missing global vertex offset for IPC");
+                return VertexRange{id->view()[0], static_cast<int>(g.positions().view().size())};
+            };
+            std::vector<VertexRange> ranges{range(slot)};
+            for(const auto& body : bodySlots) ranges.push_back(range(body));
+            reactions.emplace(workspace.parent_path(),std::move(ranges),dt,environment.recordStartSteps);
+        }
+    }
     timing.setup = std::chrono::duration<double>(Clock::now()-setup).count();
     Positions xyz(sheet.rest.size());
     for(int i = 1; i <= steps; ++i)
@@ -255,9 +354,20 @@ Runtime simulate(const fs::path& modules, const fs::path& workspace,
             || !stats.at("completed").get<bool>() || !stats.at("converged").get<bool>()
             || stats.at("hit_newton_limit").get<bool>() || stats.at("hit_line_search_limit").get<bool>())
             throw std::runtime_error("CUDA convergence failure: " + stats.dump());
-        if(drive && drivenStep != i)
+        if((drive || prestress) && drivenStep != i)
             throw std::runtime_error("Sheet targets were not applied on this step.");
         readPoints(slot, xyz);
+        if(startup && i <= environment.recordStartSteps)
+        {
+            const auto p = slot->geometry().positions().view();
+            const auto center = startup->sample(i, {p.data(),p.size()});
+            if(reactions) reactions->sample(world,i,{p.data(),p.size()},center);
+            if(i == environment.recordStartSteps)
+            {
+                reactions.reset();
+                startup.reset();
+            }
+        }
         for(std::size_t j = 0; j < bodies.size(); ++j)
         {
             if(bodies[j].target && applied[j] != i)

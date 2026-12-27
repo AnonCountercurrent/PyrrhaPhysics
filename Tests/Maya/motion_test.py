@@ -76,6 +76,15 @@ def test(project):
     assert report["selection"]["vertices"]==3
     assert report["whole"]["worst"]["vertex"]==0
     assert report["selection"]["worst"]["vertex"]!=0
+    drift = report["selection"]["fromFirst"]
+    assert drift["reference"]==source.start and drift["peak"]["vertex"] in request["vertices"]
+    assert drift["endP95Mm"]<=drift["maxP95Mm"]<=drift["peak"]["mm"]
+    for bad in (dict(reference=source.start+1),dict(endP95Mm=float("nan")),
+                dict(p95Frame=source.end+1),dict(maxP95Mm=drift["peak"]["mm"]+1),
+                dict(peak=dict(drift["peak"],vertex=0)),dict(drop=dict(drift["peak"],mm=-1.))):
+        wrong = deepcopy(report)
+        wrong["selection"]["fromFirst"].update(bad)
+        refuse(lambda:verify_report(source,request,wrong))
     for bad in (dict(jobId="other"),dict(outputHash="a"*64),dict(selection=None),
                 dict(intervals=2),dict(whole={})):
         refuse(lambda:verify_report(source,request,dict(report,**bad)))

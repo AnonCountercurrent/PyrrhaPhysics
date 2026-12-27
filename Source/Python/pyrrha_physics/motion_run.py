@@ -1,6 +1,7 @@
 """Single-use asynchronous motion reviews, independent of solver and export state."""
 import json
 import math
+from .i18n import tr
 from .review_process import ReadOnlyReview
 from .motion import ERRORS
 
@@ -12,7 +13,7 @@ def verify_report(source, request, result):
     try:
         _verify(source,request,result)
     except ERRORS:
-        raise ValueError("停稳报告不完整或与当前请求不一致。") from None
+        raise ValueError(tr("停稳报告不完整或与当前请求不一致。")) from None
 
 
 def _verify(source,request,result):
@@ -64,6 +65,18 @@ def _verify(source,request,result):
             require(number(move["mm"]) and number(move["mmPerSecond"]))
             require(math.isclose(move["mm"]*source.fps,move["mmPerSecond"]))
         require(part["worst"] is not None and tail["peak"] is not None)
+        d = part["fromFirst"]
+        require(type(d["reference"]) is int and d["reference"]==source.start)
+        require(frame(d["p95Frame"],start) and number(d["maxP95Mm"]) and number(d["endP95Mm"]))
+        for key in ("peak","rise","drop"):
+            change = d[key]
+            if key!="peak" and change is None:
+                continue
+            require(isinstance(change,dict) and frame(change["frame"],start))
+            v = change["vertex"]
+            require(type(v) is int and 0<=v<source.count and (not ids or v in ids))
+            require(number(change["mm"]) and change["mm"]<=d["peak"]["mm"])
+        require(d["endP95Mm"]<=d["maxP95Mm"]<=d["peak"]["mm"])
         require((part["lastOverPeak"] is not None)==(part["worst"]["mm"]>request["peakMm"]))
         require(part["worst"]["mm"]>=tail["peak"]["mm"])
         require(math.isclose(tail["stepP95Mm"]*source.fps,tail["stepP95MmPerSecond"]))
@@ -88,5 +101,5 @@ class Review(ReadOnlyReview):
 
     def describe(self, item):
         if item["phase"] == "analyzing":
-            return "正在检查第 {} 帧，至 {} 帧".format(item["frame"],item["endFrame"])
+            return tr("正在检查第 {} 帧，至 {} 帧").format(item["frame"],item["endFrame"])
         return super().describe(item)

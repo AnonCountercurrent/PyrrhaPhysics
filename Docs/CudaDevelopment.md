@@ -83,3 +83,36 @@ at each matching instant, including cached playback after reopening a scene.
 Small floating-point differences are allowed. A job must still fail if a step
 hits the Newton or line search limit, fails convergence, or drifts at a fixed
 point by more than one micrometre per coordinate.
+
+## Sag-free checks
+
+Run both configured builds after installing the matching worker and Maya module.
+The CUDA tests require an available device. Use a disposable Maya test
+project for scene generation.
+
+```powershell
+ctest --test-dir build/physics -C Release -R "physics[.]sag_free|core[.]sag_support" --output-on-failure
+ctest --test-dir build/maya2022 -C Release -R "maya[.]sag_(free|support)" --output-on-failure
+```
+
+The native probe checks a tip and hinge with a known unloaded state against
+two independent cold starts. It also checks finite differences, rigid
+rotation, force and torque conservation, unsupported islands, touching
+and intersecting inputs, a two-panel fold, a shoulder, a tapered sleeve,
+removal of support and release of a target. A single-triangle swing
+isolates the time integration from collision and bending. It checks the
+first free step against the radial force direction using identical fit
+coefficients in the v1 and v2 paths. The native reference-mesh mode
+is an experimental control. The Maya feature fits an internal stress field.
+
+The CPU tests check the normal band, individual islands, torque, soft
+targets, limits of unilateral support and pin reactions. They check the
+start-frame query after editing keys, selecting components and reopening
+a scene. The Maya CUDA test switches modes, compares the captured geometry, loads both
+caches, checks undo and redo, reopens the scene, changes the support and
+verifies that a failed fit leaves the previous version mounted. It checks
+the diagnostic files independently of playback. See the
+[startup guide](SagFree.md) for units and limitations. The optional
+[Meridian test](../Tests/Assets/README.md) adds a high-resolution
+character and a discrete triangle-distance audit. It is a separate long
+run and is excluded from routine CTest runs.

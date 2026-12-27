@@ -241,12 +241,10 @@ struct DisplayFrame
     {
         const auto weights = readWeights(weightChannel(node), surface.hash, surface.count);
         const bool pin = MPlug(node, Constraint::kind).asShort() == Constraint::Pin;
-        const double strength = MPlug(node, Constraint::strength).asDouble();
-        if(!(strength >= 0 && strength <= 1))
-            throw std::runtime_error("Set strength within [0,1].");
-
         Binding binding;
         binding.node = node;
+        binding.strength = Constraint::strength;
+        const double strength = driveStrength(binding);
         DriveChannel info;
         const auto inverse = constraintTarget(info, binding);
         MStatus status;

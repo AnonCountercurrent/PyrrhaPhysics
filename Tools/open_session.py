@@ -18,6 +18,8 @@ def check_view(target, folder, report):
     view.readColorBuffer(image, True)
     image.writeToFile((folder/"startup.png").as_posix(), "png")
     report["viewport"] = [view.portWidth(), view.portHeight()]
+    if report.get("sceneLights") and cmds.modelEditor(target, query=True, displayLights=True) != "all":
+        raise RuntimeError("The viewport did not retain scene lighting.")
     for reader, data in report.get("previews", {}).items():
         group = map_material.attached(reader)
         if group and data["visible"]:
@@ -181,11 +183,33 @@ def show_pair(panel, scene, report, test):
             raise RuntimeError("Cannot find the mounted pair in the version list.")
 
 
+def finish(report, test, refreshes=0):
+    folder = Path(os.environ["MAYA_APP_DIR"]).parent
+    if refreshes:
+        # VP2 loads some textures and shader fragments between idle callbacks.
+        # Let Maya return to its event loop before checking the saved camera.
+        try:
+            if refreshes>1:
+                cmds.refresh(force=True)
+                QtCore.QTimer.singleShot(900,lambda:finish(report,test,refreshes-1))
+                return
+            check_view("modelPanel4",folder,report)
+        except Exception:
+            report.update(ok=False, detail=traceback.format_exc())
+    (folder/"launch.json").write_text(json.dumps(report),encoding="utf-8")
+    if test:
+        QtCore.QTimer.singleShot(650,lambda:cmds.quit(force=True))
+
+
 def open_session():
     test = os.environ.get("PYRRHA_LAUNCH_CHECK") == "1"
     report = {"ok": False}
     try:
         import pyrrha_physics
+        language = os.environ.get("PYRRHA_LAUNCH_LANGUAGE")
+        if language:
+            from pyrrha_physics import i18n
+            i18n.set_language(language.lower())
         pyrrha_physics.load_plugin()
         from pyrrha_physics import manager, scene
         project = Path(os.environ["PYRRHA_LAUNCH_PROJECT"])
@@ -195,7 +219,18 @@ def open_session():
             if cmds.file(query=True,sceneName=True):
                 raise RuntimeError("A different scene was opened during startup.")
             cmds.file(Path(requested).as_posix(),open=True,force=True)
+            frame = os.environ.get("PYRRHA_LAUNCH_FRAME")
+            if frame:
+                first = cmds.playbackOptions(query=True, minTime=True)
+                last = cmds.playbackOptions(query=True, maxTime=True)
+                if not first <= int(frame) <= last:
+                    raise ValueError("Choose a frame within the scene playback range (%g to %g)." % (first, last))
+                cmds.currentTime(int(frame), edit=True)
         panel = manager.show()
+        if language:
+            report["language"] = panel.language.currentData()
+            if report["language"] != language.lower():
+                raise RuntimeError("The Physics Manager language did not change.")
         previews = cmds.ls(type="pyrFitClip") or []
         visible_preview = False
         for reader in previews:
@@ -208,16 +243,45 @@ def open_session():
                          (status == "clip") != cmds.getAttr(reader+".outValid")):
                 raise RuntimeError("Cannot display motion preview "+reader+" ("+status+")")
         textured = os.environ.get("PYRRHA_LAUNCH_TEXTURED") == "1"
-        if requested and (textured or visible_preview):
+        camera = os.environ.get("PYRRHA_LAUNCH_CAMERA")
+        transform = os.environ.get("PYRRHA_LAUNCH_TRANSFORM")
+        exposure = float(os.environ.get("PYRRHA_LAUNCH_EXPOSURE") or 0.)
+        scene_lights = os.environ.get("PYRRHA_LAUNCH_SCENE_LIGHTS") == "1"
+        if requested and (textured or visible_preview or camera or transform or exposure or scene_lights):
             target = "modelPanel4"
-            cmds.modelPanel(target, edit=True, camera="persp")
+            if camera:
+                transforms = cmds.ls(camera, type="transform", long=True) or []
+                if (len(transforms) != 1 or not cmds.listRelatives(
+                        transforms[0], shapes=True, type="camera", noIntermediate=True)):
+                    raise RuntimeError("Expected a unique camera transform in the scene.")
+            if scene_lights:
+                report["sceneLights"] = cmds.ls(lights=True, long=True) or []
+                if not report["sceneLights"]:
+                    raise RuntimeError("Scene lighting requires a light in the opened scene.")
+            cmds.modelPanel(target, edit=True, camera=camera or "persp")
             cmds.modelEditor(target, edit=True, rendererName="vp2Renderer", displayTextures=textured,
-                             displayAppearance="smoothShaded", displayLights="default", grid=False,
+                             displayAppearance="smoothShaded", grid=False,
+                             displayLights="all" if scene_lights else "default",
                              selectionHiliteDisplay=False, joints=False, twoSidedLighting=True)
+            if scene_lights:
+                cmds.modelEditor(target, edit=True, lights=False, cameras=False, locators=False)
+            if transform:
+                if transform not in cmds.colorManagementPrefs(query=True, viewTransformNames=True):
+                    raise RuntimeError("Unknown viewport view transform: "+transform)
+                cmds.modelEditor(target, edit=True, cmEnabled=True, viewTransformName=transform)
+                report["viewTransform"] = cmds.modelEditor(target, query=True, viewTransformName=True)
+            if exposure:
+                cmds.modelEditor(target, edit=True, exposure=exposure)
+                report["exposure"] = cmds.modelEditor(target, query=True, exposure=True)
             from pyrrha_physics import map_material
             mapped = textured and any(item["visible"] and map_material.attached(name)
                                       for name, item in report.get("previews", {}).items())
-            if mapped:
+            if camera:
+                report["camera"] = cmds.modelPanel(target, query=True, camera=True)
+                selected = cmds.ls(report["camera"],long=True) or []
+                if not any(x == transforms[0] or x.startswith(transforms[0]+"|") for x in selected):
+                    raise RuntimeError("Could not activate the requested camera.")
+            elif mapped:
                 cmds.setAttr("persp.rotate", -9, 19, 0)
                 # Allow room for the arm when it unfolds after the saved pose.
                 cmds.refresh(force=True)
@@ -225,9 +289,10 @@ def open_session():
             else:
                 cmds.setAttr("persp.rotate", -6, 14, 0)
                 factor = .86
-            cmds.viewFit("persp", all=True, animate=False, fitFactor=factor)
+            if not camera:
+                cmds.viewFit("persp", all=True, animate=False, fitFactor=factor)
+                report["fitFactor"] = factor
             cmds.refresh(force=True)
-            report["fitFactor"] = factor
             report["textured"] = cmds.modelEditor(target, query=True, displayTextures=True)
             if test and textured and not report["textured"]:
                 raise RuntimeError("Viewport textures are disabled.")
@@ -254,7 +319,8 @@ def open_session():
         if os.environ.get("PYRRHA_LAUNCH_START") == "1":
             report["preflight"] = inspect_start(panel, scene, test)
             cloth = scene.current()
-        if test and requested and (visible_preview or report.get("layerGroup") or report.get("preflight")):
+        if (test and requested and not (camera and textured)
+                and (camera or visible_preview or report.get("layerGroup") or report.get("preflight"))):
             check_view("modelPanel4", Path(os.environ["MAYA_APP_DIR"]).parent, report)
         comparison = os.environ.get("PYRRHA_LAUNCH_COMPARE")
         if comparison:
@@ -268,10 +334,8 @@ def open_session():
         report["detail"] = traceback.format_exc()
         cmds.warning(report["detail"])
     finally:
-        folder = Path(os.environ["MAYA_APP_DIR"]).parent
-        (folder/"launch.json").write_text(json.dumps(report),encoding="utf-8")
-        if test:
-            QtCore.QTimer.singleShot(650,lambda:cmds.quit(force=True))
+        deferred = test and report["ok"] and report.get("camera") and report.get("textured")
+        finish(report, test, 14 if deferred else 0)
 
 
 utils.executeDeferred(open_session)

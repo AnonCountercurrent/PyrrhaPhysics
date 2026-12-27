@@ -82,6 +82,14 @@ class Forces(Settings):
         self.method.setToolTip("共享的有限元预条件器。MAS 有时能加快求解，切换可能改变褶皱。")
         self.method.activated[int].connect(
             lambda: self.edit(self.solver, "solver", "femPreconditioner", self.method))
+        self.startup = combo(minimum=5)
+        self.startup.addItem("常规", 0)
+        self.startup.addItem("仅接触", 1)
+        self.startup.addItem("无下坠", 2)
+        self.startup.setToolTip("无下坠会在每次解算前反求初始应力。仅接触可用相同碰撞体做普通起步对照。")
+        self.startup.activated[int].connect(
+            lambda: self.edit(self.cloth, "cloth", "initialization", self.startup))
+        self.start_note = role(description(), "note")
         self.gravity = field()
         self.gravity.setToolTip("求解组共享的 Y 方向重力加速度。输入 0 可关闭重力。")
         self.contact = QtWidgets.QCheckBox("本件自碰撞")
@@ -90,8 +98,10 @@ class Forces(Settings):
         self.help.hide()
         layout = QtWidgets.QVBoxLayout(self)
         layout.setContentsMargins(0,0,0,0)
-        self.form = fields(self, ("重力 Y · m/s²", self.gravity), ("预条件器", self.method))
+        self.form = fields(self, ("重力 Y · m/s²", self.gravity), ("预条件器", self.method),
+                           ("起步方式", self.startup))
         layout.addLayout(self.form)
+        layout.addWidget(self.start_note)
         layout.addWidget(self.contact)
         layout.addWidget(self.help)
         layout.addWidget(self.note)
@@ -107,11 +117,19 @@ class Forces(Settings):
         self.ids = ids
         if not all(ids.values()):
             self.method.setCurrentIndex(-1)
+            self.startup.setCurrentIndex(-1)
+            self.start_note.hide()
             self.gravity.clear()
             self.contact.setChecked(False)
             self.help.hide()
             return
         self.method.setCurrentIndex(self.method.findData(cmds.getAttr(self.solver+".femPreconditioner")))
+        mode = cmds.getAttr(self.cloth+".initialization")
+        self.startup.setCurrentIndex(self.startup.findData(mode))
+        self.start_note.setVisible(bool(mode))
+        if mode:
+            self.start_note.setText(tr("请先摆好衣形。解算时会检查初始承托，保留重力和动态响应。")
+                                    if mode == 2 else tr("无固定和软目标。碰撞体离开后布料可自由下落。"))
         populate(self.gravity, cmds.getAttr(self.solver+".gravityY"), changed or force)
         self.contact.setChecked(cmds.getAttr(self.cloth+".selfContact"))
         self.help.setVisible(not self.contact.isChecked())
@@ -127,6 +145,9 @@ class Colliders(Settings):
         self.items.setToolTip("同一求解组的外部碰撞体。停用会保留模型和连接。")
         self.items.activated[int].connect(self.choose)
         self.active = QtWidgets.QCheckBox("启用")
+        self.contact = QtWidgets.QCheckBox("自身碰撞")
+        self.contact.setToolTip("仅影响此碰撞体内部的接触。关闭前，请检查动画中的模型是否自相交。")
+        self.contact.clicked.connect(lambda: self.edit(self.node,"collider","selfContact",self.contact))
         self.locate = button("选择模型", self.select_input)
         self.radius = field()
         self.radius.setToolTip("从碰撞表面向外的接触半径，单位为毫米。")
@@ -141,7 +162,7 @@ class Colliders(Settings):
         layout.setContentsMargins(0,3,0,4)
         layout.addWidget(self.count)
         layout.addWidget(self.items)
-        layout.addLayout(row(self.active,self.locate))
+        layout.addLayout(row(self.active,self.contact,self.locate))
         layout.addLayout(fields(self, ("接触半径 · mm", self.radius), ("摩擦系数", self.friction)))
         layout.addWidget(self.note)
         self.signature = None
@@ -188,6 +209,8 @@ class Colliders(Settings):
         self.active.setChecked(enabled)
         self.radius.setEnabled(enabled)
         self.friction.setEnabled(enabled)
+        self.contact.setEnabled(enabled)
+        self.contact.setChecked(bool(self.node and cmds.getAttr(self.node+".selfContact")))
         if not self.node:
             self.radius.clear()
             self.friction.clear()

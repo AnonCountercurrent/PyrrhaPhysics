@@ -41,6 +41,8 @@ void compatible(const Job& a, const Job& b)
           prefix + "use two current physics captures");
     const auto& left = *s.physics;
     const auto& right = *t.physics;
+    check(left.initialization == Initialization::rest && right.initialization == Initialization::rest,
+          "Joint simulation requires standard initialization on both garments.");
     auto match = [&](bool same, const std::string& detail) {
         if (!same) throw std::runtime_error(prefix + "different " + detail);
     };
@@ -67,6 +69,7 @@ void compatible(const Job& a, const Job& b)
         match(c.radius == d.radius, "radius for collider " + c.id);
         match(c.strength == d.strength, "strength for collider " + c.id);
         match(c.friction == d.friction, "friction for collider " + c.id);
+        match(c.selfContact == d.selfContact, "self contact for collider " + c.id);
     }
     check(s.vertices + t.vertices <= 10000000 && a.triangles.size() + b.triangles.size() <= 90000000,
           prefix + "combined mesh exceeds job limits");

@@ -23,6 +23,18 @@ struct Clearance
     std::size_t secondFace = 0;
 };
 
+// Disjoint triangle pairs within the self-contact search band. Adjacent
+// triangles are handled separately by the local resolution check.
+struct SelfClearance
+{
+    double thickness = 0;
+    double range = 0;
+    std::size_t pairs = 0;
+    std::size_t conflicts = 0;
+    Clearance closest; // infinity if the band is empty
+    void requireClear() const;
+};
+
 // A fixed triangle topology with replaceable coordinates. Construction copies
 // the indices and builds spatial partitions. Refit keeps the partitions and
 // recomputes every bound. A failed refit disables queries until a valid one.
@@ -35,6 +47,7 @@ public:
     IndexedSurface& operator=(IndexedSurface&&) noexcept;
     void refit(const Positions& positions);
     Clearance distanceTo(const IndexedSurface& other) const;
+    SelfClearance selfClearance(double thickness, double activation) const;
 
 private:
     struct State;

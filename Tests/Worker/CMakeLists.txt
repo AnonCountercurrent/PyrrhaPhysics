@@ -351,6 +351,11 @@ target_link_libraries(CoreClearance PRIVATE PyrrhaCore)
 add_test(NAME core.clearance COMMAND CoreClearance)
 set_tests_properties(core.clearance PROPERTIES TIMEOUT 15)
 
+add_executable(CoreSagSupport ../Core/sag_support.cpp)
+target_link_libraries(CoreSagSupport PRIVATE PyrrhaCore)
+add_test(NAME core.sag_support COMMAND CoreSagSupport)
+set_tests_properties(core.sag_support PROPERTIES TIMEOUT 15)
+
 add_executable(SupportContract ../Physics/support_contract.cpp)
 target_include_directories(SupportContract PRIVATE "${PROJECT_SOURCE_DIR}/Source/CPP/PyrrhaUipc")
 target_link_libraries(SupportContract PRIVATE PyrrhaCore)

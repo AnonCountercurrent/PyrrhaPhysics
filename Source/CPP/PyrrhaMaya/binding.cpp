@@ -209,6 +209,13 @@ void readPhysics(Spec& spec, const Network& n, const Indices& topology)
     default: throw std::invalid_argument("Select a supported FEM preconditioner.");
     }
     p.selfContact = MPlug(n.cloth, Cloth::selfContact).asBool();
+    switch(MPlug(n.cloth, Cloth::initialization).asShort())
+    {
+    case 0: p.initialization = Initialization::rest; break;
+    case 1: p.initialization = Initialization::contactOnly; break;
+    case 2: p.initialization = Initialization::sagFree; break;
+    default: throw std::invalid_argument("Select a supported cloth initialization.");
+    }
     p.substeps = MPlug(n.solver, Solver::substeps).asInt();
     p.restFrame = MPlug(n.cloth, Cloth::restFrame).asInt();
     readMaterial(p, n.cloth);
