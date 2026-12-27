@@ -2,6 +2,45 @@
 
 # Each entry contains English and Japanese, in that order.
 MESSAGES = {
+    "塑性时长 · s": (
+        "Flow duration · s",
+        "塑性時間 · s"),
+    "从起始帧算起，超时后保留自然折角。0 表示全程。": (
+        "Freeze natural angles after this many seconds from the start. 0 allows flow throughout.",
+        "開始から指定秒数が経過すると自然角度を保持します。0 は全区間です。"),
+    "弯曲塑性 · 当前列表材质": (
+        "Bending plasticity · selected material",
+        "曲げ塑性 · リストの選択材質"),
+    "塑性速率 · 1/s": (
+        "Flow rate · 1/s",
+        "塑性速度 · 1/s"),
+    "屈服曲率 · 1/m": (
+        "Yield curvature · 1/m",
+        "降伏曲率 · 1/m"),
+    "折角变化上限 · °": (
+        "Max angle change · °",
+        "角度変化の上限 · °"),
+    "0 关闭。速率越大，布料越快记住超过屈服曲率的弯折。": (
+        "Set to 0 to disable. Higher rates retain bends above the yield curvature faster.",
+        "0 でオフ。値が大きいほど、降伏曲率を超えた曲げが早く定着します。"),
+    "越低越容易留下折痕。单位为每米的弧度变化。": (
+        "Lower values retain gentler bends. Measured in radians per metre.",
+        "小さくすると緩い曲げでも折り目が残ります。単位は 1 メートルあたりのラジアンです。"),
+    "限制自然折角相对初始值的正反向变化。": (
+        "Limits the change of the natural angle in either direction from its initial value.",
+        "初期の自然角度を基準に、正負両方向の変化量を制限します。"),
+    "请填写 {:g} 到 {:g} 之间的数值。": (
+        "Enter a value from {:g} to {:g}.",
+        "{:g} から {:g} の値を入力してください。"),
+    "请统一两件布料的弯曲塑性设置。": (
+        "Use matching bending plasticity on both garments.",
+        "両方の衣装で曲げ塑性を揃えてください。"),
+    "请更新 Pyrrha CUDA 后端，或将材质的塑性速率设为 0。": (
+        "Update the Pyrrha CUDA backend or set the material’s flow rate to 0.",
+        "Pyrrha CUDA バックエンドを更新するか、材質の塑性速度を 0 に設定してください。"),
+    "请检查材质的塑性速率、屈服曲率和折角变化上限。": (
+        "Check flow rate, yield curvature and maximum angle change on the material.",
+        "材質の塑性速度、降伏曲率、角度変化の上限を確認してください。"),
     "Goal · 目标形状": (
         "Goal · Shape",
         "Goal · 目標形状"),

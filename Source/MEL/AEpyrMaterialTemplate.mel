@@ -7,6 +7,12 @@ global proc AEpyrMaterialTemplate(string $nodeName)
     editorTemplate -label "Shear Parameter" -addControl "shear";
     editorTemplate -label "Bending (N m)" -addControl "bending";
     editorTemplate -endLayout;
+    editorTemplate -beginLayout "Bending Plasticity" -collapse 0;
+    editorTemplate -label "Flow Rate (1/s, 0 = Off)" -addControl "bendPlasticity";
+    editorTemplate -label "Yield Curvature (1/m)" -addControl "bendYieldCurvature";
+    editorTemplate -label "Max Rest Angle Change (deg)" -addControl "bendMaxAngle";
+    editorTemplate -label "Flow Duration (s, 0 = Entire Shot)" -addControl "bendFlowSeconds";
+    editorTemplate -endLayout;
     AEdependNodeTemplate $nodeName;
     editorTemplate -addExtraControls;
     editorTemplate -endScrollLayout;

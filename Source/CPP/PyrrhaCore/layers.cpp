@@ -58,6 +58,11 @@ void compatible(const Job& a, const Job& b)
     match(left.stretch == right.stretch, "stretch");
     match(left.shear == right.shear, "shear");
     match(left.bending == right.bending, "bending");
+    const auto& p = left.plasticity;
+    const auto& q = right.plasticity;
+    match(p.rate == q.rate && (!p.enabled() ||
+          (p.yieldCurvature == q.yieldCurvature && p.maxAngle == q.maxAngle &&
+           p.duration == q.duration)), "bending plasticity");
     match(left.colliders.size() == right.colliders.size(), "collider count");
     for (std::size_t i = 0; i < left.colliders.size(); ++i)
     {

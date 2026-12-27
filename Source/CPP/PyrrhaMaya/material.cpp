@@ -42,7 +42,7 @@ class SetMaterial final : public MPxCommand
     MDGModifier edit;
     bool changed = false;
 
-    MObject create(const Values& values)
+    MObject create(const Values& values, const MObject& source = MObject::kNullObj)
     {
         for(double value : values)
             if(!std::isfinite(value) || value < 1e-12)
@@ -53,6 +53,11 @@ class SetMaterial final : public MPxCommand
         int i = 0;
         for(auto attr : {Material::density, Material::stretch, Material::shear, Material::bending})
             check(edit.newPlugValueDouble(MPlug(mat, attr), values[i++]), "Set material value");
+        if(!source.isNull())
+            for(auto attr : {Material::bendPlasticity, Material::bendYieldCurvature,
+                             Material::bendMaxAngle, Material::bendFlowSeconds})
+                check(edit.newPlugValueDouble(MPlug(mat, attr), MPlug(source, attr).asDouble()),
+                      "Copy bending plasticity");
         return mat;
     }
 
@@ -79,7 +84,7 @@ public:
                 MString name;
                 check(flags.getFlagArgument("-sav", 0, name), "Read material name");
                 if(!name.length()) throw std::runtime_error("Provide a material name.");
-                mat = create(valuesFor(cloth));
+                mat = create(valuesFor(cloth), materialFor(cloth));
                 check(edit.renameNode(mat, name), "Name material copy");
                 check(redoIt(), "Save material copy");
                 changed = true;
@@ -94,7 +99,7 @@ public:
                 if(MFnDependencyNode(mat).typeId() != Material::id)
                     throw std::runtime_error("Choose a pyrMaterial node.");
             }
-            else if(flags.isFlagSet("-dup")) mat = create(valuesFor(cloth));
+            else if(flags.isFlagSet("-dup")) mat = create(valuesFor(cloth), materialFor(cloth));
             else
             {
                 Values values;
@@ -139,6 +144,12 @@ void readMaterial(Physics& physics, const MObject& cloth)
     physics.stretch = values[1];
     physics.shear = values[2];
     physics.bending = values[3];
+    const auto mat = materialFor(cloth);
+    if(!mat.isNull())
+        physics.plasticity = {MPlug(mat, Material::bendPlasticity).asDouble(),
+                              MPlug(mat, Material::bendYieldCurvature).asDouble(),
+                              MPlug(mat, Material::bendMaxAngle).asDouble(),
+                              MPlug(mat, Material::bendFlowSeconds).asDouble()};
 }
 
 MSyntax materialSyntax()

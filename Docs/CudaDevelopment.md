@@ -51,7 +51,7 @@ A default build tests capture of a physical job without launching CUDA.
 ## CUDA linear solver build
 
 By default, the SDK build applies [UipcCuda.patch](../cmake/UipcCuda.patch)
-to five files copied from [libuipc v1.0.1](https://github.com/spiriMirror/libuipc/tree/94ada6c6bf6d8c496276aa2b3561d457eda4c64a).
+to six files copied from [libuipc v1.0.1](https://github.com/spiriMirror/libuipc/tree/94ada6c6bf6d8c496276aa2b3561d457eda4c64a).
 The patched files and device link stay under `build/uipc`. The source
 checkout stays clean. The copies retain the original headers and mark the
 changes. Keep the upstream [license](../Source/CPP/ThirdParty/libuipc/LICENSE)
@@ -70,6 +70,19 @@ residual on the same stream. Unpartitioned vertices still use the final
 diagonal pass. The small-system path, floating-point types, tolerances and
 iteration limits stay unchanged. Recheck all three assumptions and the
 device link when updating libuipc.
+
+### Bending plasticity
+
+The discrete shell uses [per-edge angle memory](../Source/CPP/PyrrhaUipc/bend_memory.cuh)
+only for garments with [positive flow](PhysicalJobs.md#bending-plasticity).
+The Pyrrha worker retrieves the accepted pose once per substep. Retrieving
+the same frame twice cannot accumulate flow. A stock backend lacks the
+`supports_bend_plasticity` capability and the worker refuses those captures.
+Leave flow at zero when testing an unpatched SDK.
+
+Run `ctest --preset maya2022 -R maya.plasticity --output-on-failure` with
+CUDA integration tests enabled to compare elastic, yielding, limited,
+reversed, initially bent and timed folds on actual cached vertices.
 
 ### Velocity prediction
 

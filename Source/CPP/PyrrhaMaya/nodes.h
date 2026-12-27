@@ -43,6 +43,7 @@ struct Material final : MPxNode
     inline static const MTypeId id{0x0007a514};
     inline static constexpr auto name = "pyrMaterial";
     inline static MObject density, stretch, shear, bending;
+    inline static MObject bendPlasticity, bendYieldCurvature, bendMaxAngle, bendFlowSeconds;
     static void* create() { return new Material; }
     static MStatus initialize();
 };

@@ -311,11 +311,103 @@
  /*
   * NVIDIA contributions: frame statistics of active-set and
   * trajectory-candidate reuse.
-@@ -199,6 +200,7 @@
+@@ -199,6 +200,8 @@
      Json stats              = Json::object();
      stats["schema_version"] = 1;
      stats["backend"]        = "cuda";
 +    stats["supports_velocity_prediction"] = true;
++    stats["supports_bend_plasticity"] = true;
      stats["frame"]          = m_current_frame;
      stats["pipeline"] = m_pipeline_type == PipelineType::Basic ? "ipc" : "al-ipc";
      stats["completed"]                = m_frame_completed;
+
+--- a/finite_element/constitutions/discrete_shell_bending.cu
++++ b/finite_element/constitutions/discrete_shell_bending.cu
+@@ -37,6 +37,8 @@
+ #include <utils/four_vertex_translation_free_spd.h>
+ #include <utils/matrix_assembler.h>
+ #include <kernel_cout.h>
++#include <algorithm>
++#include "pyrrha_bend_memory.cuh"
+
+ namespace std
+ {
+@@ -692,7 +694,29 @@
+     cuda_tool::DeviceBuffer<Float> theta_bars;
+     cuda_tool::DeviceBuffer<Float> V_bars;
+
+-    virtual void do_build(BuildInfo& info) override {}
++    // PyrrhaPhysics: evolve only the marked garment's natural angles. All
++    // other simulated shells (including deformable colliders) stay elastic.
++    int plastic_first = 0, plastic_count = 0;
++    SizeT last_plastic_frame = 0;
++    Vector4 plastic_settings = Vector4::Zero();
++    cuda_tool::DeviceBuffer<Float> initial_angles;
++
++    virtual void do_build(BuildInfo& info) override
++    {
++        auto& fem = require<FiniteElementMethod>();
++        on_write_scene([this, &fem]
++        {
++            if(!plastic_count || engine().frame() <= last_plastic_frame) return;
++            last_plastic_frame = engine().frame();
++            const Float steps = plastic_settings[3];
++            if(steps > 0 && last_plastic_frame > steps) return;
++            constexpr int width = 128;
++            advance_bend_memory<<<(plastic_count + width - 1) / width, width>>>(
++                stencils.view(), fem.xs(), h_bars.view(), initial_angles.view(),
++                theta_bars.view(), plastic_first, plastic_count,
++                plastic_settings[0], plastic_settings[1], plastic_settings[2]);
++        });
++    }
+
+     virtual void do_init(FilteredInfo& info) override
+     {
+@@ -701,6 +725,8 @@
+         using ForEachInfo = FiniteElementMethod::ForEachInfo;
+         auto geo_slots    = world().scene().geometries();
+
++        last_plastic_frame = 0;
++        plastic_first = plastic_count = 0;
+         list<Vector4i> stencil_list;
+         list<Float>    bending_stiffness_list;
+
+@@ -746,6 +772,7 @@
+                 UIPC_ASSERT(bending_stiffnesses, "Bending stiffness not found, why?");
+                 auto bs_view = bending_stiffnesses->view();
+
++                const auto start = stencil_list.size();
+                 for(auto&& [E, info] : stencil_map)
+                 {
+                     if(info.valid_bending())
+@@ -762,6 +789,12 @@
+                         Float bs = bs_view[info.edge_index];
+                         bending_stiffness_list.push_back(bs);
+                     }
++                }
++                if(auto p = sc.meta().find<Vector4>("pyrrha/bend_plasticity"))
++                {
++                    plastic_first = static_cast<int>(start);
++                    plastic_count = static_cast<int>(stencil_list.size() - start);
++                    plastic_settings = p->view()[0];
+                 }
+             });
+
+@@ -826,6 +859,17 @@
+
+         theta_bars.resize(h_theta_bars.size());
+         theta_bars.view().copy_from(h_theta_bars.data());
++        // Flat panels need no extra reference-angle buffer.
++        initial_angles.resize(0);
++        if(plastic_count)
++        {
++            const Float* first = h_theta_bars.data() + plastic_first;
++            if(std::any_of(first, first + plastic_count, [](Float x) { return x != 0; }))
++            {
++                initial_angles.resize(plastic_count);
++                initial_angles.view().copy_from(first);
++            }
++        }
+
+         V_bars.resize(h_V_bars.size());
+         V_bars.view().copy_from(h_V_bars.data());

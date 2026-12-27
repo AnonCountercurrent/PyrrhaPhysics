@@ -124,7 +124,20 @@ MStatus Material::initialize()
     stretch = parameter("stretch", "str", defaults.stretch);
     shear = parameter("shear", "shr", defaults.shear);
     bending = parameter("bending", "bnd", defaults.bending);
-    for(auto attr : {density, stretch, shear, bending})
+    auto setting = [](const char* name, const char* shortName, double value, double min, double max) {
+        MFnNumericAttribute number;
+        auto attr = number.create(name, shortName, MFnNumericData::kDouble, value);
+        number.setMin(min);
+        number.setMax(max);
+        number.setConnectable(false);
+        return attr;
+    };
+    bendPlasticity = setting("bendPlasticity", "bpl", defaults.plasticity.rate, 0, 1000);
+    bendYieldCurvature = setting("bendYieldCurvature", "byc", defaults.plasticity.yieldCurvature, 0, 1e6);
+    bendMaxAngle = setting("bendMaxAngle", "bma", defaults.plasticity.maxAngle, 0.01, 180);
+    bendFlowSeconds = setting("bendFlowSeconds", "bfs", defaults.plasticity.duration, 0, 1e6);
+    for(auto attr : {density, stretch, shear, bending, bendPlasticity, bendYieldCurvature,
+                     bendMaxAngle, bendFlowSeconds})
     {
         auto result = addAttribute(attr);
         if(!result) return result;

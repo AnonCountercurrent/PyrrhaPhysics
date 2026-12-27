@@ -129,6 +129,8 @@ def guidance(message):
         ("Follow topology changed", tr("点序已变动，请在约束页清空跟随图并重新设置。")),
         ("Constraint topology changed", tr("点序已变动，请重建对应约束。")),
         ("singular transform", tr("检查目标和上级变换的缩放，避免零缩放。")),
+        ("Bending plasticity requires", tr("请更新 Pyrrha CUDA 后端，或将材质的塑性速率设为 0。")),
+        ("Invalid bending plasticity", tr("请检查材质的塑性速率、屈服曲率和折角变化上限。")),
         ("material. Assign", tr("请在材质页重新指定物理材质。")),
         ("Triangle indices changed", tr("请检查该帧是否改变了三角索引或点序。")),
     ):

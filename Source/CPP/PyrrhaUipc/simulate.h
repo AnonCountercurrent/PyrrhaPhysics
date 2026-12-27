@@ -39,6 +39,7 @@ struct Sheet
     // Optional known material geometry for native reference experiments.
     // Initial positions, pinned coordinates and lumped masses stay at rest.
     Positions reference;
+    BendPlasticity plasticity;
 };
 
 // A missing target function denotes an ordinary simulated (or fixed) mesh.

@@ -2,9 +2,9 @@
 from maya import cmds, mel
 from PySide2 import QtWidgets
 
-from . import scene
+from . import environment, scene
 from .appearance import role, section
-from .widgets import button, combo, description, row
+from .widgets import button, combo, description, fields, row
 from .i18n import tr
 
 
@@ -67,6 +67,21 @@ class Materials(QtWidgets.QWidget):
         self.separate = button("仅此件独立", self.duplicate)
         self.separate.setToolTip("复制当前衣件使用的物理材质，只替换这一件的引用。")
         layout.addLayout(row(self.save, self.separate))
+        layout.addWidget(section("弯曲塑性 · 当前列表材质"))
+        self.material_id = None
+        self.flow = {}
+        rows = []
+        for attr, label, tip, lo, hi in (
+                ("bendPlasticity", "塑性速率 · 1/s", "0 关闭。速率越大，布料越快记住超过屈服曲率的弯折。", 0, 1000),
+                ("bendYieldCurvature", "屈服曲率 · 1/m", "越低越容易留下折痕。单位为每米的弧度变化。", 0, 1e6),
+                ("bendMaxAngle", "折角变化上限 · °", "限制自然折角相对初始值的正反向变化。", 0.01, 180),
+                ("bendFlowSeconds", "塑性时长 · s", "从起始帧算起，超时后保留自然折角。0 表示全程。", 0, 1e6)):
+            edit = environment.field()
+            edit.setToolTip(tip)
+            edit.editingFinished.connect(lambda a=attr, low=lo, high=hi: self.edit_flow(a, low, high))
+            self.flow[attr] = edit
+            rows.append((label, edit))
+        layout.addLayout(fields(self, *rows))
         self.notice = description()
         self.notice.hide()
         layout.addWidget(self.notice)
@@ -104,6 +119,14 @@ class Materials(QtWidgets.QWidget):
         valid = bool(node and cmds.objExists(node))
         self.apply.setEnabled(bool(self.cloth and valid and node != self.current))
         self.edit.setEnabled(valid)
+        current = environment.identity(node)
+        for attr, edit in self.flow.items():
+            edit.setEnabled(valid and cmds.getAttr(node + "." + attr, settable=True))
+            if valid:
+                environment.populate(edit, cmds.getAttr(node + "." + attr), current != self.material_id)
+            else:
+                edit.clear()
+        self.material_id = current
         if valid:
             self.info.setText(summary(properties(node)))
             names = users(node)
@@ -111,6 +134,26 @@ class Materials(QtWidgets.QWidget):
         else:
             self.info.clear()
             self.usage.clear()
+
+    def edit_flow(self, attr, low, high):
+        edit = self.flow[attr]
+        if not edit.isModified() or not edit.isEnabled():
+            return
+        edit.setModified(False)
+        self.notice.hide()
+        try:
+            value = float(edit.text())
+            if not low <= value <= high:
+                raise ValueError()
+            environment.write(self.list.currentText(), self.material_id, attr, value)
+        except (ValueError, RuntimeError) as exc:
+            message = tr("请填写 {:g} 到 {:g} 之间的数值。").format(low, high)
+            self.notice.setText(str(exc) if isinstance(exc, RuntimeError) else message)
+            self.notice.show()
+            if environment.identity(self.list.currentText()) == self.material_id and self.material_id:
+                edit.setText(format(cmds.getAttr(self.list.currentText() + "." + attr), ".12g"))
+            return
+        self.refresh_manager(force=True)
 
     def change(self, **flags):
         try:

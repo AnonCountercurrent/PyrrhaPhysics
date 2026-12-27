@@ -179,6 +179,14 @@ and Debug.
    Edit full thickness in mm on the cloth. Surface density in g/m²,
    stretch in Pa, the shear parameter and bending in N·m belong to the
    material. The solver uses half the full thickness for contact.
+
+   To retain a fold, choose the material in the list and try **Flow rate**
+   6/s, **Yield curvature** 30/m and **Max angle change** 85°. Fold with a
+   Goal and key its strength down to zero. A rate of 0 keeps the cloth
+   elastic. **Flow duration** 0 allows the natural angles to evolve
+   throughout the shot. Enter a duration in seconds to retain those angles
+   after an initial shaping pass. [Bending plasticity](Docs/PhysicalJobs.md#bending-plasticity)
+   requires the patched CUDA build.
 4. Optionally select a separate animated triangle mesh and use **Create
    Collider**. Leave clearance for the sum of both radii. The worker drives
    a compliant contact surface toward the target at every substep. It checks

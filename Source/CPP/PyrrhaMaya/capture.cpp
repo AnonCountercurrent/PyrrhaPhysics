@@ -88,6 +88,8 @@ class Session
         auto attr = edited.attribute();
         if(!self.advancing || attr == Solver::gravity || attr == Solver::substeps
            || attr == Solver::preconditioner || attr == Solver::velocityPrediction
+           || attr == Material::bendPlasticity || attr == Material::bendYieldCurvature
+           || attr == Material::bendMaxAngle || attr == Material::bendFlowSeconds
            || attr == Cloth::initialization
            || attr == Cloth::selfContact || attr == ColliderNode::selfContact
            || attr == ColliderNode::friction || attr == ColliderNode::enabled

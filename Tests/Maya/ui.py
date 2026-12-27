@@ -540,10 +540,18 @@ def garment_steps():
     panel.apply.click()
     yield 450
     assert scene.material_for(b) == material and "2 件" in panel.usage.text(), panel.notice.text()
+    rate = panel.flow["bendPlasticity"]
+    for text, expected in (("nan", 0), ("-1", 0), ("6", 6)):
+        rate.setText(text)
+        rate.setModified(True)
+        rate.editingFinished.emit()
+        assert cmds.getAttr(material + ".bendPlasticity") == expected
+        assert float(rate.text()) == expected
     screenshot(view, "15-shared")
     panel.separate.click()
     yield 480
     assert scene.material_for(b) != material and "1 件" in panel.usage.text()
+    assert cmds.getAttr(scene.material_for(b) + ".bendPlasticity") == 6
     cmds.undo()
     yield 550
     assert scene.material_for(b) == material and "2 件" in panel.usage.text()
@@ -554,6 +562,7 @@ def garment_steps():
     yield 500
     custom = scene.material_for(b)
     assert custom != material and cmds.getAttr(custom + ".arealDensity") == 95
+    assert float(panel.flow["bendPlasticity"].text()) == 0
     panel.edit.click()
     yield 500
     assert cmds.ls(sl=True) == [custom]

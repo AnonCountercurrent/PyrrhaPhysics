@@ -148,8 +148,21 @@ void create(const fs::path& root)
     shelf.spec.physics->velocityPrediction = true;
     invalid(shelf.spec);
     shelf.spec.physics->velocityPrediction = false;
-    shelf.spec.jobId = "legacy";
+    shelf.spec.physics->legacy = false;
+    auto& plastic = shelf.spec.physics->plasticity;
+    for(auto bad : {BendPlasticity{-1}, BendPlasticity{1001}, BendPlasticity{1,-1},
+                    BendPlasticity{1,10,0}, BendPlasticity{1,10,181}, BendPlasticity{1,10,90,-1},
+                    BendPlasticity{std::numeric_limits<double>::quiet_NaN()}})
+    {
+        plastic = bad;
+        invalid(shelf.spec);
+    }
+    plastic = {6,30,45,0.5};
+    shelf.spec.validate();
     shelf.spec.physics->legacy = true;
+    invalid(shelf.spec);
+    plastic = {};
+    shelf.spec.jobId = "legacy";
     shelf.write(root);
     shelf.spec.physics->colliders[0].selfContact = false;
     invalid(shelf.spec);

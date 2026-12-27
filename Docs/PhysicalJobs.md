@@ -25,6 +25,39 @@ Only participating colliders are sampled. Missing and extra stream
 descriptors are rejected. Every physical input needs a rest frame.
 Schemas 2 through 6 also require fixed vertices or soft targets.
 
+## Bending plasticity
+
+The material can remember a fold made by animation, contacts or another
+load. The membrane and initial mesh stay unchanged. The natural angle of
+each interior edge evolves between accepted substeps, so a released sheet
+can spring back to a crease. A fresh solve always starts from the original
+geometry. Playback reads the cached positions.
+
+| Maya material attribute | `physics.material.bendPlasticity` key | Range and meaning |
+| --- | --- | --- |
+| `bendPlasticity` | `ratePerSecond` | 0–1000 /s, 0 disables the feature |
+| `bendYieldCurvature` | `yieldCurvaturePerMetre` | 0–1,000,000 /m, default 30 |
+| `bendMaxAngle` | `maxAngleDegrees` | 0.01–180°, change in either direction, default 90° |
+| `bendFlowSeconds` | `durationSeconds` | 0–1,000,000 s from start, 0 allows continuous flow |
+
+A rate of zero omits the entire block and preserves old fingerprints.
+Omit the duration key for continuous flow. Positive durations round to
+the nearest substep with a minimum of one. After this interval the
+natural angles stay fixed while motion and elastic bending continue.
+All values are static. They affect all users of a material, so use **Make
+Unique** to isolate a garment. Both members of a joint solve must agree.
+Use schema 5, 6 or 8 and the [patched CUDA backend](CudaDevelopment.md#bending-plasticity).
+
+For an edge of length L between triangles of initial areas A and B, the
+perpendicular distance between unfolded centroids is 2(A+B)/(3L). Multiply
+by the yield curvature to obtain the elastic allowance in radians. Subtract
+this allowance from the absolute angle error and keep only the positive
+excess. The natural angle moves toward the current signed angle by the
+fraction `1 - exp(-rate * dt)` of this excess, clamped relative to its
+initial value. This is a limit on the stored angle change per hinge. The
+instantaneous pose can bend further. Like any mesh-based fold, the visible
+result depends on the resolution and orientation of the edges.
+
 ## Velocity prediction
 
 In Maya the shared `pyrSolver.velocityPrediction` enum defaults to

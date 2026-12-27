@@ -165,6 +165,7 @@ Runtime simulate(const fs::path& modules, const fs::path& workspace,
     auto options = uipc::default_config();
     options["module_dir"] = pathText(modules);
     uipc::init(options);
+    sheet.plasticity.validate();
     auto mesh = buildSheet(sheet);
     std::optional<Prestress> prestress;
     if(environment.sagFree)
@@ -239,6 +240,14 @@ Runtime simulate(const fs::path& modules, const fs::path& workspace,
     // Mark only the sheet. The CUDA predictor sweeps all FEM geometry together.
     if(environment.velocityPrediction)
         mesh.meta().create<IndexT>("pyrrha/velocity_prediction", 1);
+    if(sheet.plasticity.enabled())
+    {
+        const auto& p = sheet.plasticity;
+        const double until = p.duration > 0 ? std::max(1.0, std::round(p.duration / dt)) : 0;
+        mesh.meta().create<Vector4>("pyrrha/bend_plasticity",
+            Vector4{p.yieldCurvature, -std::expm1(-p.rate * dt),
+                    p.maxAngle * (std::acos(-1.0) / 180.0), until});
+    }
     auto object = scene.objects().create("sheet");
     auto createSheet = [&] {
         if(sheet.reference.empty()) return object->geometries().create(mesh);
@@ -334,6 +343,9 @@ Runtime simulate(const fs::path& modules, const fs::path& workspace,
     if(environment.velocityPrediction && !engine.frame_stats().value("supports_velocity_prediction", false))
         throw std::runtime_error("Velocity prediction requires the Pyrrha CUDA backend. "
                                  "Rebuild the SDK or disable velocity prediction.");
+    if(sheet.plasticity.enabled() && !engine.frame_stats().value("supports_bend_plasticity", false))
+        throw std::runtime_error("Bending plasticity requires the Pyrrha CUDA backend. "
+                                 "Rebuild the SDK or set the flow rate to zero.");
     std::optional<Startup> startup;
     std::optional<ContactLoads> reactions;
     if(environment.recordStartSteps > 0)

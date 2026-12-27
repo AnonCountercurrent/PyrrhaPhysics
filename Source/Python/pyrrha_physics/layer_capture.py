@@ -22,6 +22,7 @@ def inspect(first, second):
                           ("different areal density", tr("两件布料的面密度不同，请先统一材质。")),
                           ("different stretch", tr("请统一两件布料的拉伸参数。")),
                           ("different shear", tr("请统一两件布料的剪切参数。")),
+                          ("different bending plasticity", tr("请统一两件布料的弯曲塑性设置。")),
                           ("different bending", tr("请统一两件布料的弯曲参数。"))):
             if key in reason:
                 raise ValueError(hint) from exc

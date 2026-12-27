@@ -146,6 +146,14 @@ Json physicsInfo(const Physics& p)
                               {"linearRelativeTolerance",linearTolerance},
                               {"velocityTolerance",velocityTolerance}};
         // Omit optional settings when disabled to preserve existing fingerprints.
+        if(p.plasticity.enabled())
+        {
+            auto& flow = settings["material"]["bendPlasticity"];
+            flow = {{"ratePerSecond", p.plasticity.rate},
+                    {"yieldCurvaturePerMetre", p.plasticity.yieldCurvature},
+                    {"maxAngleDegrees", p.plasticity.maxAngle}};
+            if(p.plasticity.duration > 0) flow["durationSeconds"] = p.plasticity.duration;
+        }
         if(p.preconditioner == Preconditioner::mas)
             settings["solver"]["femPreconditioner"] = "mas";
         if(p.velocityPrediction)
@@ -218,6 +226,24 @@ Physics parsePhysics(const Json& block, int version)
     p.stretch = material.at("stretch").get<double>();
     p.shear = material.at("shear").get<double>();
     p.bending = material.at("bending").get<double>();
+    if(material.contains("bendPlasticity"))
+    {
+        const auto& flow = material.at("bendPlasticity");
+        const bool limited = flow.contains("durationSeconds");
+        require(flow.is_object() && flow.size() == (limited ? 4u : 3u) && flow.at("ratePerSecond").is_number()
+                && flow.at("yieldCurvaturePerMetre").is_number() && flow.at("maxAngleDegrees").is_number(),
+                "Expected numeric bending plasticity settings");
+        p.plasticity = {flow.at("ratePerSecond").get<double>(),
+                        flow.at("yieldCurvaturePerMetre").get<double>(),
+                        flow.at("maxAngleDegrees").get<double>()};
+        if(limited)
+        {
+            const auto& duration = flow.at("durationSeconds");
+            require(duration.is_number() && duration.get<double>() > 0, "Expected positive flow duration");
+            p.plasticity.duration = duration.get<double>();
+        }
+        require(p.plasticity.enabled(), "Omit inactive bending plasticity");
+    }
     const auto& fixed = block.at("fixedWorldVertices");
     require(fixed.is_array(), "Expected fixed vertex indices");
     for(const auto& id : fixed)
@@ -431,11 +457,20 @@ std::uint64_t Spec::frames() const
 std::uint64_t Spec::frameBytes() const { return product(vertices, 12); }
 std::uint64_t Spec::bytes() const { return product(frames(), frameBytes()); }
 
+void BendPlasticity::validate() const
+{
+    require(rate >= 0 && rate <= 1000 && yieldCurvature >= 0 && yieldCurvature <= 1e6
+            && maxAngle >= 0.01 && maxAngle <= 180 && duration >= 0 && duration <= 1e6,
+            "Invalid bending plasticity settings");
+}
+
 void Physics::validate(int start, std::uint32_t vertices) const
 {
     require(preconditioner == Preconditioner::diagonal || (!legacy && preconditioner == Preconditioner::mas),
             "Unsupported FEM preconditioner for this schema");
     require(!legacy || !velocityPrediction, "Legacy settings do not support velocity prediction.");
+    plasticity.validate();
+    require(!legacy || !plasticity.enabled(), "Legacy settings do not support bending plasticity.");
     require(std::isfinite(gravityY), "Gravity must be finite.");
     require(!legacy || (gravityY == defaultGravityY && selfContact),
             "Legacy settings require default gravity and self contact.");

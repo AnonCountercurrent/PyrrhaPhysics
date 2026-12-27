@@ -59,6 +59,17 @@ struct DriveSample
 enum class Preconditioner { diagonal, mas };
 enum class Initialization { rest, contactOnly, sagFree, laggedSagFree };
 
+struct BendPlasticity
+{
+    double rate = 0;             // 1/s, zero leaves every hinge elastic
+    double yieldCurvature = 30;  // 1/m of elastic curvature before flow
+    double maxAngle = 90;        // degrees relative to the initial natural angle
+    double duration = 0;         // seconds from start, zero allows flow throughout
+
+    bool enabled() const { return rate > 0; }
+    void validate() const;
+};
+
 struct Physics
 {
     int restFrame = 1, substeps = 4;
@@ -76,6 +87,7 @@ struct Physics
     bool legacy = false;         // read or reproduce schema 2..4 only
     Initialization initialization = Initialization::rest;
     bool velocityPrediction = false;
+    BendPlasticity plasticity;
 
     bool hasPrestress() const
     {
