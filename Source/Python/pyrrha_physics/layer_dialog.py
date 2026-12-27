@@ -50,6 +50,9 @@ class JointDialog(QtWidgets.QDialog):
                 identity = layer_scene.uid(name)
                 self.options[identity] = handle(name)
                 self.peer.addItem(layer_scene.label(name), identity)
+        peers = scene.stitch_peers(first)
+        if len(peers) == 1:
+            self.peer.setCurrentIndex(self.peer.findData(layer_scene.uid(next(iter(peers)))))
         layout.addLayout(fields(self, (tr("另一件"), self.peer)))
         self.peer.currentIndexChanged.connect(self.reset)
         layout.addWidget(line())

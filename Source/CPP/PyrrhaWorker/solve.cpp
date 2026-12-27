@@ -49,6 +49,11 @@ SolveTiming solve(const Job& job, const fs::path& modules, const fs::path& diagn
     if(environment.selfContact)
         inspectResolution(sheet.rest, sheet.triangles, p.thickness).requireClear();
     sheet.fixed = p.fixed;
+    for(const auto& s : p.stitches)
+        if(!s.peer.empty())
+            throw std::runtime_error("Capture both stitched garments together.");
+    sheet.stitches = p.stitches;
+    sheet.stitchSubsteps = p.substeps;
     sheet.stretch = p.stretch;
     sheet.shear = p.shear;
     sheet.bending = p.bending;

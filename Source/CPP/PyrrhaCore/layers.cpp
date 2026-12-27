@@ -30,6 +30,25 @@ LayerAddress address(std::uint32_t i, std::uint32_t split, std::size_t total)
     return i < split ? LayerAddress{0, i} : LayerAddress{1, i - split};
 }
 
+// The two captures are independent snapshots. An unequal peer, order or
+// schedule is a stale pair, not permission to silently take one side.
+void checkStitches(const Spec& source, const Spec& peer)
+{
+    const auto& others = peer.physics->stitches;
+    for(const auto& s : source.physics->stitches)
+    {
+        if(s.peer.empty()) continue;
+        auto m = std::lower_bound(others.begin(), others.end(), s.id,
+            [](const Stitch& t, const std::string& key) { return t.id < key; });
+        check(s.peer == peer.clothId && m != others.end() && m->id == s.id && m->peer == source.clothId
+              && m->a == s.b && m->b == s.a && m->arcA == s.arcB && m->arcB == s.arcA
+              && m->stiffness == s.stiffness && m->gap == s.gap
+              && m->delayFrames == s.delayFrames && m->closeFrames == s.closeFrames
+              && m->zipFrames == s.zipFrames && m->holdFrames == s.holdFrames,
+              "Stitch mismatch. Capture both stitched garments together.");
+    }
+}
+
 void compatible(const Job& a, const Job& b)
 {
     const auto& s = a.spec;
@@ -63,6 +82,8 @@ void compatible(const Job& a, const Job& b)
     match(p.rate == q.rate && (!p.enabled() ||
           (p.yieldCurvature == q.yieldCurvature && p.maxAngle == q.maxAngle &&
            p.duration == q.duration)), "bending plasticity");
+    checkStitches(s, t);
+    checkStitches(t, s);
     match(left.colliders.size() == right.colliders.size(), "collider count");
     for (std::size_t i = 0; i < left.colliders.size(); ++i)
     {
@@ -120,6 +141,7 @@ Job layout(LayerPair& pair, const fs::path& directory)
     auto& options = *spec.physics;
     options.fixed.clear();
     options.drives.clear();
+    options.stitches.clear();
     for (unsigned i = 0; i < 2; ++i)
     {
         const auto& source = pair.inputs[i];
@@ -132,6 +154,14 @@ Job layout(LayerPair& pair, const fs::path& directory)
         extend(result.driveMap.vertices, source.driveMap.vertices, v);
         append(result.driveMap.weights, source.driveMap.weights);
         spec.vertices += source.spec.vertices;
+        for (const auto& sourceStitch : physics.stitches)
+        {
+            if(i && !sourceStitch.peer.empty()) continue; // already added from the first garment
+            auto& s = options.stitches.emplace_back(sourceStitch);
+            for(auto& id : s.a) id += v;
+            for(auto& id : s.b) id += s.peer.empty() ? v : source.spec.vertices;
+            s.peer.clear();
+        }
         unsigned index = 0;
         for (auto d : physics.drives)
         {
@@ -142,6 +172,8 @@ Job layout(LayerPair& pair, const fs::path& directory)
             options.drives.push_back(std::move(d));
         }
     }
+    std::sort(options.stitches.begin(), options.stitches.end(),
+              [](const Stitch& a, const Stitch& b) { return a.id < b.id; });
     spec.validate();
     return result;
 }

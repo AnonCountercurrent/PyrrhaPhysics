@@ -58,6 +58,13 @@ def create_collider(*_):
     return collider
 
 
+def stitch_page(*_):
+    view = show()
+    view.tabs.setCurrentIndex(view.CONSTRAINTS)
+    view.constraints.stitch_mode.setChecked(True)
+    view.refresh(force=True)
+
+
 def create_constraint(kind, *_):
     from . import scene, tasks
     if tasks.instance().phase == "capture":
@@ -94,6 +101,7 @@ def edit_channel(node):
         view.wraps.choose(node)
     else:
         view.tabs.setCurrentIndex(view.CONSTRAINTS)
+        view.constraints.vertex_mode.setChecked(True)
         view.constraints.choose(node)
     return view
 
@@ -194,6 +202,7 @@ def install():
     for kind in ("Pin", "Attach", "Grab", "Goal", "Surface"):
         cmds.menuItem(parent=create, label=kind,
                       command=lambda *args, mode=kind.lower(): create_constraint(mode))
+    cmds.menuItem(parent=create, label="Stitch…", command=stitch_page)
     cmds.menuItem(parent=menu, label="Wrap Display Mesh…", command=wrap_page)
     palette = cmds.menuItem(parent=menu, label="Paint Weights", subMenu=True)
     cmds.menu(palette, edit=True, postMenuCommand=lambda *_: paint_menu(palette))

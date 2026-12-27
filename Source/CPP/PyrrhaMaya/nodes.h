@@ -39,6 +39,17 @@ struct Constraint final : MPxNode
     static MStatus initialize();
 };
 
+struct StitchNode final : MPxNode
+{
+    inline static const MTypeId id{0x0007a518};
+    inline static constexpr auto name = "pyrStitch";
+    inline static MObject clothA, clothB, ownerA, ownerB, topologyA, topologyB, verticesA, verticesB;
+    inline static MObject arcA, arcB;
+    inline static MObject enabled, reverseB, stiffness, gap, delay, closeTime, zip, hold;
+    static void* create() { return new StitchNode; }
+    static MStatus initialize();
+};
+
 struct Material final : MPxNode
 {
     inline static const MTypeId id{0x0007a514};

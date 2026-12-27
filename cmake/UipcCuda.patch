@@ -311,13 +311,14 @@
  /*
   * NVIDIA contributions: frame statistics of active-set and
   * trajectory-candidate reuse.
-@@ -199,6 +200,9 @@
+@@ -199,6 +200,10 @@
      Json stats              = Json::object();
      stats["schema_version"] = 1;
      stats["backend"]        = "cuda";
 +    stats["supports_velocity_prediction"] = true;
 +    stats["supports_bend_plasticity"] = true;
 +    stats["supports_surface_slide"] = true;
++    stats["supports_timed_stitches"] = true;
      stats["frame"]          = m_current_frame;
      stats["pipeline"] = m_pipeline_type == PipelineType::Basic ? "ipc" : "al-ipc";
      stats["completed"]                = m_frame_completed;
@@ -486,3 +487,87 @@
          int n = (int)constrained_vertices.size();
          if(n > 0)
          {
+
+--- a/inter_primitive_effect_system/constitutions/soft_vertex_stitch.cu
++++ b/inter_primitive_effect_system/constitutions/soft_vertex_stitch.cu
+@@ -27,6 +27,8 @@
+ #include <uipc/builtin/attribute_name.h>
+ #include <utils/matrix_assembler.h>
+ #include <utils/make_spd.h>
++#include <sim_engine.h>
++#include "pyrrha_stitch.cuh"
+
+ namespace uipc::backend::cuda
+ {
+@@ -150,6 +152,7 @@
+     cuda_tool::DeviceBuffer<Float>    kappas;
+     cuda_tool::DeviceBuffer<Float>    rest_lengths;
+
++    TimedThreads threads;
+     vector<Vector2i> h_topos;
+     vector<Float>    h_kappas;
+     vector<Float>    h_rest_lengths;
+@@ -207,6 +210,7 @@
+                             r_slot->id());
+                 IndexT r_offset_v = r_offset->view()[0];
+
++                if(threads.read(geo, l_offset_v, r_offset_v)) return;
+                 auto topo_view = topo->view();
+                 for(auto& v : topo_view)
+                 {
+@@ -227,6 +231,9 @@
+                 }
+             });
+
++        threads.points.upload();
++        threads.edges.upload();
++        if(topo_buffer.empty()) return;
+         h_topos.resize(topo_buffer.size());
+         std::ranges::move(topo_buffer, h_topos.begin());
+         topos.copy_from(h_topos);
+@@ -242,7 +249,7 @@
+
+     void do_report_energy_extent(EnergyExtentInfo& info) override
+     {
+-        info.energy_count(topos.size());
++        info.energy_count(topos.size() + threads.points.size() + threads.edges.size());
+     }
+
+     void do_compute_energy(ComputeEnergyInfo& info) override
+@@ -250,6 +257,9 @@
+         using namespace cuda_tool;
+
+         energies = info.energies();
++        const auto step = static_cast<Float>(engine().frame());
++        threads.points.energy(info, topos.size(), step);
++        threads.edges.energy(info, topos.size() + threads.points.size(), step);
+
+         auto k = SoftVertexStitch_do_compute_energy_kernel;
+         int  n = (int)topos.size();
+@@ -268,12 +278,12 @@
+
+     void do_report_gradient_hessian_extent(GradientHessianExtentInfo& info) override
+     {
+-        info.gradient_count(StencilSize * topos.size());
++        info.gradient_count(StencilSize * topos.size() + threads.points.gradients() + threads.edges.gradients());
+
+         if(info.gradient_only())
+             return;
+
+-        info.hessian_count(HalfHessianSize * topos.size());
++        info.hessian_count(HalfHessianSize * topos.size() + threads.points.hessians() + threads.edges.hessians());
+     }
+
+     void do_compute_gradient_hessian(ComputeGradientHessianInfo& info) override
+@@ -283,6 +293,11 @@
+
+         gradients = info.gradients();
+         hessians  = info.hessians();
++        const auto step = static_cast<Float>(engine().frame());
++        const auto g = StencilSize * topos.size();
++        const auto h = HalfHessianSize * topos.size();
++        threads.points.assemble(info, g, h, step);
++        threads.edges.assemble(info, g + threads.points.gradients(), h + threads.points.hessians(), step);
+
+         auto k = SoftVertexStitch_do_compute_gradient_hessian_kernel<StencilSize, HalfHessianSize>;
+         int n = (int)topos.size();

@@ -15,6 +15,15 @@ exceed the material thickness. For this pair the solver uses the higher of
 the original thickness and its float32 representation, so a rounded tie
 stays blocked. The solver assigns no inside/outside label.
 
+An enabled [stitch](PhysicalJobs.md#stitching) joining two garments
+requires a joint solve. **Simulate** opens the pair dialog and selects
+the connected peer when it is unique. Check the starting gap even when
+the seam closes immediately. Contact stays active between stitched edges.
+Each capture records its local side and the opposite garment ID. The
+worker rejects mismatched sides, arc coordinates or timing. It shifts
+indices into the combined mesh and applies each shared thread once.
+Local seams on either garment are allowed in the same solve.
+
 ## Maya 2022
 
 1. Bind both garments on the same solver. Choose one in the manager. On

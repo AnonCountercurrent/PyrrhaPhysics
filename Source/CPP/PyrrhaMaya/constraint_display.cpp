@@ -1,4 +1,6 @@
 #include "constraints.h"
+#include "stitches.h"
+#include <maya/MAnimControl.h>
 #include "nodes.h"
 #include "scene.h"
 
@@ -28,6 +30,7 @@ const MColor fixedColor(1.f, .13f, .15f);
 const MColor pinColor(1.f, .78f, .05f);
 const MColor anchorColor(1.f, .48f, .05f);
 const MColor targetColor(.2f, 1.f, .29f);
+const MColor stitchColor(.14f, .79f, 1.f);
 const MColor outline(.045f, .055f, .07f);
 
 MColor tint(const MColor& color, double influence)
@@ -181,6 +184,8 @@ struct DisplayFrame
     Camera camera;
     Marks fixed{fixedColor}, pins{pinColor}, driven{targetColor};
     Links offsets{targetColor}, controllers{targetColor}, stretches{pinColor};
+    Marks punctures{stitchColor};
+    Links threads{stitchColor};
     MString warning;
     struct Ring
     {
@@ -324,6 +329,64 @@ struct DisplayFrame
         if(total > 0) controllers.add(MPoint(center / total), MPoint::origin * target, strength);
     }
 
+    struct OtherSide
+    {
+        MObject cloth;
+        std::string topology;
+        MPointArray points;
+        bool shown = false;
+    };
+
+    void readStitch(const MObject& node, const Network& n, M3dView& view, const WeightSurface& surface,
+                    const MPointArray& points, OtherSide& other)
+    {
+        if(!MPlug(node, StitchNode::enabled).asBool()) return;
+        const auto binding = stitchBinding(node);
+        const bool first = binding.first == n.cloth;
+        const auto peer = first ? binding.second : binding.first;
+        const auto& s = binding.stitch;
+        if(peer != n.cloth)
+        {
+            // Reuse a peer mesh for all seams in the joint pair this frame.
+            if(other.cloth != peer)
+            {
+                auto networkB = network(MFnDependencyNode(peer).name());
+                MDagPath path;
+                check(MDagPath::getAPathTo(networkB.result, path), "Find stitched cloth");
+                other.shown = visible(view, path);
+                if(other.shown)
+                {
+                    other.topology = weightSurface(weightChannel(peer), networkB).hash;
+                    check(MFnMesh(path).getPoints(other.points, MSpace::kWorld), "Read stitched cloth");
+                }
+                other.cloth = peer;
+            }
+            if(!other.shown) return;
+        }
+        const auto& a = first ? points : other.points;
+        const auto& b = binding.second == n.cloth ? points : other.points;
+        if(MPlug(node, StitchNode::topologyA).asString().asUTF8() != (first ? surface.hash : other.topology)
+           || MPlug(node, StitchNode::topologyB).asString().asUTF8() !=
+               (binding.second == n.cloth ? surface.hash : other.topology)
+           || s.a.empty() || s.b.empty())
+            throw std::runtime_error("Stitch topology changed. Recreate the stitch.");
+        const auto frame = MAnimControl::currentTime().as(MTime::uiUnit()) - MPlug(n.solver, Solver::start).asInt();
+        const auto last = s.release();
+        for(const auto& link : s.links())
+        {
+            const auto& points = link.fromB ? b : a;
+            const auto& edge = link.fromB ? a : b;
+            if(link.point >= points.length() || link.edge0 >= edge.length() || link.edge1 >= edge.length())
+                throw std::runtime_error("Invalid stitch indices.");
+            const auto active = frame > link.start && (!last || frame <= last) ? 1. : 0.;
+            const auto& p = points[link.point];
+            const auto q = edge[link.edge0] + (edge[link.edge1] - edge[link.edge0]) * link.mix;
+            threads.add(p, q, active);
+            punctures.add(p, active);
+            punctures.add(q, active);
+        }
+    }
+
     void read(const MObject& cloth, M3dView& view)
     {
         const auto n = network(MFnDependencyNode(cloth).name());
@@ -337,12 +400,19 @@ struct DisplayFrame
         if(points.length() != surface.count) throw std::runtime_error("Display topology changed.");
         const auto mask = readFixed(cloth, surface, points);
         MPlugArray connections;
+        OtherSide other;
         plug(cloth, "message").destinations(connections);
         for(unsigned i = 0; i < connections.length(); ++i)
         {
-            if(connections[i].attribute() != Constraint::cloth) continue;
             auto node = connections[i].node();
-            try { readConstraint(node, surface, points, mask); }
+            const auto attr = connections[i].attribute();
+            try
+            {
+                if(attr == Constraint::cloth) readConstraint(node, surface, points, mask);
+                else if(attr == StitchNode::clothA ||
+                        (attr == StitchNode::clothB && MPlug(node, StitchNode::clothA).source().node() != cloth))
+                    readStitch(node, n, view, surface, points, other);
+            }
             catch(const std::exception& e)
             {
                 // A new Grab may still be waiting for a target. Keep other channels visible.
@@ -358,6 +428,7 @@ struct DisplayFrame
         stretches.draw(draw, Draw::kDashed);
         controllers.draw(draw, Draw::kShortDashed);
         offsets.draw(draw, Draw::kSolid);
+        threads.draw(draw, Draw::kSolid);
         draw.setLineStyle(Draw::kSolid);
         draw.setLineWidth(scale);
         for(const auto& ring : rings)
@@ -368,6 +439,7 @@ struct DisplayFrame
         drawPinAnchors(draw, scale);
         pins.draw(draw, camera, 7.f, scale);
         driven.draw(draw, camera, 5.f, scale);
+        punctures.draw(draw, camera, 4.f, scale);
         fixed.draw(draw, camera, 6.f, scale);
         draw.endDrawInXray();
         draw.endDrawable();

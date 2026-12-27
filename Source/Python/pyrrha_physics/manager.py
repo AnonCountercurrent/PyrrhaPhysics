@@ -139,6 +139,8 @@ def scene_nodes(cloth=None):
             nodes["控制 {}".format(index)] = scene.target_for(node)
             if cmds.getAttr(node + ".constraintType", asString=True) == "Goal":
                 nodes["形状 {}".format(index)] = connected(node + ".targetMesh")
+    for index, node in enumerate(scene.stitches(cloth), 1):
+        nodes["缝线 {}".format(index)] = node
     for index, body in enumerate(scene.colliders(), 1):
         nodes["碰撞 {}".format(index)] = body
         nodes["目标 {}".format(index)] = connected(body + ".inMesh")
@@ -648,6 +650,9 @@ class Manager(QtWidgets.QWidget):
         return True
 
     def submit(self):
+        if self.mode.currentIndex() == 1 and scene.stitch_peers(scene.current()):
+            self.open_layers()
+            return
         self.edit_range()
         if self.validate():
             try:

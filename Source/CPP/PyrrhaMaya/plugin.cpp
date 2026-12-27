@@ -11,6 +11,7 @@
 #include <maya/MArgList.h>
 #include <maya/MFnPlugin.h>
 #include <maya/MGlobal.h>
+#include "stitches.h"
 #include <maya/MPxCommand.h>
 #include <iterator>
 
@@ -30,6 +31,7 @@ struct Node
 const Node nodes[] = {
     {Solver::name, Solver::id, Solver::create, Solver::initialize},
     {Constraint::name, Constraint::id, Constraint::create, Constraint::initialize},
+    {StitchNode::name, StitchNode::id, StitchNode::create, StitchNode::initialize},
     {Material::name, Material::id, Material::create, Material::initialize},
     {Cloth::name, Cloth::id, Cloth::create, Cloth::initialize},
     {ColliderNode::name, ColliderNode::id, ColliderNode::create, ColliderNode::initialize},
@@ -79,6 +81,7 @@ const Command commands[] = {
     {"pyrBindRest", bindRestCommand, bindRestSyntax},
     {"pyrSetFixedVertices", setFixedVerticesCommand, setFixedVerticesSyntax},
     {"pyrCreateConstraint", createConstraintCommand, createConstraintSyntax},
+    {"pyrCreateStitch", createStitchCommand, createStitchSyntax},
     {"pyrConstraintDisplay", constraintDisplayCommand, constraintDisplaySyntax},
     {"pyrPickTarget", pickTargetCommand, pickTargetSyntax},
     {"pyrRebindConstraint", rebindConstraintCommand, rebindConstraintSyntax},

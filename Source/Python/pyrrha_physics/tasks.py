@@ -78,6 +78,8 @@ class Controller(QtCore.QObject):
         self.runtime = runtime.environment() if physics and not compare else None
         layers = layer_capture.Capture(*pair, compare=compare) if pair else None
         self.info = layers.members[0] if layers else scene.validate(physics=physics)
+        if physics and not layers and scene.stitch_peers(self.info["cloth"]):
+            raise RuntimeError(tr("跨布缝线需在运行页联合解算两件布料。"))
         self.layers = layers
         self.physics = physics
         self.colliders = {cmds.ls(node, uuid=True)[0]: node for node in scene.colliders(active_only=True)} if physics else {}

@@ -2,6 +2,147 @@
 
 # Each entry contains English and Japanese, in that order.
 MESSAGES = {
+    "按弧长匹配 · 允许点数不同": (
+        "Match by arc length",
+        "弧長で対応 · 頂点数不問"),
+    "按创建时的边长比例缝到对侧线段。两侧都需要至少两个点。": (
+        "Match chains with different vertex counts by relative arc length at creation. Select at least two vertices on each side.",
+        "作成時の長さの比率で相手側の辺に縫い付けます。両側とも 2 頂点以上が必要です。"),
+    "弧长匹配需要两条边链。缝单点时请关闭此选项。": (
+        "Length matching requires two edge chains. Turn it off for a single tack.",
+        "弧長での対応には 2 本のエッジ列が必要です。1 点を仮止めする場合は無効にしてください。"),
+    "按弧长 · {} 点 ↔ {} 点": (
+        "By length · {} ↔ {} points",
+        "弧長 · {} 頂点 ↔ {} 頂点"),
+    "第 {} 帧起，收紧至第 {} 帧": (
+        "Start at frame {} · Close by {}",
+        "{} フレームから {} フレームまで締める"),
+    "第 {} 帧后松开": (
+        "Release after frame {}",
+        "{} フレーム後に解放"),
+    "持续保持": (
+        "Hold indefinitely",
+        "保持を継続"),
+    "已停用缝线": (
+        "Stitch disabled",
+        "縫合は無効です"),
+    "同一布料 · {} 对": (
+        "Same garment · {} pairs",
+        "同じ布 · {} 組"),
+    "Stitch · 缝合": (
+        "Stitch · Sewing",
+        "Stitch · 縫合"),
+    "顶点约束": (
+        "Vertex Constraints",
+        "頂点拘束"),
+    "缝线 {}": (
+        "Stitch {}",
+        "縫合 {}"),
+    "新建缝线": (
+        "New Seam",
+        "縫い目を作成"),
+    "选一段边或一个点，记录 A 后再选 B。": (
+        "Store an edge chain or point as A, then select B.",
+        "エッジ列か 1 点を A に記録し、B を選びます。"),
+    "记录 A 侧": (
+        "Store Side A",
+        "A 側を記録"),
+    "缝到 B 侧": (
+        "Stitch to B",
+        "B 側と縫合"),
+    "当前缝线": (
+        "Current Seam",
+        "現在の縫い目"),
+    "选中 A 侧": (
+        "Select Side A",
+        "A 側を選択"),
+    "选中 B 侧": (
+        "Select Side B",
+        "B 側を選択"),
+    "启用缝线": (
+        "Enable Stitch",
+        "縫合を有効化"),
+    "反转 B 侧": (
+        "Reverse B",
+        "B 側を反転"),
+    "每对刚度 N/m": (
+        "Stiffness per pair (N/m)",
+        "1 組の剛性 (N/m)"),
+    "拉力随超出松弛长度的距离增加。": (
+        "Tension grows with extension beyond the slack length.",
+        "たるみ長を超えて伸びるほど張力が増します。"),
+    "松弛长度 mm": (
+        "Slack length (mm)",
+        "たるみ長 (mm)"),
+    "只拉不推。开启自碰撞时，松弛长度至少为布料厚度。": (
+        "Threads pull only. With self-contact, the minimum slack length is the cloth thickness.",
+        "糸は引く力だけを加えます。自己接触が有効な場合、たるみ長の下限は布の厚さです。"),
+    "延迟帧数": (
+        "Delay (frames)",
+        "開始までのフレーム数"),
+    "从解算起始帧开始计时。": (
+        "Count from the solver start frame.",
+        "計算開始フレームを基準に数えます。"),
+    "收紧帧数": (
+        "Close (frames)",
+        "締めるフレーム数"),
+    "每对点从初始间距逐渐收紧，0 表示立即收紧。": (
+        "Tighten each pair from its initial distance. Zero tightens immediately.",
+        "各組の初期間隔から徐々に締めます。0 ですぐに締まります。"),
+    "拉链帧数": (
+        "Zip (frames)",
+        "順に締める時間 (フレーム)"),
+    "首尾开始收紧的时间差。0 同时收紧，负数反向。": (
+        "Delay between the first and last pair. Zero starts all at once. Negative values reverse the order.",
+        "最初と最後の組の開始時間の差。0 で同時に開始し、負の値で逆順になります。"),
+    "保持帧数": (
+        "Hold (frames)",
+        "保持フレーム数"),
+    "全部收紧后再保持这些帧，然后松开。0 表示一直保持。": (
+        "Hold after the last pair closes, then release. Zero keeps the seam closed.",
+        "すべて締まってから指定フレームの間保持し、その後解放します。0 で保持を続けます。"),
+    "选中缝线": (
+        "Select Stitch",
+        "縫合を選択"),
+    "删除缝线": (
+        "Delete Stitch",
+        "縫合を削除"),
+    "在「调试」中显示约束，检查蓝色连线。两件布料请用「联合解算两件」。": (
+        "Show constraints in Debug to check the blue links. For two garments, use the joint solve.",
+        "デバッグで拘束を表示し、青い線を確認します。布が 2 着の場合は同時計算を使います。"),
+    "A 侧 · {} · {} 点": (
+        "Side A · {} · {} points",
+        "A 側 · {} · {} 頂点"),
+    "{} ↔ {} · {} 对": (
+        "{} ↔ {} · {} pairs",
+        "{} ↔ {} · {} 組"),
+    "每侧只选一条连续的开放边链。请去掉分叉、闭环和孤立点。": (
+        "Use one open chain per side. Remove branches, loops and isolated vertices.",
+        "片側ずつ、枝分かれ、閉ループ、孤立点のない 1 本のエッジ列を選択してください。"),
+    "在一件布料上选一段边、连续顶点或一个定位点。": (
+        "Select a chain of edges or vertices, or a single tack point, on one garment.",
+        "1 着の布で連続するエッジか頂点、または仮止め用の 1 点を選択してください。"),
+    "A 侧或其拓扑已改变，请重新记录。": (
+        "Side A or its topology changed. Store A again.",
+        "A 側またはそのトポロジが変わりました。A を記録し直してください。"),
+    "A 侧 {} 点，B 侧 {} 点。请选相同点数或勾选按弧长匹配。": (
+        "A has {} points and B has {}. Match the counts or enable length matching.",
+        "A 側は {} 点、B 側は {} 点です。頂点数を揃えるか、弧長での対応を有効にしてください。"),
+    "两侧不能包含同一个顶点。": (
+        "The same vertex cannot appear on both sides.",
+        "同じ頂点を両側に含めることはできません。"),
+    "请检查两侧布料和拓扑，必要时重建缝线。": (
+        "Check both garments and their topology. Recreate the stitch if needed.",
+        "両側の布とトポロジを確認し、必要に応じて縫合を作成し直してください。"),
+    "跨布缝线需在运行页联合解算两件布料。": (
+        "Use Solve Pair on the Simulation tab to stitch two garments.",
+        "別の布と縫合するには「シミュレーション」で「2着を計算」を選んでください。"),
+    "请更新 Pyrrha CUDA 后端，或停用缝线。": (
+        "Update the Pyrrha CUDA backend or disable stitches.",
+        "Pyrrha CUDA バックエンドを更新するか、縫合を無効にしてください。"),
+    "蓝线连接配对点。空心表示等待收紧或已松开。": (
+        "Blue lines link pairs. Hollow points are waiting to close or have been released.",
+        "青線は頂点の組を結びます。白抜きは締める前または解放後の点です。"),
     "Surface · 表面附着": (
         "Surface · Attach",
         "Surface · 面に固定"),
@@ -457,9 +598,9 @@ MESSAGES = {
     "请先摆好衣形。解算时会检查初始承托，保留重力和动态响应。": (
         "Pose the cloth first. The solver checks support at startup. Gravity and motion stay active.",
         "衣服の形を整えてください。計算開始時に支持を確認し、重力と動的な応答を保ちます。"),
-    "无固定和软目标。碰撞体离开后布料可自由下落。": (
-        "No pins or soft targets. The cloth can fall when the collider moves away.",
-        "固定点とソフトターゲットは使いません。コライダが離れると布は自由に落下します。"),
+    "请停用固定点、软目标和缝线。碰撞体离开后布料可自由下落。": (
+        "Disable pins, soft targets and stitches. The cloth can fall when the collider moves away.",
+        "固定点、ソフトターゲット、縫合を無効にします。コライダが離れると布は自由に落下します。"),
     "初始承托检查…": ("Check Initial Support…", "初期支持の確認…"),
     "仅测起始帧的间隙、合力和力矩。可以定位接触候选点。": (
         "Check gaps, forces and moments at the start frame. Select candidate contacts.",
@@ -505,9 +646,9 @@ MESSAGES = {
         "質量 {:.3f} g · 重力 Y {:.5f} N · 有効化距離 {:.3f} mm"),
     "\n固定点估计支反力 Y {:.5f} N": (
         "\nEstimated pin reaction Y {:.5f} N", "\n固定点の推定反力 Y {:.5f} N"),
-    "仅接触需要启用碰撞体，并清除固定点和软目标。": (
-        "For Contact only, enable a collider and remove pins and soft targets.",
-        "接触のみではコライダを有効にし、固定点とソフトターゲットを外してください。"),
+    "仅接触需要启用碰撞体，并清除固定点、软目标和缝线。": (
+        "For Contact only, enable a collider and remove pins, soft targets and stitches.",
+        "接触のみではコライダを有効にし、固定点、ソフトターゲット、縫合を外してください。"),
     "无下坠需要固定点或能承托衣服的碰撞体。": (
         "Sag-free needs pins or a supporting collider.",
         "たるみ防止には固定点または衣服を支えるコライダが必要です。"),

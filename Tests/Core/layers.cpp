@@ -50,6 +50,29 @@ fs::path write(const fs::path& root, const std::string& name, bool second, const
     p.restFrame = s.start;
     p.substeps = change == "steps" ? 3 : 2;
     p.fixed = {0};
+    if (change.find("stitch") == 0)
+    {
+        Stitch seam{"cross", second ? "a" : "b", {1,3}, {2,0}};
+        if(change == "stitch-arc")
+        {
+            seam.a = {1,2,3};
+            seam.arcA = {0, Stitch::arcScale/4, Stitch::arcScale};
+            seam.arcB = {0, Stitch::arcScale};
+        }
+        if(second)
+        {
+            std::swap(seam.a, seam.b);
+            std::swap(seam.arcA, seam.arcB);
+        }
+        seam.delayFrames = 1;
+        seam.zipFrames = -4;
+        seam.closeFrames = 3;
+        seam.holdFrames = 2;
+        if(change == "stitch-reversed") std::reverse(seam.a.begin(), seam.a.end());
+        if(change == "stitch-stale") seam.holdFrames = 1;
+        if(change == "stitch-orphan") seam.peer = "c";
+        p.stitches = {seam, Stitch{second ? "right" : "left", "", {0}, {3}}};
+    }
     if (change == "legacy") p.legacy = true;
     if (change == "gravity") p.gravityY = -9;
     if (change == "precond") p.preconditioner = Preconditioner::mas;
@@ -249,6 +272,64 @@ void mapping(const fs::path& root)
     expect(verifyLayers({a, b}, root / "merged").simulation.inputHash == job.inputHash);
 }
 
+void sewing(const fs::path& root)
+{
+    const auto a = write(root, "seam_a", false, "stitch");
+    const auto b = write(root, "seam_b", true, "stitch");
+    auto pair = prepareLayers({b, a}, root / "joined");
+    const auto& s = pair.simulation.spec.physics->stitches;
+    expect(s.size() == 3 && s[0].peer.empty() && s[0].a == Indices{1,3} && s[0].b == Indices{6,4});
+    expect(s[0].links().front().start == 5 && s[0].links().back().start == 1 && s[0].release() == 10);
+    expect(s[1].a == Indices{0} && s[1].b == Indices{3} && s[1].release() == 0);
+    expect(s[2].a == Indices{4} && s[2].b == Indices{7});
+    expect(verifyLayers({a, b}, root / "joined").simulation.inputHash == pair.simulation.inputHash);
+    for(const std::string change : {"none", "stitch-reversed", "stitch-stale", "stitch-orphan"})
+    {
+        auto bad = write(root, "peer-" + change, true, change);
+        reject("Stitch mismatch", [&] { prepareLayers({a, bad}, root / ("bad-" + change)); });
+    }
+    const auto c = write(root, "seam_c", false, "stitch-arc");
+    const auto d = write(root, "seam_d", true, "stitch-arc");
+    auto arc = prepareLayers({d, c}, root / "joined_arc");
+    const auto& joined = arc.simulation.spec.physics->stitches.front();
+    const auto links = joined.links();
+    expect(links.size() == 3 && links[1].point == 2 && links[1].edge0 == 6 && links[1].edge1 == 4);
+    expect(links[1].mix == .25 && links[1].start == 4);
+    expect(verifyLayers({c,d}, root / "joined_arc").simulation.inputHash == arc.simulation.inputHash);
+    auto irregular = joined;
+    irregular.b.insert(irregular.b.begin()+1, 7);
+    irregular.arcB.insert(irregular.arcB.begin()+1, Stitch::arcScale/2);
+    irregular.validate(8);
+    auto both = irregular.links();
+    expect(both.size() == 4 && !both[1].fromB && both[2].fromB);
+    expect(both[2].point == 7 && both[2].edge0 == 2 && both[2].edge1 == 3);
+    expect(std::abs(both[2].mix - 1./3.) < 1e-12);
+    irregular.arcB[1] = irregular.arcA[1] + 1;
+    expect(irregular.links().size() == 3);
+    irregular.arcB[1] = 0;
+    reject("arc lengths", [&] { irregular.validate(8); });
+    irregular.arcA.clear();
+    reject("arc lengths", [&] { irregular.links(); });
+    auto t = s[0];
+    t.a.push_back(0);
+    reject("matching", [&] { t.validate(8); });
+    t.a.pop_back();
+    t.a[0] = t.b[1];
+    reject("distinct", [&] { t.validate(8); });
+    t = s[0];
+    reject("bounds", [&] { t.validate(6); });
+    t.stiffness = std::numeric_limits<double>::quiet_NaN();
+    reject("stiffness", [&] { t.validate(8); });
+    t = s[0];
+    t.holdFrames = -1;
+    reject("timing", [&] { t.validate(8); });
+    t = s[2];
+    t.delayFrames = 5;
+    t.zipFrames = -40;
+    t.holdFrames = 5;
+    expect(t.links().front().start == 5 && t.release() == 18);
+}
+
 void invalid(const fs::path& root)
 {
     const auto a = root / "first" / "job.json", b = root / "second" / "job.json";
@@ -328,6 +409,7 @@ int wmain(int argc, wchar_t** argv)
         if (!fs::create_directories(path)) throw std::runtime_error("Expected a fresh test directory");
         mapping(path);
         sliding(path);
+        sewing(path);
         invalid(path);
         std::cout << "Layer mapping, both follow channels, controls and invalid pairs passed\n";
         return 0;

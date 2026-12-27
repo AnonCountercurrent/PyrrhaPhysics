@@ -915,6 +915,90 @@ def constraint_steps(project):
     yield 450
     assert panel.surface.isHidden()
     log("Surface attachment, signed offset and slide radius OK")
+    cmds.select(output() + ".vtx[0:6]")
+    trigger_submenu("Create Constraint", "Stitch…")
+    yield 300
+    stitches = panel.stitches
+    assert stitches.isVisible() and panel.vertices.isHidden()
+    stitches.remember.click()
+    assert stitches.join.isEnabled(), stitches.notice.text()
+    cmds.select(output() + ".vtx[42:45]")
+    stitches.join.click()
+    assert not cmds.ls(type="pyrStitch") and "7" in stitches.notice.text()
+    cmds.select(output() + ".vtx[42:48]")
+    stitches.join.click()
+    yield 400
+    seam = only("pyrStitch")
+    assert stitches.node == seam and not stitches.join.isEnabled()
+    assert stitches.editor.isVisible() and "7" in stitches.summary.text()
+    assert "缝线 1" in view.nodes
+    for field, value in (("zipFrames", -8), ("holdFrames", 10), ("gapMm", 1.5), ("stiffness", 60)):
+        stitches.values[field].setValue(value)
+        assert cmds.getAttr(seam + "." + field) == value
+    stitches.reverse.click()
+    assert cmds.getAttr(seam + ".reverseB")
+    cmds.undo()
+    yield 500
+    assert not stitches.reverse.isChecked()
+    stitches.enabled.click()
+    assert not cmds.getAttr(seam + ".enabled")
+    stitches.enabled.click()
+    stitches.select("B")
+    yield 300
+    assert len(cmds.ls(selection=True, flatten=True)) == 7
+    screenshot(view, "22-stitch")
+    stitches.remove()
+    assert not cmds.ls(type="pyrStitch")
+    cmds.undo()
+    yield 550
+    assert stitches.node == seam
+    panel.vertex_mode.click()
+    assert panel.vertices.isVisible() and stitches.isHidden()
+    log("Stitch menu, pairing, mismatch, reversal, editing, undo and delete OK")
+    cmds.file(new=True, force=True)
+    cmds.playbackOptions(minTime=1, maxTime=40)
+    cmds.currentTime(1)
+    garments, shapes = [], []
+    for count, name, y in ((7, "Front", 30), (7, "Other", 36), (4, "Back", 32)):
+        grid(count, 5, name, y, 12./(count-1))
+        part = cmds.pyrCreateCloth()
+        cmds.pyrBindRest(cloth=part, noFixed=True)
+        garments.append(part)
+        shapes.append(scene.validation_info(cmds.pyrValidate(cloth=part))["result"])
+    cmds.select(shapes[0] + ".vtx[0:6]")
+    view.refresh(force=True)
+    panel.stitch_mode.click()
+    stitches.remember.click()
+    cmds.select(shapes[-1] + ".vtx[0:3]")
+    yield 450
+    stitches.by_length.setChecked(True)
+    stitches.join.click()
+    yield 400
+    seam = only("pyrStitch")
+    assert cmds.getAttr(seam + ".boundArcA")[-1] == 1000000000
+    stitches.values["zipFrames"].setValue(16)
+    stitches.values["holdFrames"].setValue(6)
+    yield 420
+    assert "25" in stitches.timing.text() and "31" in stitches.timing.text()
+    assert view.tabs.currentWidget().horizontalScrollBar().maximum() == 0
+    screenshot(view, "23-length")
+    cmds.select(garments[0])
+    view.refresh(force=True)
+    view.tabs.setCurrentIndex(view.SIMULATION)
+    view.mode.setCurrentIndex(1)
+    yield 400
+    view.run_button.click()
+    yield 450
+    dialog = view.layer_dialog
+    assert dialog and dialog.names() == (garments[0], garments[-1])
+    dialog.check.click()
+    yield 400
+    assert dialog.start.isEnabled(), (dialog.info.text(), dialog.status.text())
+    cmds.setAttr(seam + ".delayFrames", 3)
+    yield 650
+    assert not dialog.start.isEnabled()
+    dialog.close()
+    log("Unequal sides, joint peer choice and invalidation after stitch edit OK")
     manager.close()
     yield 350
 

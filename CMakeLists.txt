@@ -46,6 +46,7 @@ add_library(PyrrhaCore STATIC Source/CPP/PyrrhaCore/version.cpp
     Source/CPP/PyrrhaCore/drives.cpp
     Source/CPP/PyrrhaCore/sequence.cpp
     Source/CPP/PyrrhaCore/stability.cpp
+    Source/CPP/PyrrhaCore/stitch.cpp
     Source/CPP/PyrrhaCore/job.cpp)
 target_compile_options(PyrrhaCore PRIVATE /utf-8 /bigobj)
 target_compile_definitions(PyrrhaCore PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)

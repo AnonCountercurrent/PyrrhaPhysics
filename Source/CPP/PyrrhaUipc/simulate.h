@@ -41,6 +41,8 @@ struct Sheet
     Positions reference;
     BendPlasticity plasticity;
     std::size_t slideCount = 0;
+    std::vector<Stitch> stitches;
+    int stitchSubsteps = 1;
 };
 
 // A missing target function denotes an ordinary simulated (or fixed) mesh.

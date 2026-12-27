@@ -60,8 +60,13 @@ MObject selectedCloth()
             if(!active.getDependNode(i, item) || item.isNull()) continue;
             if(item != cloth && item != shape && item != cache && item != result && item != parent)
             {
-                if(MFnDependencyNode(item).typeId() != Constraint::id ||
-                   MPlug(item, Constraint::cloth).source().node() != cloth) continue;
+                auto type = MFnDependencyNode(item).typeId();
+                if(type == StitchNode::id)
+                {
+                    if(MPlug(item, StitchNode::clothA).source().node() != cloth) continue;
+                }
+                else if(type != Constraint::id || MPlug(item, Constraint::cloth).source().node() != cloth)
+                    continue;
             }
             if(!answer.isNull() && answer != cloth) return MObject::kNullObj;
             answer = cloth;

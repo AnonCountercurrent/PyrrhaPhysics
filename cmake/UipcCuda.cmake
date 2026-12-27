@@ -19,6 +19,7 @@ function(pyrrha_tune_cuda)
             finite_element/constraints/soft_position_constraint.cu
             finite_element/fem_linear_subsystem.cu
             finite_element/mas_preconditioner_engine.cu)
+    set(contact inter_primitive_effect_system/constitutions/soft_vertex_stitch.cu)
     set(linear_system linear_system/global_linear_system.cu)
     set(runtime engine/advance_ipc.cu engine/sim_engine.cu)
     configure_file("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../Source/CPP/PyrrhaUipc/velocity_prediction.cuh"
@@ -28,13 +29,15 @@ function(pyrrha_tune_cuda)
                    "${out}/finite_element/constitutions/pyrrha_bend_memory.cuh" COPYONLY)
     configure_file("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../Source/CPP/PyrrhaUipc/slide.cuh"
                    "${out}/finite_element/constraints/pyrrha_slide.cuh" COPYONLY)
+    configure_file("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../Source/CPP/PyrrhaUipc/stitch.cuh"
+                   "${out}/inter_primitive_effect_system/constitutions/pyrrha_stitch.cuh" COPYONLY)
     # Work on disposable copies. Keep both the submodule and the generated
     # compile inputs unchanged when reconfiguring an up-to-date checkout.
     file(READ "${patch}" diff)
     file(MAKE_DIRECTORY "${out}/apply")
     file(CONFIGURE OUTPUT "${out}/changes.patch" CONTENT "@diff@" @ONLY NEWLINE_STYLE LF)
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${patch}")
-    foreach(file IN LISTS fem linear_system runtime)
+    foreach(file IN LISTS fem linear_system runtime contact)
         set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${root}/${file}")
         file(READ "${root}/${file}" contents)
         file(CONFIGURE OUTPUT "${out}/apply/${file}" CONTENT "@contents@" @ONLY NEWLINE_STYLE LF)
@@ -45,7 +48,7 @@ function(pyrrha_tune_cuda)
         WORKING_DIRECTORY "${out}/apply"
         COMMAND_ERROR_IS_FATAL ANY)
 
-    foreach(group IN ITEMS fem linear_system runtime)
+    foreach(group IN ITEMS fem linear_system runtime contact)
         set(target "cuda_${group}_objects")
         get_target_property(sources "${target}" SOURCES)
         foreach(file IN LISTS ${group})

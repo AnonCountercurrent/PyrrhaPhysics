@@ -72,12 +72,39 @@ struct BendPlasticity
     void validate() const;
 };
 
+struct StitchLink
+{
+    std::uint32_t point, edge0, edge1;
+    double mix, start; // position on the opposing edge, delay in frames
+    bool fromB;        // point belongs to side b
+};
+
+// Each side is ordered along the seam. For a joint capture, a is local
+// and b belongs to peer. Both jobs store a mirrored copy until assembly.
+struct Stitch
+{
+    std::string id, peer;
+    Indices a, b;
+    double stiffness = 100; // N/m per pair
+    double gap = 0;         // slack length in m, floored at the contact thickness
+    int delayFrames = 0, closeFrames = 8, zipFrames = 0, holdFrames = 0;
+
+    void validate(std::uint32_t vertices) const;
+    // Optional normalized distances at bind, stored as integers so Maya
+    // ASCII/Binary scenes and mirrored captures preserve the same knots.
+    static constexpr std::uint32_t arcScale = 1000000000;
+    Indices arcA, arcB;
+    std::vector<StitchLink> links() const;
+    int release() const; // last active frame since rest, zero holds indefinitely
+};
+
 struct Physics
 {
     int restFrame = 1, substeps = 4;
     Indices fixed;               // world-space pins at the explicitly bound rest pose
     std::vector<Collider> colliders; // sorted by persistent identity
     std::vector<DriveChannel> drives;
+    std::vector<Stitch> stitches;
     double arealDensity = 0.2;   // kg/m^2
     double thickness = 0.001;    // full material thickness, m
     double stretch = 100000.0;   // Pa

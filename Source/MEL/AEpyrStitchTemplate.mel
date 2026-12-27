@@ -1,0 +1,21 @@
+global proc AEpyrStitchTemplate(string $nodeName)
+{
+    editorTemplate -beginScrollLayout;
+    editorTemplate -beginLayout "Stitch" -collapse 0;
+    editorTemplate -addControl "enabled";
+    editorTemplate -addControl "clothA";
+    editorTemplate -addControl "clothB";
+    editorTemplate -label "Reverse Side B" -addControl "reverseB";
+    editorTemplate -label "Stiffness (N/m per pair)" -addControl "stiffness";
+    editorTemplate -label "Slack Length (mm)" -addControl "gapMm";
+    editorTemplate -endLayout;
+    editorTemplate -beginLayout "Timing from Solver Start" -collapse 0;
+    editorTemplate -label "Delay (frames)" -addControl "delayFrames";
+    editorTemplate -label "Close (frames)" -addControl "closeFrames";
+    editorTemplate -label "Zip (signed frames)" -addControl "zipFrames";
+    editorTemplate -label "Hold (0 keeps closed)" -addControl "holdFrames";
+    editorTemplate -endLayout;
+    AEdependNodeTemplate $nodeName;
+    editorTemplate -addExtraControls;
+    editorTemplate -endScrollLayout;
+}

@@ -1,5 +1,6 @@
 #include "input.h"
 #include "nodes.h"
+#include "stitches.h"
 #include "scene.h"
 
 #include <maya/MAnimControl.h>
@@ -231,6 +232,7 @@ void readPhysics(Spec& spec, const Network& n, const Indices& topology,
     p.restFrame = MPlug(n.cloth, Cloth::restFrame).asInt();
     readMaterial(p, n.cloth);
     p.thickness = MPlug(n.cloth, Cloth::thickness).asDouble() * 0.001;
+    readStitches(spec, n);
     // Maya binary scenes may omit an empty Int32Array when saving.
     if(MPlug(n.cloth, Cloth::noFixed).asBool()) return;
     MStatus status;

@@ -92,14 +92,14 @@ class Session
            || attr == Constraint::surfaceRecords || attr == Constraint::surfaceChecksum
            || attr == Material::bendPlasticity || attr == Material::bendYieldCurvature
            || attr == Material::bendMaxAngle || attr == Material::bendFlowSeconds
-           || attr == Cloth::initialization
+           || attr == Cloth::initialization || MFnDependencyNode(edited.node()).typeId() == StitchNode::id
            || attr == Cloth::selfContact || attr == ColliderNode::selfContact
            || attr == ColliderNode::friction || attr == ColliderNode::enabled
            || attr == ColliderNode::radius || attr == ColliderNode::strength)
             self.changed = true;
     }
 
-    static void colliderAdded(MObject&, void* ptr)
+    static void inputAdded(MObject&, void* ptr)
     {
         static_cast<Session*>(ptr)->changed = true;
     }
@@ -112,7 +112,8 @@ class Session
 
     void watchMembership()
     {
-        add(MDGMessage::addNodeAddedCallback(colliderAdded, "pyrCollider", this));
+        add(MDGMessage::addNodeAddedCallback(inputAdded, "pyrCollider", this));
+        add(MDGMessage::addNodeAddedCallback(inputAdded, StitchNode::name, this));
         // Inactive colliders have no geometry in the snapshot. Only enabling
         // one invalidates it. Active colliders are watched with their inputs.
         for(MItDependencyNodes it(MFn::kPluginDependNode); !it.isDone(); it.next())
@@ -192,13 +193,16 @@ class Session
         topology = meshIndices(inputMesh(nodes), spec.vertices);
     }
 
-    void start(bool compare, bool physics, std::uint32_t peerVertices)
+    void start(bool compare, bool physics, const Spec* other)
     {
         std::vector<Indices> surfaces;
         DriveMap map;
         if(physics)
         {
-            readPhysics(spec, nodes, topology, peerVertices);
+            readPhysics(spec, nodes, topology, other ? other->vertices : 0);
+            for(const auto& s : spec.physics->stitches)
+                if(!s.peer.empty() && (!other || s.peer != other->clothId))
+                    throw std::runtime_error("Capture both stitched garments together.");
             watch(materialFor(nodes.cloth));
             contacts = readColliders(spec, nodes);
             watchMembership();
@@ -206,7 +210,8 @@ class Session
             MPlugArray linked;
             plug(nodes.cloth, "message").destinations(linked);
             for(unsigned i = 0; i < linked.length(); ++i)
-                if(linked[i].attribute() == Constraint::cloth) watch(linked[i].node());
+                if(linked[i].attribute() == Constraint::cloth || linked[i].attribute() == StitchNode::clothA
+                   || linked[i].attribute() == StitchNode::clothB) watch(linked[i].node());
             for(auto& binding : drives)
             {
                 if(binding.node == nodes.cloth) follow = true;
@@ -239,7 +244,7 @@ public:
     {
         prepare(id, compare, requested);
         if(!other.length())
-            return start(compare, physics, 0);
+            return start(compare, physics, nullptr);
 
         if(!physics || (!compare && id == otherId.asUTF8()))
             throw std::runtime_error("Expected two distinct physical captures.");
@@ -247,8 +252,8 @@ public:
         peer = std::make_unique<Session>();
         peer->restore = false;
         peer->prepare(otherId.asUTF8(), compare, other);
-        start(compare, true, peer->spec.vertices);
-        peer->start(compare, true, spec.vertices);
+        start(compare, true, &peer->spec);
+        peer->start(compare, true, &spec);
         const auto& second=peer->spec;
         if(nodes.solver!=peer->nodes.solver || spec.clothId==second.clothId ||
            root!=peer->root || spec.start!=second.start || spec.end!=second.end ||

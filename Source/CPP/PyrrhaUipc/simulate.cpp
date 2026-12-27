@@ -92,6 +92,50 @@ void implicitMembrane(core::Scene& scene, const S<geometry::SimplicialComplexSlo
     scene.objects().create("membrane_prestress")->geometries().create(energy);
 }
 
+// One geometry for all seams. Keep cloth contact intact and express the
+// free thread length in metres. Only the initial separation is pose-dependent.
+void addStitches(core::Scene& scene, const S<geometry::SimplicialComplexSlot>& cloth,
+                 const Sheet& sheet, bool selfContact)
+{
+    vector<Vector2i> pairs;
+    std::vector<std::vector<StitchLink>> links;
+    for(const auto& s : sheet.stitches)
+    {
+        s.validate(static_cast<std::uint32_t>(sheet.rest.size() / 3));
+        if(!s.peer.empty()) throw std::invalid_argument("Unresolved stitch peer");
+        for(const auto& link : links.emplace_back(s.links())) pairs.emplace_back(link.point, link.edge0);
+    }
+    auto energy = constitution::SoftVertexStitch().create_geometry({cloth, cloth}, pairs, 1., 0.);
+    auto weights = geometry::view(*energy.instances().find<Float>("kappa"));
+    auto lengths = geometry::view(*energy.instances().find<Float>("rest_length"));
+    auto times = geometry::view(*energy.instances().create<Vector4>("pyrrha/stitch", Vector4::Zero()));
+    auto edges = geometry::view(*energy.instances().create<Vector2>("pyrrha/edge", Vector2::Zero()));
+    const Float steps = sheet.stitchSubsteps;
+    const Float minimum = selfContact ? 2 * sheet.radius : 0;
+    auto point = [&](std::size_t v) {
+        const auto p = &sheet.rest[3 * v];
+        return Vector3{p[0], p[1], p[2]};
+    };
+    std::size_t index = 0;
+    for(std::size_t j = 0; j < links.size(); ++j)
+    {
+        const auto& s = sheet.stitches[j];
+        const Float length = std::max<Float>(minimum, s.gap);
+        for(const auto& link : links[j])
+        {
+            const Vector3 edge = (1 - link.mix) * point(link.edge0) + link.mix * point(link.edge1);
+            const Float initial = (point(link.point) - edge).norm();
+            weights[index] = s.stiffness;
+            lengths[index] = length;
+            times[index] = Vector4{link.start * steps, s.closeFrames * steps, s.release() * steps,
+                                   std::max(length, initial)};
+            edges[index] = Vector2{static_cast<Float>(link.edge1), link.mix};
+            ++index;
+        }
+    }
+    scene.objects().create("cloth_stitches")->geometries().create(energy);
+}
+
 Json configuration(double dt, const Environment& environment)
 {
     auto cfg = core::Scene::default_config();
@@ -272,6 +316,8 @@ Runtime simulate(const fs::path& modules, const fs::path& workspace,
         return object->geometries().create(mesh, buildSheet(natural));
     };
     auto [slot, rest] = createSheet();
+    if(!sheet.stitches.empty())
+        addStitches(scene, slot, sheet, environment.selfContact);
     if(prestress && !environment.laggedMembrane)
         implicitMembrane(scene,slot,*prestress);
     if(drive || prestress)
@@ -372,6 +418,9 @@ Runtime simulate(const fs::path& modules, const fs::path& workspace,
     if(sheet.slideCount && !engine.frame_stats().value("supports_surface_slide", false))
         throw std::runtime_error("Surface sliding requires the Pyrrha CUDA backend. "
                                  "Rebuild the SDK or set the slide radius to zero.");
+    if(!sheet.stitches.empty() && !engine.frame_stats().value("supports_timed_stitches", false))
+        throw std::runtime_error("Stitching requires the Pyrrha CUDA backend. "
+                                 "Rebuild the SDK or disable stitching.");
     std::optional<Startup> startup;
     std::optional<ContactLoads> reactions;
     if(environment.recordStartSteps > 0)

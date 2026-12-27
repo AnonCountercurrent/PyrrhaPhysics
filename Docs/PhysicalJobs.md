@@ -23,7 +23,8 @@ Schemas 5 and 6 keep the previous binary layouts. A collider array requires
 `motion` and `colliderTriangles`. A drive array requires `driveStreams`.
 Only participating colliders are sampled. Missing and extra stream
 descriptors are rejected. Every physical input needs a rest frame.
-Schemas 2 through 6 also require fixed vertices or soft targets.
+Schemas 2 through 4 require fixed vertices or soft targets. Standard
+captures in schemas 5 and 6 also accept active [stitches](#stitching).
 
 ## Bending plasticity
 
@@ -98,6 +99,87 @@ For sliding channels, `drives.csv` reports the distance to the disk so
 permitted tangential motion incurs no error. Positive radii require the
 [patched CUDA backend](CudaDevelopment.md#surface-sliding).
 
+## Stitching
+
+On **Constraints → Stitch · Sewing**, store one point or an open chain of
+edges or vertices as A. Pick B and click **Stitch to B**. The two sides
+can be disconnected panels of one cloth or [two garments](Layers.md).
+Each selected chain starts at the endpoint with the smaller vertex ID.
+The Manager checks the direction at creation. Use **Reverse B** to correct
+crossed threads. **Debug** draws each thread in blue, including the location
+on the opposite edge. Hollow ends indicate a pending or released pair.
+
+By default, use the same number of vertices on both sides, or one point
+per side for a tack. With **Match by arc length**, pick two open chains with
+at least two points each. Maya records the cumulative lengths on each
+chain from the input mesh in world space at creation. Each vertex attaches
+at its fractional distance along the opposite chain. Matching knots share
+one thread. Interior attachments distribute the reaction between both edge
+vertices. The pairing stays fixed during animation. Keep the two sides
+disjoint on a single mesh and recreate a seam after changing topology.
+
+### Command and timing
+
+The command accepts ordered comma-separated vertex IDs. It preserves the
+given order unless `autoReverse=True`. Replace the cloth names and indices
+with those on your scene. For a seam on one cloth, use the same name twice.
+
+```python
+from maya import cmds
+s = cmds.pyrCreateStitch(clothA="Front", clothB="Back",
+                         verticesA="0,1,2,3,4", verticesB="10,11,12",
+                         autoReverse=True, byLength=True)
+cmds.setAttr(s + ".gapMm", 1.8)
+cmds.setAttr(s + ".delayFrames", 9)
+cmds.setAttr(s + ".zipFrames", 36)
+cmds.setAttr(s + ".closeFrames", 17)
+cmds.setAttr(s + ".holdFrames", 20)
+```
+
+| `pyrStitch` setting | Default | Meaning |
+| --- | --- | --- |
+| `enabled` | on | Turn off to omit the entire seam from new captures. |
+| `reverseB` | off unless auto-aligned | Flip the order of side B and its arc coordinates. |
+| `stiffness` | 100 | Spring stiffness per thread in N/m. |
+| `gapMm` | 0 | Slack length in mm. Self-contact sets a lower bound of one cloth thickness. |
+| `delayFrames` | 0 | Wait this many frames after the solver start. |
+| `closeFrames` | 8 | Tighten each thread over this many frames. Zero closes immediately. |
+| `zipFrames` | 0 | Signed delay between the first and last thread. Negative starts at the other end. A single tack ignores this setting. |
+| `holdFrames` | 0 | Keep the seam indefinitely at zero. A positive value releases all threads together after the last one has closed and held for that many frames. |
+
+For a solver starting at frame 1, the example waits through frame 10.
+Tightening starts at one end after frame 10 and at the other after frame 46.
+All threads reach their final slack length by frame 63, hold through frame 83
+and release on the next substep. The controls are static capture settings.
+A time change alone never edits a cached result. Solve again after editing.
+
+### Solver and capture
+
+Each thread pulls only when the separation exceeds its current slack length.
+Its potential in joules is `0.5 * stiffness * max(distance - slack, 0)^2`.
+The slack length eases from the greater of the initial distance and the
+requested length to the requested length, using cubic smoothstep. The
+tension is zero while waiting or after release. Both endpoints remain
+part of the simulation. The seam adds no mass and does not weld the mesh.
+Material forces and contact can leave a visible gap. Fixed points stay
+fixed. A seam alone allows a free garment to fall under gravity.
+
+The optional `physics.stitches` array in schemas 5, 6 and 8 uses stable
+`id` order. Each entry carries `peer`, `a`, `b`, `stiffnessNPerMetre`,
+`gapMetres` and the four frame settings above. For length matching,
+`arcA` and `arcB` store strictly increasing normalized distances in
+billionths, from 0 through 1000000000. Empty `peer` means both sides are
+local. Cross-garment captures use the other garment's ID and store the
+local side first. The combined solve checks both copies and inserts each
+seam once. No additional animation streams are needed. Use **Standard**
+for two garments. On one garment, **Sag-free** fits initial supports before
+any thread tightens. **Contact only** requires disabled or removed seams.
+
+Enable the [patched CUDA backend](CudaDevelopment.md#timed-stitches) and
+run `ctest --preset maya2022 -R maya.stitch` with CUDA integration tests
+enabled. The tests cover unequal edges, tacks, release, support, undo,
+scene round trips and joint cache comparison.
+
 ## Velocity prediction
 
 In Maya the shared `pyrSolver.velocityPrediction` enum defaults to
@@ -134,7 +216,7 @@ Their tracking and separation tests still run at each step. The cloth
 keeps its own extension penalty. All settings enter the input hash.
 
 * `physics.initialization = "contact-only"` requires at least one enabled
-  collider, no fixed vertices and no soft targets. The solver may start
+  collider, no fixed vertices, no soft targets and no stitches. The solver may start
   with a gap and the cloth can fall.
 * `physics.initialization = "sag-free-v2"` performs a one-time equilibrium
   fit. With gravity, enable a supporting collider or bind fixed vertices.

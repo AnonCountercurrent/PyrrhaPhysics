@@ -14,8 +14,8 @@ Initialization**. The setting belongs to the cloth. The Maya enum is
 
 | Value | Mode | Use |
 | --- | --- | --- |
-| 0 | Standard | Existing workflow with fixed vertices or soft targets. Required for a joint solve. |
-| 1 | Contact only | An unloaded baseline with an enabled collider, no fixed vertices and no soft targets. A garment above the support can fall. |
+| 0 | Standard | Start with fixed vertices, soft targets or [stitches](PhysicalJobs.md#stitching). Required for a joint solve. |
+| 1 | Contact only | An unloaded baseline with an enabled collider, no fixed vertices, no soft targets and no stitches. A garment above the support can fall. |
 | 2 | Sag-free | Fit the dressed shape before the first step. Gravity needs a supporting collider or explicit fixed vertices. |
 
 1. Set collision thickness first. For a 1 mm thick garment and a 0.5 mm
@@ -24,7 +24,7 @@ Initialization**. The setting belongs to the cloth. The Maya enum is
    endpoints. In general the search extends 0.5 mm above the sum of radii.
    Leave room between nearby folds and around moving elbows.
 2. Keep the authored pose and zero initial velocity. With a body, clear
-   fixed vertices and remove soft targets to test pure contact. Choose
+   fixed vertices, remove soft targets and disable stitches to test pure contact. Choose
    **Contact only**, **Check** and **Simulate**. Mount that version in
    **Cache**. Inspect both the first few frames and the hold.
 3. Return to input at the bind frame. Keep the same geometry, topology,

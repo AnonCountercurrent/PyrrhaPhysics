@@ -129,6 +129,53 @@ MStatus Constraint::initialize()
     return MS::kSuccess;
 }
 
+MStatus StitchNode::initialize()
+{
+    const Stitch defaults;
+    MFnMessageAttribute link;
+    clothA = link.create("clothA", "cla");
+    clothB = link.create("clothB", "clb");
+    ownerA = storedData("boundClothA", "bca", MFnData::kString);
+    ownerB = storedData("boundClothB", "bcb", MFnData::kString);
+    topologyA = storedData("boundTopologyA", "bta", MFnData::kString);
+    topologyB = storedData("boundTopologyB", "btb", MFnData::kString);
+    verticesA = storedData("verticesA", "vta", MFnData::kIntArray);
+    verticesB = storedData("verticesB", "vtb", MFnData::kIntArray);
+    MFnNumericAttribute number;
+    arcA = storedData("boundArcA", "baa", MFnData::kIntArray);
+    arcB = storedData("boundArcB", "bab", MFnData::kIntArray);
+    enabled = number.create("enabled", "ena", MFnNumericData::kBoolean, true);
+    number.setConnectable(false);
+    reverseB = number.create("reverseB", "rvb", MFnNumericData::kBoolean, false);
+    number.setConnectable(false);
+    stiffness = number.create("stiffness", "stf", MFnNumericData::kDouble, defaults.stiffness);
+    number.setMin(1e-6);
+    number.setMax(1e6);
+    number.setConnectable(false);
+    gap = number.create("gapMm", "gap", MFnNumericData::kDouble, 0);
+    number.setMin(0.0);
+    number.setMax(1e6);
+    number.setConnectable(false);
+    auto frames = [&](const char* name, const char* key, int value, int minimum = 0) {
+        auto attr = number.create(name, key, MFnNumericData::kInt, value);
+        number.setMin(minimum);
+        number.setMax(1000000);
+        number.setConnectable(false);
+        return attr;
+    };
+    delay = frames("delayFrames", "dlf", defaults.delayFrames);
+    closeTime = frames("closeFrames", "clf", defaults.closeFrames);
+    zip = frames("zipFrames", "zpf", defaults.zipFrames, -1000000);
+    hold = frames("holdFrames", "hdf", defaults.holdFrames);
+    for(auto attr : {clothA, clothB, ownerA, ownerB, topologyA, topologyB, verticesA, verticesB,
+                     arcA, arcB, enabled, reverseB, stiffness, gap, delay, closeTime, zip, hold})
+    {
+        auto result = addAttribute(attr);
+        if(!result) return result;
+    }
+    return MS::kSuccess;
+}
+
 MStatus Material::initialize()
 {
     const Physics defaults;

@@ -138,7 +138,7 @@ class Forces(Settings):
         self.start_note.setVisible(bool(mode))
         if mode:
             self.start_note.setText(tr("请先摆好衣形。解算时会检查初始承托，保留重力和动态响应。")
-                                    if mode == 2 else tr("无固定和软目标。碰撞体离开后布料可自由下落。"))
+                                    if mode == 2 else tr("请停用固定点、软目标和缝线。碰撞体离开后布料可自由下落。"))
         populate(self.gravity, cmds.getAttr(self.solver+".gravityY"), changed or force)
         self.contact.setChecked(cmds.getAttr(self.cloth+".selfContact"))
         self.help.setVisible(not self.contact.isChecked())

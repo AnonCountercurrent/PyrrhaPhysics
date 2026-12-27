@@ -68,6 +68,13 @@ def checks(root, log, shot):
             assert prediction.currentData() == 1 and cmds.getAttr(solver+".velocityPrediction") == 1
             assert tuple(prediction.itemText(i) for i in range(3)) == prediction_modes[code]
             assert "32,768" in prediction.toolTip()
+        assert panel.constraints.stitch_mode.text() == {
+            "en": "Stitch · Sewing", "ja": "Stitch · 縫合", "zh": "Stitch · 缝合"}[code]
+        assert panel.constraints.stitches.join.text() == {
+            "en": "Stitch to B", "ja": "B 側と縫合", "zh": "缝到 B 侧"}[code]
+        assert panel.constraints.stitches.by_length.text() == {
+            "en": "Match by arc length", "ja": "弧長で対応 · 頂点数不問",
+            "zh": "按弧长匹配 · 允许点数不同"}[code]
         options = panel.constraints.kind
         assert options.itemText(options.findData("goal")) == {
             "en": "Goal · Shape", "ja": "Goal · 目標形状", "zh": "Goal · 目标形状"}[code]

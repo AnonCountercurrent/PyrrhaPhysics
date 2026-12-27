@@ -235,11 +235,11 @@ have no effect on render shaders.
 
 After **Bind Rest Frame**, choose **Simulation → Initialization** on the
 active garment. **Standard** keeps the usual stress-free start with fixed
-vertices or soft targets. For a garment resting on a body, try two independent
+vertices, soft targets or stitches. For a garment resting on a body, try two independent
 CUDA solves with the same initial shape, material, motion and gravity.
 
 1. Enable the collider. For **Contact only**, clear fixed vertices and all
-   soft targets. This gives a stress-free baseline with contact.
+   soft targets, then disable stitches. This gives a stress-free baseline with contact.
 2. Select **Sag-free**. Use **Check Initial Support…** to inspect the
    gaps and select candidate vertices. With self contact enabled, use
    **Select Closest Cloth Pair** to inspect nearby layers. Separate any
@@ -323,6 +323,24 @@ one point contribute additively, so check the individual tracking errors
 in `drives.csv`. The solver samples at each substep. Changes in triangle
 order require rebinding and new weights. Neither brushes nor curve edits
 start a simulation.
+
+### Sew panels and release a seam
+
+Open **Constraints → Stitch · Sewing** or **Pyrrha > Create Constraint > Stitch…**.
+Select one open edge chain and click **Store Side A**. Select a second
+chain and click **Stitch to B**. Use a single vertex on each side for a
+tack. By default the point counts must match. Turn on **Match by arc length**
+before creating the seam for unequal chains. Keep the sides disjoint.
+Check the blue lines in **Debug** and use **Reverse B** if they cross.
+
+Threads only pull. **Slack length** is in mm and respects cloth thickness
+when self-contact is enabled. **Delay** counts from the solver start,
+**Close** controls tightening and **Zip** spreads it along the seam.
+Negative Zip reverses the order. Set **Hold** above zero to release that
+many frames after closing. Zero keeps the seam in place. The mesh retains
+its original topology. Re-simulate after editing. For a seam between
+two garments, use **Solve Pair…** with matching materials, self-contact
+and the Standard start. See [stitch settings and command](Docs/PhysicalJobs.md#stitching).
 
 ### Show constraints during playback
 

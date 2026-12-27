@@ -186,6 +186,18 @@ Json physicsInfo(const Physics& p)
             settings["drives"].push_back(std::move(channel));
         }
     }
+    for(const auto& s : p.stitches)
+    {
+        Json item = {{"id", s.id}, {"peer", s.peer}, {"a", s.a}, {"b", s.b},
+            {"stiffnessNPerMetre", s.stiffness}, {"gapMetres", s.gap}, {"delayFrames", s.delayFrames},
+            {"closeFrames", s.closeFrames}, {"zipFrames", s.zipFrames}, {"holdFrames", s.holdFrames}};
+        if(!s.arcA.empty())
+        {
+            item["arcA"] = s.arcA;
+            item["arcB"] = s.arcB;
+        }
+        settings["stitches"].push_back(std::move(item));
+    }
     return settings;
 }
 
@@ -298,6 +310,43 @@ Physics parsePhysics(const Json& block, int version)
                 require(r.is_number() && r.get<double>() > 0, "Expected positive surface slide radius");
                 d.slideRadius = r.get<double>();
             }
+        }
+    }
+    if(block.contains("stitches"))
+    {
+        const auto& stitches = block.at("stitches");
+        require(!p.legacy && stitches.is_array() && !stitches.empty() && stitches.size() <= 4096,
+                "Invalid stitch list");
+        for(const auto& item : stitches)
+        {
+            auto& s = p.stitches.emplace_back();
+            s.id = item.at("id").get<std::string>();
+            s.peer = item.at("peer").get<std::string>();
+            auto indices = [&](const char* key, Indices& ids)
+            {
+                const auto& side = item.at(key);
+                require(side.is_array() && side.size() <= 250000, "Invalid stitch vertices");
+                ids.reserve(side.size());
+                for(const auto& v : side)
+                {
+                    const int index = integer(v);
+                    require(index >= 0, "Negative stitch vertex");
+                    ids.push_back(static_cast<std::uint32_t>(index));
+                }
+            };
+            indices("a", s.a);
+            indices("b", s.b);
+            if(item.contains("arcA") || item.contains("arcB"))
+            {
+                indices("arcA", s.arcA);
+                indices("arcB", s.arcB);
+            }
+            s.stiffness = item.at("stiffnessNPerMetre").get<double>();
+            s.gap = item.at("gapMetres").get<double>();
+            s.delayFrames = integer(item.at("delayFrames"));
+            s.closeFrames = integer(item.at("closeFrames"));
+            s.zipFrames = integer(item.at("zipFrames"));
+            s.holdFrames = integer(item.at("holdFrames"));
         }
     }
     require(physicsInfo(p) == block, "Unknown or unsupported physics settings");
@@ -495,16 +544,28 @@ void Physics::validate(int start, std::uint32_t vertices) const
             (initialization == Initialization::contactOnly || hasPrestress())),
             "Unsupported cloth initialization for this schema");
     if(initialization == Initialization::contactOnly)
-        require(fixed.empty() && drives.empty() && !colliders.empty(),
-                "Contact-only startup needs an enabled collider and no pins or soft targets.");
+        require(fixed.empty() && drives.empty() && stitches.empty() && !colliders.empty(),
+                "Contact-only startup needs an enabled collider and no pins, soft targets or stitches.");
     if(hasPrestress())
         require(!fixed.empty() || !colliders.empty() || gravityY == 0,
                 "Sag-free startup needs fixed vertices or an enabled supporting collider.");
-    require((initialization != Initialization::rest || !fixed.empty() || !drives.empty()) && fixed.size() < vertices,
+    require((initialization != Initialization::rest || !fixed.empty() || !drives.empty() || !stitches.empty()) && fixed.size() < vertices,
             "Bind some, but not all, vertices or provide soft targets.");
     require(fixed.empty() || (std::is_sorted(fixed.begin(), fixed.end()) && fixed.back() < vertices
             && std::adjacent_find(fixed.begin(), fixed.end()) == fixed.end()),
             "Fixed indices must be unique, ordered and in bounds.");
+    require(!legacy || stitches.empty(), "Legacy settings do not support stitches.");
+    require(stitches.size() <= 4096, "Too many stitches");
+    std::string previousStitch;
+    std::size_t pairs = 0;
+    for(const auto& s : stitches)
+    {
+        s.validate(vertices);
+        require(s.id > previousStitch, "Order stitches by unique identity");
+        previousStitch = s.id;
+        pairs += s.arcA.empty() ? s.a.size() : s.a.size() + s.b.size() - 2;
+        require(pairs <= 250000, "Too many stitch pairs");
+    }
     require(drives.size() <= 256, "Too many drive channels");
     std::string previousDrive;
     bool follow = false;
@@ -558,6 +619,8 @@ void Spec::validate() const
     {
         require(backend == "uipc.cuda", "Wrong backend for physics input");
         physics->validate(start, vertices);
+        for(const auto& s : physics->stitches)
+            require(s.peer != clothId, "Stitch peer must be a different garment");
         require(frames() > 1, "Physical simulation requires at least two frames.");
     }
     else require(backend == "diagnostic.offset", "Unsupported backend");

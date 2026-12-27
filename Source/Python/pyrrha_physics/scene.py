@@ -52,6 +52,24 @@ def constraints(cloth):
     return sorted(plug.split(".")[0] for plug in links if plug.endswith(".cloth"))
 
 
+def stitches(cloth):
+    if not cloth or not hasattr(cmds, "pyrCreateStitch"):
+        return []
+    links = cmds.listConnections(cloth + ".message", type="pyrStitch",
+                                 source=False, destination=True) or []
+    return sorted(set(links))
+
+
+def stitch_peers(cloth):
+    peers = set()
+    for node in stitches(cloth):
+        if cmds.getAttr(node + ".enabled"):
+            for side in ("clothA", "clothB"):
+                peers.update(cmds.listConnections(node + "." + side, type="pyrCloth",
+                                                  source=True, destination=False) or [])
+    return peers - {cloth}
+
+
 def target_for(constraint):
     if not constraint:
         return None
@@ -127,7 +145,10 @@ def guidance(message):
         ("Choose vertices from the corresponding mesh", tr("请只选择当前布料上的顶点。")),
         ("Expected only vertices of", tr("选区包含其他网格，请只选择当前布料上的顶点。")),
         ("Missing fixed vertex array", tr("请在约束页重新设置或清除固定顶点。")),
-        ("Contact-only startup", tr("仅接触需要启用碰撞体，并清除固定点和软目标。")),
+        ("Contact-only startup", tr("仅接触需要启用碰撞体，并清除固定点、软目标和缝线。")),
+        ("stitched garments together", tr("跨布缝线需在运行页联合解算两件布料。")),
+        ("Stitching requires", tr("请更新 Pyrrha CUDA 后端，或停用缝线。")),
+        ("Stitch ", tr("请检查两侧布料和拓扑，必要时重建缝线。")),
         ("Sag-free startup", tr("无下坠需要固定点或能承托衣服的碰撞体。")),
         ("Joint simulation requires standard", tr("联合解算前，请把两件衣服的起步方式都设为常规。")),
         ("Select a supported cloth initialization", tr("请重新选择起步方式。")),
@@ -204,7 +225,7 @@ def validate_initialization(doc, fields):
                    for i, v in enumerate(pins))
             or not isinstance(colliders, list) or not isinstance(targets, list)
             or mode not in ("sag-free-v1", "sag-free-v2", "contact-only")
-            or (mode == "contact-only" and (pins or targets or not colliders))
+            or (mode == "contact-only" and (pins or targets or p.get("stitches") or not colliders))
             or (mode != "contact-only" and gravity and not (pins or colliders))):
         raise ValueError("Invalid startup support")
     if (fields.get("animatedColliderStrainRate") != 0.

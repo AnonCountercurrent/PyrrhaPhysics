@@ -30,6 +30,7 @@ add_library(PyrrhaMaya MODULE Source/CPP/PyrrhaMaya/plugin.cpp
     Source/CPP/PyrrhaMaya/paint.cpp
     Source/CPP/PyrrhaMaya/review.cpp
     Source/CPP/PyrrhaMaya/drive_input.cpp
+    Source/CPP/PyrrhaMaya/stitches.cpp
     Source/CPP/PyrrhaMaya/collider.cpp
     Source/CPP/PyrrhaMaya/mounted.cpp
     Source/CPP/PyrrhaMaya/pose.cpp

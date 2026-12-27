@@ -51,7 +51,7 @@ A default build tests capture of a physical job without launching CUDA.
 ## CUDA linear solver build
 
 By default, the SDK build applies [UipcCuda.patch](../cmake/UipcCuda.patch)
-to seven files copied from [libuipc v1.0.1](https://github.com/spiriMirror/libuipc/tree/94ada6c6bf6d8c496276aa2b3561d457eda4c64a).
+to eight files copied from [libuipc v1.0.1](https://github.com/spiriMirror/libuipc/tree/94ada6c6bf6d8c496276aa2b3561d457eda4c64a).
 The patched files and device link stay under `build/uipc`. The source
 checkout stays clean. The copies retain the original headers and mark the
 changes. Keep the upstream [license](../Source/CPP/ThirdParty/libuipc/LICENSE)
@@ -94,6 +94,18 @@ stiffness scales by one minus the radius divided by the tangential distance.
 Only [sliding captures](PhysicalJobs.md#surface-attachment-and-sliding)
 require `supports_surface_slide`. Run `ctest --preset maya2022 -R maya.surface`
 for binding and force-balance checks, with CUDA integration tests enabled.
+
+### Timed stitches
+
+The SDK's inter-primitive pass processes [timed threads](../Source/CPP/PyrrhaUipc/stitch.cuh)
+in two batches. Point pairs contribute two gradients and three upper blocks.
+A point on an edge distributes its reaction with the stored interpolation
+weights and contributes three gradients and six upper blocks. The energy
+and derivatives read the same substep schedule. The squared distance to the
+slack ball is convex, so an inactive or slack thread can emit exact zeros.
+The original harmonic terms for sag-free initialization keep the SDK path.
+The worker checks `supports_timed_stitches` before advancing a stitched
+sheet. See [stitching](PhysicalJobs.md#stitching) for authoring and tests.
 
 ### Velocity prediction
 

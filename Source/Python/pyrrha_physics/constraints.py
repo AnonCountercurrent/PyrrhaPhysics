@@ -6,6 +6,7 @@ from PySide2 import QtCore, QtWidgets
 from . import environment, paint, rebind, scene
 from .appearance import role, section
 from .widgets import button, combo, description, fields, row
+from .stitches import Stitches
 from .i18n import tr
 
 
@@ -94,7 +95,24 @@ class Constraints(QtWidgets.QWidget):
         self.refresh_manager = refresh_manager
         self.cloth = self.node = self.channel_id = self.attribute = None
         self.signature = self.selection = None
-        outer = QtWidgets.QVBoxLayout(self)
+        top = QtWidgets.QVBoxLayout(self)
+        top.setContentsMargins(0, 0, 0, 0)
+        self.mode = QtWidgets.QButtonGroup(self)
+        self.vertex_mode = QtWidgets.QPushButton("顶点约束")
+        self.stitch_mode = QtWidgets.QPushButton("Stitch · 缝合")
+        for option in (self.vertex_mode, self.stitch_mode):
+            option.setCheckable(True)
+            self.mode.addButton(option)
+        self.vertex_mode.setChecked(True)
+        top.addLayout(row(self.vertex_mode, self.stitch_mode))
+        self.stitch_selection = ()
+        self.stitches = Stitches(refresh_manager)
+        self.stitches.hide()
+        self.vertices = QtWidgets.QWidget()
+        top.addWidget(self.stitches)
+        top.addWidget(self.vertices)
+        self.stitch_mode.toggled.connect(self.switch_mode)
+        outer = QtWidgets.QVBoxLayout(self.vertices)
         outer.setContentsMargins(0, 0, 0, 0)
         groups = []
 
@@ -184,11 +202,28 @@ class Constraints(QtWidgets.QWidget):
         if self.node == self.cloth and "topology" in str(exc).lower():
             self.reset.show()
 
+    def switch_mode(self, sewing):
+        if sewing:
+            paint.stop()
+            self.stitches.refresh(self.cloth)
+        self.vertices.setVisible(not sewing)
+        self.stitches.setVisible(sewing)
+
     def refresh(self, cloth, force=False):
         if force or cloth != self.cloth:
             self.fixed.refresh(cloth)
         nodes = ([cloth] + scene.constraints(cloth)) if cloth else []
         selected = tuple(cmds.ls(selection=True, type="pyrConstraint") or [])
+        seams = tuple(cmds.ls(selection=True, type="pyrStitch") or [])
+        preferred = None
+        if seams != self.stitch_selection and len(seams) == 1 and seams[0] in scene.stitches(cloth):
+            preferred = seams[0]
+            self.stitch_mode.setChecked(True)
+        elif selected != self.selection and selected:
+            self.vertex_mode.setChecked(True)
+        self.stitch_selection = seams
+        if self.stitch_mode.isChecked() and (force or preferred or self.cloth != cloth):
+            self.stitches.refresh(cloth, preferred)
         ids = {cmds.ls(n, uuid=True)[0]: n for n in nodes}
         chosen = ids.get(self.channel_id, cloth)
         if selected != self.selection and len(selected) == 1 and selected[0] in nodes:

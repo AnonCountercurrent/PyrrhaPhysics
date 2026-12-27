@@ -50,6 +50,7 @@ def checks(root, log, screenshot):
     cmds.pyrPickTarget(constraint=sliding, target=ground)
     cmds.setAttr(ground + ".visibility", False)
     cmds.setAttr(sliding + ".slideRadiusMm", 12)
+    seam = cmds.pyrCreateStitch(clothA=cloth, clothB=cloth, verticesA="213", verticesB="217")
     left = link("grab", 339, 0)
     right = link("attach", 353, 20)
     cmds.select(clear=True)
@@ -98,6 +99,19 @@ def checks(root, log, screenshot):
     assert red[0] > 190 and red[1] < 100
     assert yellow[0] > 190 and yellow[1] > 140 and yellow[2] < 80
     assert all(g > 155 and r < 100 for r, g, b in green)
+    # One tack runs from x=3 to x=7 at z=10. Read a strip across the line.
+    def blue(image):
+        pixels = image.width() / 42.0
+        return any(b > 185 and g > 135 and r < 110 for r, g, b in
+                   [color(image, 5, 10 + y/pixels) for y in range(-3, 4)])
+    assert blue(on)
+    cmds.setAttr(seam + ".enabled", False)
+    yield 400
+    assert not blue(capture("stitch-off"))
+    cmds.undo()
+    yield 400
+    assert blue(capture("stitch-on"))
+    log("Stitch link followed enable and undo in the viewport")
     # A 12 mm disk in the XZ plane. Sample a short strip for antialiasing.
     for dx, dz in ((1, 0), (0, 1), (-1, 0), (0, -1)):
         samples = [color(on, 15 + dx*(1.2+t/40), 12 + dz*(1.2+t/40)) for t in range(-4, 5)]
