@@ -23,6 +23,9 @@ public:
     void forces(std::span<const Point> position, std::span<Point> force) const;
     double energy(std::span<const Point> position) const;
 
+    // Assign each output vertex to a single writer, keeping edge order.
+    void groupForces(std::vector<int> owner);
+
     struct Quadratic
     {
         int i, j;
@@ -41,5 +44,12 @@ private:
     };
     std::size_t vertices = 0;
     std::vector<Edge> edges;
+    struct ForceGroup
+    {
+        int id;
+        std::vector<std::size_t> edges;
+    };
+    std::vector<int> writer;
+    std::vector<ForceGroup> groups;
 };
 }

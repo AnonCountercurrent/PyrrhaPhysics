@@ -27,9 +27,16 @@ private:
 
     void analyze(const Sparse& lower, const Checkpoint&);
     void factor(const Sparse& lower, const Checkpoint&, const FitProgress&);
+    void eliminate(const Sparse& lower, int id, std::vector<int>& slot,
+                   std::vector<Eigen::VectorXd>& updates);
+    void planSolves();
+    void solveLevels(Eigen::VectorXd& y) const;
 
     Eigen::PermutationMatrix<Eigen::Dynamic> order;
     std::vector<Front> fronts;
+    std::vector<std::vector<int>> levels;
+    std::vector<Eigen::Index> updateStart, rowStart;
+    std::vector<int> rowUpdates;
     int workspace = 0;
     bool ready = false;
 };

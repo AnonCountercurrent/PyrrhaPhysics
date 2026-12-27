@@ -2,6 +2,7 @@
 #include "equilibrium_factor.h"
 #include <Eigen/SparseCholesky>
 #include <algorithm>
+#include <future>
 #include <iostream>
 #include <random>
 #include <stdexcept>
@@ -80,6 +81,28 @@ void run(int width, int height, bool separate, bool coincident)
     reject([&] { factor.solve(Eigen::VectorXd::Ones(n+1)); });
     if(n > 10000)
     {
+        const Eigen::VectorXd load = Eigen::VectorXd::LinSpaced(n,-1.,1.);
+        const auto original = factor.solve(load);
+        // Calls must not share the per-front updates or solve workspace.
+        auto other = std::async(std::launch::async,[&] { return factor.solve(-load); });
+        check(factor.solve(load) == original);
+        check(other.get() == -original);
+
+        // Reuse the same factor across the parallel and serial thresholds.
+        Sparse tiny(3,3);
+        tiny.setIdentity();
+        factor.compute(tiny,Points(1,Eigen::Vector3d::Zero()),{},{});
+        check(factor.solve(Eigen::Vector3d::Ones()) == Eigen::Vector3d::Ones());
+        factor.compute(k,rest,{},{});
+        check(factor.solve(load) == original);
+
+        auto indefinite = k;
+        indefinite.coeffRef(0,0) = -1.;
+        bool failed = false;
+        try { factor.compute(indefinite,rest,{},{}); }
+        catch(const std::runtime_error&) { failed = true; }
+        check(failed);
+
         struct Stop {};
         bool requested = false;
         try

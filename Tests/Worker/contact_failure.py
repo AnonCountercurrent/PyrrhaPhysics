@@ -1,5 +1,6 @@
 """Exercise failure diagnostics without a GPU, renderer, or published output."""
 from hashlib import sha256
+import csv
 import json
 from pathlib import Path
 import struct
@@ -157,6 +158,14 @@ def replace(file,raw,folder):
 
 def test(root):
     subprocess.run([fixture,str(root)],check=True,timeout=30)
+    for mode, accepted in (("overlap",6), ("early",1)):
+        for report in ("steps", "drives", "contact"):
+            with (root / mode / (report+".csv")).open(newline="") as stream:
+                rows = list(csv.DictReader(stream))
+            count = accepted + int(mode=="early" and report=="contact")
+            assert [int(row["step"]) for row in rows] == list(range(1,count+1))
+            if report=="drives":
+                assert all(float(row["max_error_m"])==0 for row in rows)
     section_checks(root)
     gap_checks(root)
     r,c = inspect(root/"target")

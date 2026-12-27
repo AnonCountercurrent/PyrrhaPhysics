@@ -9,7 +9,7 @@ DriveTracking::DriveTracking(const Job& source, const fs::path& diagnostics) : j
     if(!job.spec.hasDrives()) return;
     reader.emplace(job);
     // The rest instant is already the initial state. The first solve uses sample one.
-    reader->read(0, sample);
+    reader->read(0, current);
     fixed.resize(job.spec.vertices);
     for(auto vertex : job.spec.physics->fixed) fixed[vertex] = true;
     report.exceptions(std::ios::badbit | std::ios::failbit);
@@ -23,14 +23,14 @@ Drive DriveTracking::driver()
     if(!reader) return {};
     return [this](int step, DriveField& field) {
         // The initial inverse solve consumes the already buffered rest sample.
-        if(step != 0) reader->read(step, sample);
-        accumulateGoals(job, sample, field);
+        if(step != 0) reader->read(step, current);
+        accumulateGoals(job, current, field);
     };
 }
 
-void DriveTracking::measure(int step, const Positions& observed)
+void DriveTracking::measure(int step, const Positions& observed, const DriveSample& sample)
 {
-    if(!reader) return;
+    if(!job.spec.hasDrives()) return;
     const auto& p = *job.spec.physics;
     const auto frame = job.spec.start + double(step) / p.substeps;
     std::size_t index = 0;

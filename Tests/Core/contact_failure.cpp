@@ -1,8 +1,37 @@
 // CPU fixtures exercise the same contact gate as the CUDA worker.
 #include "contacts.h"
+#include "solve.h"
+#include "../Physics/support.h"
 #include <pyrrha/contact_failure.h>
 #include <iostream>
 #include <stdexcept>
+
+// Reuse and overwrite the same buffers as the engine does. In the failure
+// case the next advance throws before delivering its own sample.
+namespace pyrrha::physics
+{
+Runtime simulate(const fs::path&, const fs::path& workspace, const Sheet& sheet, double, int steps,
+                 const OnStep& onStep, const Checkpoint&, const std::vector<Body>& bodies,
+                 const Drive& drive, const Environment&)
+{
+    const bool fail = workspace.parent_path().filename() == "early";
+    auto xyz = sheet.rest;
+    std::vector<ContactFrame> frames(1);
+    DriveField goals;
+    for(int i = 1; i <= steps; ++i)
+    {
+        goals.assign(xyz.size()/3, Goal{});
+        drive(i,goals);
+        xyz[0] = .0001f*i;
+        auto& frame = frames.front();
+        frame.observed = frame.target = bodies.at(0).target(i);
+        if(fail && i == 2) frame.observed[1] += .001f;
+        if(fail && i == 3) throw std::runtime_error("Later engine failure");
+        onStep({i,1,0.01,frames,goals},xyz);
+    }
+    return {};
+}
+}
 
 namespace
 {
@@ -65,6 +94,47 @@ Job capture(const fs::path& directory, bool gap)
     return loadJob(directory / "job.json");
 }
 
+void overlappingChecks(const fs::path& path, bool fail)
+{
+    const auto cloth = test_support::panel(64,64,.01,0,0,.05);
+    const auto floor = test_support::panel(2,2,1,0,0,0);
+    Spec spec;
+    spec.backend = "uipc.cuda";
+    spec.jobId = path.filename().u8string();
+    spec.clothId = "test-cloth";
+    spec.vertices = 4096;
+    spec.end = 3;
+    auto& p = spec.physics.emplace();
+    p.substeps = 3;
+    p.colliders = {{"floor",4,2,topologyHash(4,floor.triangles)}};
+    p.drives = {{"hand","grab",1,1}};
+    Capture capture(path,spec,cloth.triangles,{floor.triangles},{{0},{1}});
+    for(int i = 0; i <= 6; ++i)
+    {
+        if(i%3 == 0) capture.append(cloth.rest);
+        auto target = floor.rest;
+        target[1] = -.001f*i;
+        capture.appendMotion(target);
+        capture.appendDrives({{1},{.0001f*i,.05f,0}});
+    }
+    auto job = capture.finish();
+    unsigned frames = 0;
+    try
+    {
+        backend::solve(job,{},path,backend::settings(job),
+                       [&](const Positions&,const std::vector<ContactFrame>&) { ++frames; },{});
+        expect(!fail && frames == 3);
+    }
+    catch(const std::runtime_error& e)
+    {
+        if(!fail) throw;
+        expect(frames == 1 && std::string(e.what()).find("Collider floor, step 2 ") == 0);
+        writeStatus(path,"failed",frames,spec.frames(),e.what());
+        auto failure = readContactFailure(path/"job.json");
+        expect(failure.fabric[0] == .0002f && failure.bodies[0].target[1] == -.002f);
+    }
+}
+
 void sample(const fs::path& path, const std::string& mode)
 {
     const bool gap = mode == "gap";
@@ -99,15 +169,13 @@ void sample(const fs::path& path, const std::string& mode)
         actual = inset(fabric(.0507f, .05f), true);
     }
     const std::vector<ContactFrame> bodies{{a, a}, {target, actual}};
-    const DriveField goals;
-    const physics::Step step{3, 4, .01, bodies, goals};
     if (mode == "blocked") fs::create_directory(path / "contact-failure.part");
     if (mode == "stale") std::ofstream(path / "contact-failure.bin") << "previous";
     if (mode == "cancel") std::ofstream(path / "cancel.request") << "stop";
     std::string error;
     try
     {
-        check.verify(step, cloth);
+        check.verify(3, cloth, bodies);
     }
     catch (const std::exception& e)
     {
@@ -147,6 +215,8 @@ int wmain(int argc, wchar_t** argv)
 try
 {
     expect(argc == 2);
+    overlappingChecks(fs::path(argv[1]) / "overlap",false);
+    overlappingChecks(fs::path(argv[1]) / "early",true);
     ContactMeasurement boundary{
         {contactTrackingLimit, 0}, {.001 - contactTolerance, 0, 0}, {.001, 0, 0}, .001};
     expect(!boundary.failed());

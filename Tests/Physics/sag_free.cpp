@@ -73,10 +73,32 @@ void check(const physics::Sheet& sheet, const physics::Prestress& state)
     // Reassemble the energy and forces after transferring the positive
     // terms to implicit harmonic elements. Exercise the deformed pose.
     P remainder = state;
+    std::vector<int> owners(x.size());
+    for(std::size_t i = 0; i < owners.size(); ++i) owners[i] = int(i%4);
+    remainder.groupForces(owners);
+    P::Vector split(x.size());
+    remainder.forces(x,split);
+    if(split != g) throw std::runtime_error("Grouped forces changed edge order");
+
+    // A collapsed hinge must report the same error on both paths.
+    auto collapsed = [&](const P& evaluator) {
+        P::Vector flat(x.size(),Vector3d::Zero());
+        try { evaluator.forces(flat,split); }
+        catch(const std::runtime_error& e) { return std::string(e.what()); }
+        return std::string{};
+    };
+    if(collapsed(state) != collapsed(remainder))
+        throw std::runtime_error("Grouped forces lost a collapsed hinge");
+    owners.front() = -1;
+    try
+    {
+        remainder.groupForces(owners);
+        throw std::runtime_error("Invalid force group accepted");
+    }
+    catch(const std::invalid_argument&) {}
     auto implicit = remainder.takeConvexTerms();
     if(!remainder.takeConvexTerms().empty())
         throw std::runtime_error("Membrane coefficients were extracted twice");
-    P::Vector split(x.size());
     remainder.forces(x,split);
     double energy = remainder.energy(x);
     double work = 0., change = 0., loss = 0.;

@@ -6,6 +6,7 @@
 
 #include <uipc/core.h>
 #include <uipc/geometry.h>
+#include <uipc/geometry/utils/mesh_partition.h>
 #include <uipc/constitution/strain_limiting_baraff_witkin.h>
 #include <uipc/constitution/discrete_shell_bending.h>
 #include <uipc/common/logger.h>
@@ -16,6 +17,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <future>
 #include <stdexcept>
 
 namespace pyrrha::physics
@@ -160,6 +162,10 @@ Runtime simulate(const fs::path& modules, const fs::path& workspace,
         if(!std::isfinite(body.friction) || body.friction < 0)
             throw std::invalid_argument("Invalid contact friction");
     fs::create_directories(workspace);
+    auto options = uipc::default_config();
+    options["module_dir"] = pathText(modules);
+    uipc::init(options);
+    auto mesh = buildSheet(sheet);
     std::optional<Prestress> prestress;
     if(environment.sagFree)
     {
@@ -172,12 +178,33 @@ Runtime simulate(const fs::path& modules, const fs::path& workspace,
                 throw std::invalid_argument("Drive changed the number of sheet points");
             for(auto i : sheet.fixed) initial.at(i) = Goal{};
         }
+        // The CUDA MAS backend uses this same 16-vertex partition when
+        // mesh_part is absent. Only the partitioner touches mesh during fit.
+        std::future<void> partition;
+        constexpr int masBlockSize = 16;
+        const auto vertexCount = sheet.rest.size()/3;
+        if(environment.preconditioner == Preconditioner::mas && vertexCount >= 8192)
+            partition = std::async(std::launch::async,[&mesh] { geometry::mesh_partition(mesh,masBlockSize); });
         prestress = Prestress::fit(sheet, bodies, environment.gravityY, workspace.parent_path(),
                                     cancel, initial, environment.inputHash, environment.fitProgress);
+        if(partition.valid())
+        {
+            partition.get();
+            if(cancel) cancel();
+            if(vertexCount >= 32768)
+            {
+                // Group neighboring MAS blocks into tasks of up to 2,048
+                // vertices without changing any solver or output indices.
+                constexpr int blocksPerTask = 2048/masBlockSize;
+                auto parts = mesh.vertices().find<IndexT>("mesh_part");
+                if(!parts) throw std::runtime_error("Missing MAS partition");
+                std::vector<int> owners;
+                owners.reserve(vertexCount);
+                for(auto id : parts->view()) owners.push_back(id/blocksPerTask);
+                prestress->groupForces(std::move(owners));
+            }
+        }
     }
-    auto options = uipc::default_config();
-    options["module_dir"] = pathText(modules);
-    uipc::init(options);
     Logger::current_logger().set_level(spdlog::level::info);
     auto config = core::Engine::default_config();
     config["extras"]["gui"]["enable"] = false;
@@ -197,7 +224,6 @@ Runtime simulate(const fs::path& modules, const fs::path& workspace,
                                                               : contacts.create("fabric");
     if(!environment.selfContact)
         contacts.insert(fabric, fabric, defaultFriction, resistance, false);
-    auto mesh = buildSheet(sheet);
     fabric.apply_to(mesh);
     DriveField goals;
     int drivenStep = -1;

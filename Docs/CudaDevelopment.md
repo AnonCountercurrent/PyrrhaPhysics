@@ -84,6 +84,39 @@ Small floating-point differences are allowed. A job must still fail if a step
 hits the Newton or line search limit, fails convergence, or drifts at a fixed
 point by more than one micrometre per coordinate.
 
+## Timing a captured solve
+
+Run the Release replay probe with an existing physical job and a new output
+directory. Match the tolerances and preconditioner in the capture. For
+example, for a MAS job with the current tolerances, run
+
+```powershell
+python -B Tests/Physics/replay.py build/physics/Release/PyrrhaReplayProbe.exe build/uipc "<job directory>" "<new directory>" 0.005,1e-7,0,mas
+```
+
+Use `seconds` in `summary.json` to compare process times, excluding Maya
+capture and publication. The `advance` and `checks` columns in `timings.csv`
+can overlap. For large single garments with colliders, the worker can check
+one intermediate sample while the GPU advances the next step. It joins that
+check before accepting the next sample. Startup diagnostics, whole frames
+and layer callbacks stay synchronous. The same contact and convergence
+checks apply at every step.
+
+Large sag-free fits process independent parts of the elimination tree in
+parallel during both factorization and the repeated load solves. Each
+destination row reads its contributions in the original order. Local
+stress and hinge projections run independently. These workspaces can
+increase peak host memory. Compare `factor_s`, `fit_s` and `stateHash`
+in `sag-free.json` separately from forward simulation.
+
+For sag-free MAS cloth with at least 8,192 vertices, the worker runs the
+SDK's mesh partitioner during the fit. The 16-vertex block size and
+`mesh_part` attribute match the pinned CUDA backend. Recheck both when
+upgrading the SDK. Starting at 32,768 vertices, each CPU task accumulates
+the explicit forces for a group of these blocks in edge order. The
+original vertex indices and the SDK's implicit membrane terms are
+unchanged. No fit or partition is carried over between jobs.
+
 ## Sag-free checks
 
 Run both configured builds after installing the matching worker and Maya module.

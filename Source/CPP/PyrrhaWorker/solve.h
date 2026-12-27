@@ -11,7 +11,7 @@ struct SolveTiming
 {
     physics::Runtime engine;
     double preflight = 0;
-    double checks = 0;
+    double checks = 0; // Accumulated verification time, may overlap engine.advance.
 };
 
 // Keep the immutable input separate from mutable diagnostics. Experiments

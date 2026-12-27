@@ -13,6 +13,8 @@ add_test(NAME review.motion
 set_tests_properties(review.motion PROPERTIES TIMEOUT 90)
 
 add_executable(ContactFailureProbe ../Core/contact_failure.cpp
+    "${PROJECT_SOURCE_DIR}/Source/CPP/PyrrhaWorker/solve.cpp"
+    "${PROJECT_SOURCE_DIR}/Source/CPP/PyrrhaWorker/drives.cpp"
     "${PROJECT_SOURCE_DIR}/Source/CPP/PyrrhaWorker/contacts.cpp")
 target_link_libraries(ContactFailureProbe PRIVATE PyrrhaCore)
 target_include_directories(ContactFailureProbe PRIVATE

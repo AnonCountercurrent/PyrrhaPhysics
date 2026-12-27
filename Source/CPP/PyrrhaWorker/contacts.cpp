@@ -105,14 +105,14 @@ void Contacts::prepare(const Checkpoint& cancel)
     }
 }
 
-void Contacts::verify(const physics::Step& step, const Positions& fabric)
+void Contacts::verify(int step, const Positions& fabric, const std::vector<ContactFrame>& bodies)
 {
-    if(step.bodies.size() != entries.size()) throw std::runtime_error("Missing contact results");
+    if(bodies.size() != entries.size()) throw std::runtime_error("Missing contact results");
     if(entries.empty()) return;
     garment->refit(fabric);
     for(std::size_t i = 0; i < entries.size(); ++i)
     {
-        const auto& body = step.bodies[i];
+        const auto& body = bodies[i];
         const double gap = cloth.radius + entries[i].mesh.radius;
         const auto drift = trackingError(body.observed, body.target);
         auto& collider = colliders[i];
@@ -124,15 +124,15 @@ void Contacts::verify(const physics::Step& step, const Positions& fabric)
             collider.refit(body.target);
             visible = garment->distanceTo(collider);
         }
-        csv << step.index << ',' << i << ',' << drift.distance << ',' << drift.vertex << ','
+        csv << step << ',' << i << ',' << drift.distance << ',' << drift.vertex << ','
             << proxy.distance-gap << ',' << visible.distance-gap << ',' << visible.firstFace << ','
             << visible.secondFace << ',' << proxy.secondFace << std::endl;
         const ContactMeasurement measurement{drift, visible, proxy, gap};
         if(measurement.failed())
         {
-            auto message = contactError(job, step.index, i, measurement);
+            auto message = contactError(job, step, i, measurement);
             if(captureFailure)
-                saveContactFailure(job, step.index, i, fabric, step.bodies, message);
+                saveContactFailure(job, step, i, fabric, bodies, message);
             throw std::runtime_error(message);
         }
     }

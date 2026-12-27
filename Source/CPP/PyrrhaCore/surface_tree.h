@@ -274,25 +274,7 @@ public:
         build(0, order.size());
     }
 
-    void refit(SurfaceView mesh)
-    {
-        for(std::size_t i = 0; i < faces.size(); ++i) faces[i] = Face(mesh, i);
-        // Children follow their parent in storage. Traverse in reverse
-        // order to refit each parent after both its children.
-        for(auto it = nodes.rbegin(); it != nodes.rend(); ++it)
-        {
-            if(it->left)
-            {
-                it->box = nodes[it->left].box;
-                it->box.include(nodes[it->right].box.lo);
-                it->box.include(nodes[it->right].box.hi);
-            }
-            else
-            {
-                it->box = Box(faces[order[it->begin]]);
-            }
-        }
-    }
+    void refit(SurfaceView mesh);
 
     Clearance distanceTo(const SurfaceTree& other) const
     {

@@ -1,9 +1,67 @@
 #include "surface_tree.h"
+#include <exception>
 #include <execution>
 
 namespace pyrrha
 {
 using namespace geometry;
+
+void geometry::SurfaceTree::refit(SurfaceView mesh)
+{
+    auto refitBox = [&](std::size_t i) {
+        auto& node = nodes[i];
+        if(node.left)
+        {
+            node.box = nodes[node.left].box;
+            node.box.include(nodes[node.right].box.lo);
+            node.box.include(nodes[node.right].box.hi);
+        }
+        else node.box = Box(faces[order[node.begin]]);
+    };
+    if(faces.size() < 16384)
+    {
+        for(std::size_t i = 0; i < faces.size(); ++i) faces[i] = Face(mesh, i);
+        for(auto i = nodes.size(); i > 0; --i) refitBox(i-1);
+        return;
+    }
+
+    // Each subtree is a contiguous preorder range with one leaf per face.
+    // Refit those ranges independently, then join their parents bottom up.
+    struct Block
+    {
+        std::size_t root, end;
+        std::exception_ptr error;
+    };
+    std::vector<Block> blocks;
+    std::vector<std::size_t> parents;
+    for(std::size_t i = 0; i < nodes.size();)
+    {
+        auto count = nodes[i].end - nodes[i].begin;
+        if(count > 2048) parents.push_back(i++);
+        else
+        {
+            auto end = i + 2*count - 1;
+            blocks.push_back({i,end,{}});
+            i = end;
+        }
+    }
+    // Update in original face order for contiguous writes and deterministic
+    // validation errors. Exceptions cannot escape parallel callbacks.
+    std::for_each(std::execution::par,blocks.begin(),blocks.end(),[&](Block& block) {
+        const auto& range = nodes[block.root];
+        try
+        {
+            for(auto i = range.begin; i < range.end; ++i) faces[i] = Face(mesh,i);
+        }
+        catch(...) { block.error = std::current_exception(); }
+    });
+    for(const auto& block : blocks)
+        if(block.error) std::rethrow_exception(block.error);
+    std::for_each(std::execution::par,blocks.begin(),blocks.end(),[&](const Block& block) {
+        for(auto i = block.end; i > block.root; --i) refitBox(i-1);
+    });
+    for(auto it = parents.rbegin(); it != parents.rend(); ++it) refitBox(*it);
+}
 
 Clearance geometry::SurfaceTree::partitionedDistance(const SurfaceTree& other) const
 {

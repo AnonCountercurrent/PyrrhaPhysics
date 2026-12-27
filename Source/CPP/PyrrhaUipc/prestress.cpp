@@ -1,5 +1,6 @@
 #include "prestress.h"
 #include "equilibrium_factor.h"
+#include "parallel.h"
 #include "support.h"
 #include <pyrrha/digest.h>
 
@@ -189,6 +190,33 @@ struct State
     State(std::size_t triangles, std::size_t edges, std::size_t contacts)
         : stress(triangles, Point::Zero()), moment(edges,0), pressure(contacts,0) {}
 };
+
+enum class Writes { shared, perElement };
+
+// Assembly scatters into shared rows in input order. Local projections
+// write one stress or moment per element and can run independently.
+template<class F>
+void visitElements(std::size_t count, Writes writes, const Checkpoint& cancel, const F& visit)
+{
+    constexpr std::size_t batch = 4096;
+    auto run = [&](std::size_t first) {
+        const auto end = std::min(first+batch,count);
+        for(auto i = first; i < end; ++i) visit(i);
+    };
+    if(writes == Writes::perElement && count >= 8*batch)
+    {
+        if(cancel) cancel();
+        std::vector<std::size_t> starts;
+        for(std::size_t i = 0; i < count; i += batch) starts.push_back(i);
+        forIndependent(starts,run);
+    }
+    else
+        for(std::size_t i = 0; i < count; i += batch)
+        {
+            if(cancel) cancel();
+            run(i);
+        }
+}
 }
 
 Prestress Prestress::fit(const Sheet& sheet, const std::vector<Body>& bodies, double gravityY,
@@ -234,22 +262,21 @@ Prestress Prestress::fit(const Sheet& sheet, const std::vector<Body>& bodies, do
     const double stiffness = std::sqrt(stretch * 2 * shear);
     const Point modulus(stiffness, stiffness, .5*stiffness);
     Equation equation(sheet,state.edges);
-    auto triangles = [&](auto&& visit) {
-        for(int t = 0; t < static_cast<int>(faces.size()); t += 3)
-        {
-            if(t % 12288 == 0 && cancel) cancel();
+    auto triangles = [&](auto&& visit, Writes writes = Writes::shared) {
+        visitElements(faces.size()/3,writes,cancel,[&](std::size_t index) {
+            int t = int(3*index);
             int i = faces[t], j = faces[t+1], k = faces[t+2];
             const Triangle tri(x[j]-x[i], x[k]-x[i]);
             visit(t, std::array<int,3>{i,j,k}, tri);
-        }
+        });
     };
-    auto hinges = [&](auto&& visit) {
-        for(auto& e : state.edges)
-        {
-            if(e.l < 0) continue;
+    auto hinges = [&](auto&& visit, Writes writes = Writes::shared) {
+        visitElements(state.edges.size(),writes,cancel,[&](std::size_t index) {
+            auto& e = state.edges[index];
+            if(e.l < 0) return;
             const Hinge h(x[e.j]-x[e.i], x[e.k]-x[e.i], x[e.l]-x[e.i]);
             visit(e, std::array<int,4>{e.i,e.j,e.k,e.l}, h);
-        }
+        });
     };
     triangles([&](int, const auto& ids, const Triangle& tri) {
         auto a = tri.strain(0), b = tri.strain(1), c = tri.strain(2);
@@ -312,7 +339,7 @@ Prestress Prestress::fit(const Sheet& sheet, const std::vector<Body>& bodies, do
             Point prox = (2*s-old)*(rho/(1+rho));
             prox += (compression/(1+rho+compression))*(positivePart(prox)-prox);
             old += relaxation*(prox-s);
-        });
+        },Writes::perElement);
         hinges([&](Edge& e, const auto& ids, const Hinge& h) {
             const auto g = h.gradient();
             double turn = 0;
@@ -321,7 +348,7 @@ Prestress Prestress::fit(const Sheet& sheet, const std::vector<Body>& bodies, do
             auto& m = value.moment[edgeIndex(e)];
             m = old + sheet.bending*h.weight*turn;
             old += relaxation*(shift(m,old)-m);
-        });
+        },Writes::perElement);
         for(std::size_t a = 0; a < loads.normals.size(); ++a)
         {
             const auto& c = loads.normals[a];
@@ -452,13 +479,36 @@ std::vector<Prestress::Quadratic> Prestress::takeConvexTerms()
     return result;
 }
 
+void Prestress::groupForces(std::vector<int> owner)
+{
+    if(owner.size() != vertices || owner.empty()
+       || std::any_of(owner.begin(),owner.end(),[&](int id) { return id < 0 || id >= int(vertices); }))
+        throw std::invalid_argument("Sag-free: invalid force group");
+    std::vector<ForceGroup> tasks(*std::max_element(owner.begin(),owner.end())+1);
+    for(int i = 0; i < int(tasks.size()); ++i) tasks[i].id = i;
+    // Only edges crossing a group boundary need a second evaluation.
+    // Store indices so transferring convex terms cannot stale the plan.
+    for(std::size_t index = 0; index < edges.size(); ++index)
+    {
+        const auto& e = edges[index];
+        const int i = owner[e.i], j = owner[e.j];
+        tasks[i].edges.push_back(index);
+        if(j != i) tasks[j].edges.push_back(index);
+        if(e.l < 0) continue;
+        const int k = owner[e.k], l = owner[e.l];
+        if(k != i && k != j) tasks[k].edges.push_back(index);
+        if(l != i && l != j && l != k) tasks[l].edges.push_back(index);
+    }
+    writer = std::move(owner);
+    groups = std::move(tasks);
+}
+
 void Prestress::forces(std::span<const Point> x, std::span<Point> force) const
 {
     if(x.size() != vertices || force.size() != vertices)
         throw std::invalid_argument("Sag-free: changing surface size");
     std::fill(force.begin(), force.end(), Point::Zero());
-    for(const auto& e : edges)
-    {
+    auto accumulate = [&](const Edge& e, const auto& owns) {
         const Point edge = x[e.j]-x[e.i];
         Point df = e.stress * edge;
         if(e.l >= 0)
@@ -466,13 +516,22 @@ void Prestress::forces(std::span<const Point> x, std::span<Point> force) const
             const Hinge h(edge, x[e.k]-x[e.i], x[e.l]-x[e.i]);
             Point k = e.moment*h.first, l = e.moment*h.second;
             df -= h.alongK*k + h.alongL*l;
-            force[e.i] += k+l;
-            force[e.k] -= k;
-            force[e.l] -= l;
+            if(owns(e.i)) force[e.i] += k+l;
+            if(owns(e.k)) force[e.k] -= k;
+            if(owns(e.l)) force[e.l] -= l;
         }
-        force[e.i] += df;
-        force[e.j] -= df;
+        if(owns(e.i)) force[e.i] += df;
+        if(owns(e.j)) force[e.j] -= df;
+    };
+    if(groups.empty())
+    {
+        for(const auto& e : edges) accumulate(e,[](int) { return true; });
+        return;
     }
+    forIndependent(groups,[&](const ForceGroup& group) {
+        auto owns = [&](int v) { return writer[v] == group.id; };
+        for(auto index : group.edges) accumulate(edges[index],owns);
+    });
 }
 
 double Prestress::energy(std::span<const Point> x) const

@@ -6,6 +6,7 @@
 #include <limits>
 #include <random>
 #include <stdexcept>
+#include <string>
 
 namespace
 {
@@ -196,7 +197,8 @@ void partitioned()
     // Coplanar ties must still select a deterministic witness.
     Positions a,b;
     Indices t;
-    for(unsigned i = 0; i < 64*64; ++i)
+    constexpr unsigned count = 16387; // Uneven partitions in the parallel refit.
+    for(unsigned i = 0; i < count; ++i)
     {
         float x = float(i%64), z = float(i/64);
         t.insert(t.end(),{3*i,3*i+1,3*i+2});
@@ -207,7 +209,7 @@ void partitioned()
     IndexedSurface first({a,t}), second({b,t});
     auto tied = first.distanceTo(second);
     close(tied.distance,.02);
-    for(unsigned id : {102U,4095U,3087U,0U})
+    for(unsigned id : {102U,count-1,3087U,0U})
     {
         auto moved = b;
         moved[9*id+1] = .002f;
@@ -221,6 +223,22 @@ void partitioned()
         if(tied.firstFace!=again.firstFace || tied.secondFace!=again.secondFace)
             throw std::runtime_error("Non-deterministic parallel clearance");
     }
+    auto broken = b;
+    for(auto id : {count-1, 2049U}) broken[9*id+3] = broken[9*id];
+    try
+    {
+        second.refit(broken);
+        throw std::runtime_error("Parallel refit accepted collapsed faces");
+    }
+    catch(const std::invalid_argument& error)
+    {
+        if(std::string(error.what()) != "Collapsed triangle 2049") throw;
+    }
+    bool refused = false;
+    try { first.distanceTo(second); } catch(const std::logic_error&) { refused = true; }
+    if(!refused) throw std::runtime_error("Partial parallel refit remained queryable");
+    second.refit(b);
+    close(first.distanceTo(second).distance,.02);
 }
 }
 

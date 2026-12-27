@@ -29,6 +29,6 @@ public:
     Contacts(const Contacts&) = delete;
     Contacts& operator=(const Contacts&) = delete;
     const std::vector<physics::Body>& bodies() const { return entries; }
-    void verify(const physics::Step& step, const Positions& fabric);
+    void verify(int step, const Positions& fabric, const std::vector<ContactFrame>& bodies);
 };
 }
