@@ -7,7 +7,7 @@ from PySide2 import QtCore, QtGui, QtWidgets
 
 from . import compare_run, failure, layer_failure, layer_result, layer_scene, review, scene
 from .appearance import gap, role, section
-from .widgets import row
+from .widgets import ButtonRow
 from .i18n import tr
 
 
@@ -33,15 +33,14 @@ class Versions(QtWidgets.QWidget):
         layout = QtWidgets.QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(gap(self))
-        modes = QtWidgets.QHBoxLayout()
-        modes.setSpacing(2)
         self.source = QtWidgets.QPushButton("输入")
         self.cache = QtWidgets.QPushButton("缓存")
         for button, enabled in ((self.source, False), (self.cache, True)):
             button.setCheckable(True)
             button.clicked[bool].connect(lambda checked=False, value=enabled: self.toggle(value))
-            modes.addWidget(button)
-        layout.addLayout(modes)
+        self.mode_row = ButtonRow(self.source, self.cache)
+        self.mode_row.setSpacing(2)
+        layout.addLayout(self.mode_row)
         layout.addWidget(self.items, 1)
         layout.addWidget(self.info)
         self.failures = []
@@ -62,9 +61,9 @@ class Versions(QtWidgets.QWidget):
         self.detach.setToolTip("两件都返回输入动画。磁盘上的版本会保留，可以撤销。")
         self.detach.clicked.connect(self.detach_pair)
         self.detach.hide()
-        self.mount_row = row(self.mount, self.check)
+        self.mount_row = ButtonRow(self.mount, self.check)
         layout.addLayout(self.mount_row)
-        layout.addLayout(row(self.browse, reload_button))
+        layout.addLayout(ButtonRow(self.browse, reload_button))
         layout.addWidget(self.detach)
         self.checks = section("检查与比较")
         layout.addWidget(self.checks)
@@ -80,7 +79,7 @@ class Versions(QtWidgets.QWidget):
         self.differences.setToolTip("预览当前挂载与另一版本的逐帧位移。可先在列表中选中对照版本。")
         self.differences.clicked.connect(lambda: self.inspect_differences())
         self.difference_dialog = None
-        self.inspect_row = row(self.metrics, self.motion)
+        self.inspect_row = ButtonRow(self.metrics, self.motion)
         layout.addLayout(self.inspect_row)
         layout.addWidget(self.differences)
         layout.addWidget(self.history)
@@ -93,13 +92,6 @@ class Versions(QtWidgets.QWidget):
         self.fingerprint = None
         self.checked_backend = None
         self.backends = {}
-
-    def fit(self, width):
-        # Reserve space for the longer paired commands even before a pair is selected.
-        required = 2 * self.mount.fontMetrics().horizontalAdvance(tr("挂载所选两件")) + 6 * gap(self)
-        box = QtWidgets.QBoxLayout
-        for group in (self.mount_row, self.inspect_row):
-            group.setDirection(box.TopToBottom if width < required else box.LeftToRight)
 
     def expire_check(self):
         if self.sample.fingerprints and not self.sample.current():
@@ -169,6 +161,9 @@ class Versions(QtWidgets.QWidget):
         self.browse.setEnabled(bool(selected))
         self.metrics.setText(tr("查看联合间距…") if joint else tr("查看解算指标"))
         self.metrics.setVisible(has_metrics)
+        # Switching to a pair changes captions without resizing the dock.
+        for actions in (self.mode_row, self.mount_row, self.inspect_row):
+            actions.fit()
         self.metrics.setEnabled(not joint or self.controller.phase != "capture")
         enabled = bool(self.cache_node and cmds.objExists(self.cache_node)
                        and cmds.getAttr(self.cache_node + ".enabled"))

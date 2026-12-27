@@ -6,7 +6,7 @@ from PySide2 import QtCore, QtWidgets
 
 from . import scene
 from .appearance import role
-from .widgets import button, combo, description, fields, row
+from .widgets import ButtonRow, button, combo, description, fields
 from .i18n import tr
 
 
@@ -171,7 +171,7 @@ class Colliders(Settings):
         layout.setContentsMargins(0,3,0,4)
         layout.addWidget(self.count)
         layout.addWidget(self.items)
-        layout.addLayout(row(self.active,self.contact,self.locate))
+        layout.addLayout(ButtonRow(self.active, self.contact, self.locate))
         layout.addLayout(fields(self, ("接触半径 · mm", self.radius), ("摩擦系数", self.friction)))
         layout.addWidget(self.note)
         self.signature = None

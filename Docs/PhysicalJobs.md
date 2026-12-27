@@ -101,7 +101,7 @@ permitted tangential motion incurs no error. Positive radii require the
 
 ## Stitching
 
-On **Constraints → Stitch · Sewing**, store one point or an open chain of
+On **Constraints → Stitch**, store one point or an open chain of
 edges or vertices as A. Pick B and click **Stitch to B**. The two sides
 can be disconnected panels of one cloth or [two garments](Layers.md).
 Each selected chain starts at the endpoint with the smaller vertex ID.

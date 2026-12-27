@@ -18,6 +18,28 @@ def description(text=""):
     return label
 
 
+class ButtonRow(QtWidgets.QBoxLayout):
+    """Keep actions side by side while their translated captions fit."""
+    def __init__(self, *buttons):
+        super().__init__(QtWidgets.QBoxLayout.LeftToRight)
+        # Maya may report -1 for style-dependent spacing between mixed controls.
+        self.setSpacing(appearance.gap(buttons[0]))
+        self.available = None
+        for button in buttons:
+            self.addWidget(button)
+
+    def fit(self, width=None):
+        if width is not None:
+            self.available = width
+        if self.available is None:
+            return
+        # A hidden page has no useful geometry until it is first opened.
+        # Ask each button for its minimum after a font or language change.
+        needed = sum(self.itemAt(i).widget().minimumSizeHint().width() for i in range(self.count()))
+        needed += self.spacing() * (self.count() - 1)
+        self.setDirection(self.TopToBottom if needed > self.available else self.LeftToRight)
+
+
 def row(*widgets):
     layout = QtWidgets.QHBoxLayout()
     for widget in widgets:

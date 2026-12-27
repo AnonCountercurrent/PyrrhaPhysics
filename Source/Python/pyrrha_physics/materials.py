@@ -4,7 +4,7 @@ from PySide2 import QtWidgets
 
 from . import environment, scene
 from .appearance import role, section
-from .widgets import button, combo, description, fields, row
+from .widgets import ButtonRow, button, combo, description, fields, row
 from .i18n import tr
 
 
@@ -66,7 +66,7 @@ class Materials(QtWidgets.QWidget):
         self.save.setToolTip("将当前衣件的材质另存为场景节点，保持已有引用。")
         self.separate = button("仅此件独立", self.duplicate)
         self.separate.setToolTip("复制当前衣件使用的物理材质，只替换这一件的引用。")
-        layout.addLayout(row(self.save, self.separate))
+        layout.addLayout(ButtonRow(self.save, self.separate))
         layout.addWidget(section("弯曲塑性 · 当前列表材质"))
         self.material_id = None
         self.flow = {}

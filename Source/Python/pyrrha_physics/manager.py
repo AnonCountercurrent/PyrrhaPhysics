@@ -12,7 +12,7 @@ from .materials import Materials
 from .constraints import Constraints
 from .debug import DebugPanel
 from .environment import Forces, Colliders, identity
-from .widgets import align_labels, button, combo, description, fields, row
+from .widgets import ButtonRow, align_labels, button, combo, description, fields, row
 from .versions import Versions
 from .output import Output
 from .watch import InputWatch
@@ -301,7 +301,9 @@ class Manager(QtWidgets.QWidget):
         box = QtWidgets.QBoxLayout
         self.header_row.setDirection(box.TopToBottom if width < header_width else box.LeftToRight)
         bar = self.style().pixelMetric(QtWidgets.QStyle.PM_ScrollBarExtent)
-        self.versions.fit(width - 4 * self.gap - bar)
+        available = width - 4 * self.gap - bar
+        for actions in self.findChildren(ButtonRow):
+            actions.fit(available)
         full = [tr(name) for name in self.PAGE_NAMES]
         metrics = self.tabs.tabBar().fontMetrics()
         needed = sum(metrics.horizontalAdvance(name) + 4 * self.gap for name in full)
@@ -358,7 +360,7 @@ class Manager(QtWidgets.QWidget):
         self.create = role(button("创建布料", self.create_cloth), "primary")
         self.add_collider = button("创建碰撞体", self.create_collider)
         self.add_collider.setToolTip("选择身体或道具的三角网格。按子步采集动画，软约束跟随目标。")
-        page.addLayout(row(self.create, self.add_collider))
+        page.addLayout(ButtonRow(self.create, self.add_collider))
         self.collisions = Colliders(self.controller, self.refresh)
         page.addWidget(self.collisions)
         self.rest_help = role(description(), "note")

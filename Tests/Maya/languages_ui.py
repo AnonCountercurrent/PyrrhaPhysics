@@ -13,6 +13,28 @@ def fields(text):
             if key is not None]
 
 
+def check_stitch_layout(panel, cloth, shot):
+    seam = cmds.pyrCreateStitch(clothA=cloth, clothB=cloth, verticesA="0", verticesB="3")
+    panel.refresh(force=True)
+    panel.tabs.setCurrentIndex(panel.CONSTRAINTS)
+    panel.constraints.stitch_mode.setChecked(True)
+    stitches = panel.constraints.stitches
+    assert stitches.node == seam
+    for code in ("en", "zh", "ja"):
+        panel.language.setCurrentIndex(panel.language.findData(code))
+        for width in (230, 355):
+            panel.setFixedSize(width, 735)
+            yield 150
+            area = panel.tabs.currentWidget()
+            assert stitches.editor.isVisible()
+            assert not area.horizontalScrollBar().maximum(), (code, width)
+            for control in (stitches.enabled, stitches.reverse, stitches.by_length):
+                assert control.width() >= control.minimumSizeHint().width(), (code, control.text())
+            if width == 230:
+                shot(panel, code + "-stitch")
+    cmds.delete(seam)
+
+
 def checks(root, log, shot):
     from pyrrha_physics import i18n, manager, menu
     for source, translations in i18n.MESSAGES.items():
@@ -69,7 +91,9 @@ def checks(root, log, shot):
             assert tuple(prediction.itemText(i) for i in range(3)) == prediction_modes[code]
             assert "32,768" in prediction.toolTip()
         assert panel.constraints.stitch_mode.text() == {
-            "en": "Stitch · Sewing", "ja": "Stitch · 縫合", "zh": "Stitch · 缝合"}[code]
+            "en": "Stitch", "ja": "Stitch · 縫合", "zh": "Stitch · 缝合"}[code]
+        assert panel.constraints.stitches.enabled.text() == {
+            "en": "Enabled", "ja": "縫合を有効化", "zh": "启用缝线"}[code]
         assert panel.constraints.stitches.join.text() == {
             "en": "Stitch to B", "ja": "B 側と縫合", "zh": "缝到 B 侧"}[code]
         assert panel.constraints.stitches.by_length.text() == {
@@ -123,6 +147,7 @@ def checks(root, log, shot):
         panel.select_item(panel.tree_items["Solver"], 0)
         assert cmds.ls(selection=True) == [solver]
         log("Checked " + code)
+    yield from check_stitch_layout(panel, cloth, shot)
     manager.close()
     yield 300
     panel = manager.show()

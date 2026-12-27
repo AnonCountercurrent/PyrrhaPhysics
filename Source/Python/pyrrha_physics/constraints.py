@@ -5,7 +5,7 @@ from PySide2 import QtCore, QtWidgets
 
 from . import environment, paint, rebind, scene
 from .appearance import role, section
-from .widgets import button, combo, description, fields, row
+from .widgets import ButtonRow, button, combo, description, fields, row
 from .stitches import Stitches
 from .i18n import tr
 
@@ -104,7 +104,7 @@ class Constraints(QtWidgets.QWidget):
             option.setCheckable(True)
             self.mode.addButton(option)
         self.vertex_mode.setChecked(True)
-        top.addLayout(row(self.vertex_mode, self.stitch_mode))
+        top.addLayout(ButtonRow(self.vertex_mode, self.stitch_mode))
         self.stitch_selection = ()
         self.stitches = Stitches(refresh_manager)
         self.stitches.hide()
@@ -147,7 +147,7 @@ class Constraints(QtWidgets.QWidget):
         layout = group()
         self.pick = button("使用当前选择", self.pick_target)
         self.locate = button("定位目标", self.locate_target)
-        layout.addLayout(row(self.pick, self.locate))
+        layout.addLayout(ButtonRow(self.pick, self.locate))
         self.surface = QtWidgets.QWidget()
         self.radius = environment.field()
         self.radius.setToolTip("0 固定到锚点。正值允许在绑定三角面的切平面内滑动，越界时柔性拉回。")

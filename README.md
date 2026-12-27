@@ -326,7 +326,7 @@ start a simulation.
 
 ### Sew panels and release a seam
 
-Open **Constraints → Stitch · Sewing** or **Pyrrha > Create Constraint > Stitch…**.
+Open **Constraints → Stitch** or **Pyrrha > Create Constraint > Stitch…**.
 Select one open edge chain and click **Store Side A**. Select a second
 chain and click **Stitch to B**. Use a single vertex on each side for a
 tack. By default the point counts must match. Turn on **Match by arc length**

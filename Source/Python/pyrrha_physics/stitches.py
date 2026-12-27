@@ -7,7 +7,7 @@ from . import scene
 from .appearance import role, section
 from .i18n import tr
 from .locate import handle, node_name
-from .widgets import button, combo, description, fields, row
+from .widgets import ButtonRow, button, combo, description, fields
 
 
 def chain(vertices, edges):
@@ -109,7 +109,7 @@ class Stitches(QtWidgets.QWidget):
         self.remember = button("记录 A 侧", self.record)
         self.join = role(button("缝到 B 侧", self.create), "primary")
         self.join.setEnabled(False)
-        layout.addLayout(row(self.remember, self.join))
+        layout.addLayout(ButtonRow(self.remember, self.join))
         self.pending = description()
         self.pending.hide()
         layout.addWidget(self.pending)
@@ -126,13 +126,13 @@ class Stitches(QtWidgets.QWidget):
         form.setContentsMargins(0, 0, 0, 0)
         self.summary = description()
         form.addWidget(self.summary)
-        form.addLayout(row(button("选中 A 侧", lambda: self.select("A")),
+        form.addLayout(ButtonRow(button("选中 A 侧", lambda: self.select("A")),
                            button("选中 B 侧", lambda: self.select("B"))))
         self.enabled = QtWidgets.QCheckBox("启用缝线")
         self.reverse = QtWidgets.QCheckBox("反转 B 侧")
         self.enabled.clicked.connect(lambda checked: self.edit("enabled", checked))
         self.reverse.clicked.connect(lambda checked: self.edit("reverseB", checked))
-        form.addLayout(row(self.enabled, self.reverse))
+        form.addLayout(ButtonRow(self.enabled, self.reverse))
         self.values = {}
 
         def number(attr, tip, minimum=0, decimal=False):
@@ -156,7 +156,7 @@ class Stitches(QtWidgets.QWidget):
             ("保持帧数", number("holdFrames", "全部收紧后再保持这些帧，然后松开。0 表示一直保持。"))))
         self.timing = description()
         form.addWidget(self.timing)
-        form.addLayout(row(button("选中缝线", self.locate), button("删除缝线", self.remove)))
+        form.addLayout(ButtonRow(button("选中缝线", self.locate), button("删除缝线", self.remove)))
         form.addWidget(description("在「调试」中显示约束，检查蓝色连线。两件布料请用「联合解算两件」。"))
         layout.addStretch(1)
 

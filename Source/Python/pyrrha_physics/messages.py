@@ -30,10 +30,10 @@ MESSAGES = {
         "Same garment · {} pairs",
         "同じ布 · {} 組"),
     "Stitch · 缝合": (
-        "Stitch · Sewing",
+        "Stitch",
         "Stitch · 縫合"),
     "顶点约束": (
-        "Vertex Constraints",
+        "Vertices",
         "頂点拘束"),
     "缝线 {}": (
         "Stitch {}",
@@ -60,7 +60,7 @@ MESSAGES = {
         "Select Side B",
         "B 側を選択"),
     "启用缝线": (
-        "Enable Stitch",
+        "Enabled",
         "縫合を有効化"),
     "反转 B 侧": (
         "Reverse B",
