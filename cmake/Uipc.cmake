@@ -83,7 +83,10 @@ if(BUILD_TESTING)
     add_test(NAME physics.fixed_corners
         COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/Tests/Physics/swatch.py"
                 "$<TARGET_FILE:PyrrhaCudaProbe>" "${PYRRHA_UIPC_BUILD}")
-    set_tests_properties(physics.fixed_corners PROPERTIES TIMEOUT 260 LABELS "cuda")
+    add_test(NAME physics.large_pcg
+        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/Tests/Physics/swatch.py"
+                "$<TARGET_FILE:PyrrhaCudaProbe>" "${PYRRHA_UIPC_BUILD}" --large)
+    set_tests_properties(physics.fixed_corners physics.large_pcg PROPERTIES TIMEOUT 260 LABELS "cuda")
     add_executable(PyrrhaResolutionProbe Tests/Physics/resolution.cpp)
     target_link_libraries(PyrrhaResolutionProbe PRIVATE PyrrhaUipc)
     add_test(NAME physics.resolution

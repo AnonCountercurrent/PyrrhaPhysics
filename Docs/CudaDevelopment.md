@@ -48,6 +48,47 @@ ctest --preset maya2022 -R maya.physical --output-on-failure
 Set `PYRRHA_TEST_CUDA=OFF` when returning to a diagnostic-only environment.
 A default build tests capture of a physical job without launching CUDA.
 
+## CUDA linear solver build
+
+By default, the SDK build applies [UipcCuda.patch](../cmake/UipcCuda.patch)
+to three files copied from [libuipc v1.0.1](https://github.com/spiriMirror/libuipc/tree/94ada6c6bf6d8c496276aa2b3561d457eda4c64a).
+The patched files and device link stay under `build/uipc`. The source
+checkout stays clean. The copies retain the original headers and mark the
+changes. Keep the upstream [license](../Source/CPP/ThirdParty/libuipc/LICENSE)
+and [notices](../Source/CPP/ThirdParty/libuipc/NOTICE) with any redistribution.
+
+The finite element assembly places exactly zero off-diagonal blocks from
+fully fixed vertices in the lower triangle discarded by `convert_upper`.
+This depends on the pinned upper-triangle conversion. Diagonal blocks and
+partial constraints keep their original treatment. The merged matrix grows
+with its actual unique block count. The PCG graph key includes the matrix
+buffer addresses, so growing a buffer invalidates the capture.
+
+With at least 32,768 mapped slots including padding, MAS updates the
+partitioned degrees of freedom in vertex order and then gathers the
+residual on the same stream. Unpartitioned vertices still use the final
+diagonal pass. The small-system path, floating-point types, tolerances and
+iteration limits stay unchanged. Recheck all three assumptions and the
+device link when updating libuipc.
+
+Use a full SDK build once to pick up the changes. `-UseBuiltSdk` keeps the
+currently built backend. For an existing matching development build, the
+following commands reconfigure and link just the backend and its dependencies.
+Set `PYRRHA_STOCK_CUDA` to `ON` for an upstream control run, or use
+`-StockCuda` with a full SDK build. Close any running solver processes first.
+
+```powershell
+cmake -S Source/CPP/ThirdParty/libuipc -B build/uipc "-DCMAKE_PROJECT_uipc_INCLUDE:FILEPATH=$PWD/cmake/UipcCuda.cmake" -DPYRRHA_STOCK_CUDA:BOOL=OFF
+cmake --build build/uipc --config Release --target cuda --parallel 4
+pwsh -NoProfile -File Tools/Build-Cuda.ps1 -UseBuiltSdk -Stage
+```
+
+The `physics.large_pcg` test compares every coordinate over eight steps on
+a 183 by 181 sheet pinned along one edge. It runs both diagonal and MAS
+preconditioning in fresh processes with a linear tolerance of 1e-7.
+For performance comparisons use the same capture twice, isolate forward
+time from setup and check for unusually long steps under GPU memory pressure.
+
 ## What is installed
 
 The developer worker lives under `PyrrhaPhysics/worker/cuda/`. Its generated

@@ -1,5 +1,6 @@
 """Run the C++ CUDA smoke test in a dedicated process with local-only DLL paths."""
 import argparse
+from array import array
 import csv
 import json
 import math
@@ -11,17 +12,22 @@ import subprocess
 import tempfile
 
 
-def run(executable, sdk, destination):
+def run(executable, sdk, destination, mode=None):
     modules = sdk / "Release/bin"
     dependencies = sdk / "vcpkg_installed/x64-windows/bin"
     env = os.environ.copy()
     toolkit = Path(env.get("CUDA_PATH", "")) / "bin"
     env["PATH"] = os.pathsep.join([str(modules), str(dependencies), str(toolkit / "x64"),
                                  str(toolkit), env.get("PATH", "")])
+    if mode:
+        destination = destination / mode
+        destination.mkdir()
     probe = destination / "fixed"
     with (destination / "engine.log").open("wb") as log:
-        code = subprocess.call([str(executable), str(modules), str(probe)],
-                               env=env, stdout=log, stderr=subprocess.STDOUT, timeout=240)
+        command = [str(executable), str(modules), str(probe)]
+        if mode:
+            command.append(mode)
+        code = subprocess.call(command, env=env, stdout=log, stderr=subprocess.STDOUT, timeout=240)
     if code:
         tail = (destination / "engine.log").read_bytes()[-3000:].decode("utf-8", "replace")
         raise RuntimeError("Native probe exited {}\n{}".format(code, tail))
@@ -29,7 +35,7 @@ def run(executable, sdk, destination):
     device = re.search(r"Device: \[\d+\] ([^\r\n]+)", logs)
     with (probe / "steps.csv").open(newline="") as file:
         rows = list(csv.DictReader(file))
-    assert [int(row["step"]) for row in rows] == list(range(1, 37))
+    assert [int(row["step"]) for row in rows] == list(range(1, 9 if mode else 37))
     assert all(math.isfinite(float(v)) for row in rows for v in row.values())
     error = max(float(r["fixed_error_m"]) for r in rows)
     drop = float(rows[-1]["free_drop_m"])
@@ -43,6 +49,19 @@ def run(executable, sdk, destination):
     with (destination / "summary.json").open("x", encoding="utf-8") as file:
         json.dump(report, file, indent=2)
     print(json.dumps(report, indent=2))
+    return probe / "points.bin"
+
+
+def compare_large(executable, sdk, destination):
+    # Run the same implicit steps with independent preconditioners. Include
+    # every coordinate, even in the tail of the final CUDA thread block.
+    reference, candidate = (array("f", run(executable, sdk, destination, mode).read_bytes())
+                            for mode in ("diagonal", "mas"))
+    assert len(reference) == len(candidate) == 8 * 183 * 181 * 3
+    assert all(math.isfinite(x) for values in (reference, candidate) for x in values)
+    error = max(abs(a - b) for a, b in zip(reference, candidate))
+    print("Maximum coordinate difference (m)", error)
+    assert error < 1e-5
 
 
 if __name__ == "__main__":
@@ -50,10 +69,12 @@ if __name__ == "__main__":
     parser.add_argument("executable", type=Path)
     parser.add_argument("sdk", type=Path)
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--large", action="store_true")
     args = parser.parse_args()
+    check = compare_large if args.large else run
     if args.output:
         args.output.mkdir(parents=True)
-        run(args.executable.resolve(), args.sdk.resolve(), args.output)
+        check(args.executable.resolve(), args.sdk.resolve(), args.output)
     else:
         with tempfile.TemporaryDirectory(prefix="Pyrrha CUDA ") as folder:
-            run(args.executable.resolve(), args.sdk.resolve(), Path(folder))
+            check(args.executable.resolve(), args.sdk.resolve(), Path(folder))
