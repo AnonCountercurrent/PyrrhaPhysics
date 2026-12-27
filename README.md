@@ -282,10 +282,16 @@ vertices on the cloth, then choose a type.
   you pick it at a different time. Each vertex keeps its own offset.
   When a valid previous cache is visible, the displayed pose supplies
   the binding positions.
+- **Goal** follows an independent animated triangle mesh at matching vertex
+  IDs. Select cloth vertices, create Goal, select the mesh and click **Use
+  Selection**. Keep vertex IDs and ordered triangles identical. Each substep
+  uses the target's world positions directly, with no bind offset. Use one
+  Goal per shape with its own painted weights and keyed strength. Overlapping
+  soft targets add their influences. Green lines point to the target vertices.
 - **Follow Input** drives the selected region from the animated input mesh.
   Fill the selection or the whole garment and set the strength.
 
-Use **Mute strength** on a Pin, Attach or Grab to capture every step at
+Use **Mute strength** on a Pin, Attach, Grab or Goal to capture every step at
 zero strength. The animation curve, weights, target motion and contacts stay
 intact. The dimmed field shows the stored value. Clear the checkbox to
 restore it. Recheck the input and run a new solve for each comparison.

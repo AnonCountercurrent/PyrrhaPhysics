@@ -107,6 +107,8 @@ def guidance(message):
         ("valid cached frame", tr("请选择有效的缓存帧，或切回输入动画。")),
         ("Cache output differs", tr("当前布面与磁盘缓存不符，请先核对回放。")),
         ("Mounted cache identity", tr("当前缓存与布料不符，请重新核对版本。")),
+        ("Pick one independent target mesh", tr("请选择独立的同拓扑网格。")),
+        ("Goal topology", tr("请检查目标与布料的顶点编号和三角形顺序。")),
         ("Missing constraint target", tr("在约束页选中对应约束，选择控制器后点「使用当前选择」。")),
         ("Target changed", tr("在约束页重新拾取目标，更新绑定偏移。")),
         ("Bind the rest pose first", tr("请回到起始帧，在 Setup（配置）页绑定静止帧。")),

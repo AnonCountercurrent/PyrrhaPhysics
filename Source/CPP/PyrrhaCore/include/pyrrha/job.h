@@ -38,7 +38,7 @@ struct Collider
 
 struct DriveChannel
 {
-    std::string id, kind; // stable constraint identity, follow/pin/attach/grab
+    std::string id, kind; // stable constraint identity, follow/pin/attach/grab/goal
     double bindFrame = 0;
     std::uint32_t points = 0;
 };

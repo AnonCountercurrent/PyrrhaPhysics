@@ -247,6 +247,19 @@ struct DisplayFrame
         const double strength = driveStrength(binding);
         DriveChannel info;
         const auto inverse = constraintTarget(info, binding);
+        if(!binding.mesh.isNull())
+        {
+            const auto targets = goalPositions(binding, surface.triangles, surface.count);
+            for(unsigned i = 0; i < surface.count; ++i)
+            {
+                if(mask[i] || !weights[i]) continue;
+                const double influence = strength * weights[i];
+                driven.add(points[i], influence);
+                const auto t = &targets[3*i];
+                offsets.add(points[i], MPoint(100*t[0],100*t[1],100*t[2]), influence);
+            }
+            return;
+        }
         MStatus status;
         auto data = MPlug(node, Constraint::bindPositions).asMObject();
         MFnPointArrayData bound(data, &status);

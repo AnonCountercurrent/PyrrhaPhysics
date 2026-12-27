@@ -47,7 +47,7 @@ def verify_mute(nodes, doc, streams):
         curve = cmds.keyframe(level, q=True, valueChange=True)
         bound = cmds.getAttr(node + ".weights")
         cmds.setAttr(mute, True)
-        trial, samples = read(Path(capture("mute_"+channels[index]["kind"])))
+        trial, samples = read(Path(capture("mute_{}_{}".format(channels[index]["kind"], index))))
         assert trial["inputHash"] != original and trial["physics"] == doc["physics"]
         expected = streams["strengths"].copy()
         expected[index::len(channels)] = [0.0] * 9

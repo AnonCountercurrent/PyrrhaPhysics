@@ -61,6 +61,7 @@ struct Snapshot
             {
                 MPlug(b.node,b.strength).asDouble();
                 if(!b.target.isNull()) MPlug(b.node,Constraint::target).asMObject();
+                if(!b.mesh.isNull()) MPlug(b.node,Constraint::targetMesh).asMObject();
             }
         }
         MDGContextGuard frame{now == start ? MDGContext::fsNormal : MDGContext(start)};
@@ -82,7 +83,7 @@ struct Snapshot
         if(!bindings.empty())
         {
             goals.resize(s.vertices);
-            accumulateGoals(job,sampleDrives(bindings,x),goals);
+            accumulateGoals(job,sampleDrives(bindings,x,job.triangles,s.vertices),goals);
             for(auto id : p.fixed) goals.at(id) = Goal{};
         }
     }

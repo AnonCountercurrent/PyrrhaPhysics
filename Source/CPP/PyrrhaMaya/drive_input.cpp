@@ -3,10 +3,12 @@
 #include "scene.h"
 
 #include <maya/MFnPointArrayData.h>
+#include <maya/MFnDagNode.h>
 #include <maya/MItDependencyGraph.h>
 #include <maya/MItDependencyNodes.h>
 #include <maya/MUuid.h>
 
+#include <algorithm>
 #include <cmath>
 #include <map>
 
@@ -52,6 +54,20 @@ MMatrix constraintTarget(DriveChannel& info, Binding& binding)
     inverse.setToIdentity();
     const auto type = MPlug(node, Constraint::kind).asShort();
     info.bindFrame = MPlug(node, Constraint::bindFrame).asDouble();
+    auto mesh = MPlug(node, Constraint::targetMesh).source();
+    if(type == Constraint::Goal)
+    {
+        if(mesh.isNull() || source.isNull())
+            throw std::runtime_error("Pick one independent target mesh.");
+        info.kind = "goal";
+        binding.mesh = independentMesh(mesh.node());
+        binding.target = MFnDagNode(binding.mesh).parent(0);
+        if(plug(binding.mesh, "outMesh") != mesh || targetSource(binding.target) != source ||
+           MPlug(node, Constraint::targetId).asString() != MFnDependencyNode(binding.mesh).uuid().asString())
+            throw std::runtime_error("Goal connections changed. Pick one independent target mesh.");
+        return inverse;
+    }
+    if(!mesh.isNull()) throw std::runtime_error("Unexpected constraint target mesh.");
     if(type == Constraint::Pin)
     {
         if(!source.isNull()) throw std::runtime_error("A world pin cannot have a target.");
@@ -74,11 +90,25 @@ MMatrix constraintTarget(DriveChannel& info, Binding& binding)
     return inverse;
 }
 
+Positions goalPositions(const Binding& binding, const Indices& topology, unsigned count)
+{
+    auto data = MPlug(binding.node, Constraint::targetMesh).asMObject();
+    std::uint32_t vertices;
+    if(meshIndices(data, vertices) != topology || vertices != count)
+        throw std::runtime_error("Goal topology must match the original cloth.");
+    return worldPoints(data, worldMatrix(MPlug(binding.node, Constraint::target)));
+}
+
 namespace
 {
-void resolveTarget(DriveChannel& info, Binding& binding, std::uint32_t count)
+void resolveTarget(DriveChannel& info, Binding& binding, const Indices& topology, unsigned count)
 {
     const auto inverse = constraintTarget(info, binding);
+    if(!binding.mesh.isNull())
+    {
+        goalPositions(binding, topology, count);
+        return;
+    }
     auto data = MPlug(binding.node, Constraint::bindPositions).asMObject();
     MStatus status;
     MFnPointArrayData array(data, &status);
@@ -137,7 +167,7 @@ std::vector<Binding> readDrives(Spec& spec, const Network& n, const Indices& top
                 map.vertices.push_back(i);
                 map.weights.push_back(static_cast<float>(weights[i]));
             }
-            if(!channel.followsInput()) resolveTarget(info, binding, spec.vertices);
+            if(!channel.followsInput()) resolveTarget(info, binding, topology, spec.vertices);
             if(binding.indices.empty()) continue;
             info.points = static_cast<std::uint32_t>(binding.indices.size());
             spec.physics->drives.push_back(std::move(info));
@@ -152,22 +182,36 @@ std::vector<Binding> readDrives(Spec& spec, const Network& n, const Indices& top
     return result;
 }
 
-DriveSample sampleDrives(const std::vector<Binding>& bindings, const Positions& inputs)
+DriveSample sampleDrives(const std::vector<Binding>& bindings, const Positions& inputs,
+                         const Indices& topology, unsigned vertices)
 {
     DriveSample sample;
     std::size_t count = 0;
     for(const auto& b : bindings) count += b.indices.size();
     sample.targets.reserve(3 * count);
+    sample.strengths.reserve(bindings.size());
+    // Reuse only inside this evaluation. Equal target IDs in a later substep
+    // may refer to completely different deformed positions.
+    std::vector<std::pair<MObject, Positions>> sampled;
     for(const auto& b : bindings)
     {
         try
         {
             sample.strengths.push_back(static_cast<float>(driveStrength(b)));
-            if(b.strength == Cloth::followStrength)
+            if(b.strength == Cloth::followStrength || !b.mesh.isNull())
             {
+                const auto* points = &inputs;
+                if(!b.mesh.isNull())
+                {
+                    auto found = std::find_if(sampled.begin(), sampled.end(),
+                                             [&](const auto& item) { return item.first == b.mesh; });
+                    if(found == sampled.end())
+                        points = &sampled.emplace_back(b.mesh, goalPositions(b, topology, vertices)).second;
+                    else points = &found->second;
+                }
                 for(auto id : b.indices)
                     for(unsigned k = 0; k < 3; ++k)
-                        sample.targets.push_back(inputs.at(id*3+k));
+                        sample.targets.push_back(points->at(id*3+k));
                 continue;
             }
             MMatrix matrix;

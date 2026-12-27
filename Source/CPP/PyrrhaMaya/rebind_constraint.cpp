@@ -73,7 +73,8 @@ void includeMatrix(Digest& hash, const MMatrix& matrix)
 Preview inspect(const MObject& node)
 {
     const auto channel = weightChannel(node);
-    if (channel.followsInput()) throw std::runtime_error("Choose a pin, attach or grab constraint.");
+    if (channel.followsInput() || MPlug(node, Constraint::kind).asShort() == Constraint::Goal)
+        throw std::runtime_error("Choose a pin, attach or grab constraint.");
     const auto n = weightMeshes(channel);
     Binding binding;
     binding.node = node;

@@ -20,7 +20,7 @@ struct Channel
 
 struct Binding
 {
-    MObject node, target, strength;
+    MObject node, target, strength, mesh;
     Indices indices;
     MPointArray offsets;
 };
@@ -40,11 +40,14 @@ MDoubleArray readWeights(const Channel& channel, const std::string& topology, un
 void storeWeights(MDGModifier& edit, const Channel& channel, const std::string& hash,
                   const MDoubleArray& values);
 MPlug targetSource(const MObject& node);
+MObject independentMesh(const MObject& selected);
+Positions goalPositions(const Binding& binding, const Indices& topology, unsigned count);
 double driveStrength(const Binding& binding);
 MMatrix constraintTarget(DriveChannel& info, Binding& binding);
 MObject displayedPositions(const Network& n, unsigned count, const Indices& triangles);
 std::vector<Binding> readDrives(Spec& spec, const Network& n, const Indices& topology, DriveMap& map);
-DriveSample sampleDrives(const std::vector<Binding>& bindings, const Positions& inputs);
+DriveSample sampleDrives(const std::vector<Binding>& bindings, const Positions& inputs,
+                         const Indices& topology, unsigned count);
 
 MSyntax createConstraintSyntax();
 void* createConstraintCommand();

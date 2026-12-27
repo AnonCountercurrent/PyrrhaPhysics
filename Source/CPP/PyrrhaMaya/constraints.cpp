@@ -1,5 +1,6 @@
 #include "constraints.h"
 #include "nodes.h"
+#include "wrap_node.h"
 #include "scene.h"
 
 #include <maya/MAnimControl.h>
@@ -33,6 +34,38 @@ MPlug targetSource(const MObject& node)
             throw std::runtime_error("Choose a target independent of cloth caches and constraints.");
     }
     return world;
+}
+
+MObject independentMesh(const MObject& selected)
+{
+    MObject shape;
+    if(selected.hasFn(MFn::kTransform))
+    {
+        MFnDagNode transform(selected);
+        for(unsigned i = 0; i < transform.childCount(); ++i)
+        {
+            auto child = transform.child(i);
+            if(!child.hasFn(MFn::kMesh) || MFnDagNode(child).isIntermediateObject()) continue;
+            if(!shape.isNull()) throw std::runtime_error("Pick one independent target mesh.");
+            shape = child;
+        }
+    }
+    else shape = selected;
+    if(shape.isNull() || !shape.hasFn(MFn::kMesh) || MFnDagNode(shape).isIntermediateObject() ||
+       MFnDagNode(shape).isInstanced(true) ||
+       !destination(plug(shape, "outMesh"), Cloth::id, Cloth::input).isNull() ||
+       !destination(plug(shape, "message"), Cache::id, Cache::resultShape).isNull())
+        throw std::runtime_error("Pick one independent target mesh.");
+    requireIndependentTarget(shape);
+    for(MItDependencyGraph it(plug(shape, "outMesh"), MFn::kInvalid, MItDependencyGraph::kUpstream,
+                              MItDependencyGraph::kDepthFirst, MItDependencyGraph::kNodeLevel);
+        !it.isDone(); it.next())
+    {
+        const auto type = MFnDependencyNode(it.currentItem()).typeId();
+        if(type == Cache::id || type == WrapNode::id || type == Constraint::id)
+            throw std::runtime_error("Pick one independent target mesh.");
+    }
+    return shape;
 }
 
 namespace
@@ -83,12 +116,13 @@ public:
             MArgDatabase flags(syntax(), args, &status);
             check(status, "Read constraint options");
             MString kind;
-            check(flags.getFlagArgument("-k", 0, kind), "Choose pin, attach or grab");
+            check(flags.getFlagArgument("-k", 0, kind), "Choose pin, attach, grab or goal");
             short mode;
             if(kind == "pin") mode = Constraint::Pin;
             else if(kind == "attach") mode = Constraint::Attach;
             else if(kind == "grab") mode = Constraint::Grab;
-            else throw std::runtime_error("Choose pin, attach or grab.");
+            else if(kind == "goal") mode = Constraint::Goal;
+            else throw std::runtime_error("Choose pin, attach, grab or goal.");
             auto n = network(clothArgument(flags));
             auto ids = selectedVertices(n);
             std::uint32_t count = 0;
@@ -96,7 +130,6 @@ public:
             if(ids.empty() || ids.back() >= count)
                 throw std::runtime_error("Select vertices from one cloth to create a constraint.");
             auto topology = topologyHash(count, triangles);
-            auto positions = displayedPositions(n, count, triangles);
             MDoubleArray weights(count, 0.0);
             for(auto id : ids) weights[id] = 1.0;
             auto node = edit.createNode(Constraint::id, &status);
@@ -109,7 +142,9 @@ public:
                  MAnimControl::currentTime().as(MTime::uiUnit())), "Set binding frame");
             check(edit.newPlugValueDouble(MPlug(node, Constraint::strength),
                                           mode == Constraint::Grab ? 0.0 : 1.0), "Set strength");
-            check(edit.newPlugValue(MPlug(node, Constraint::bindPositions), positions), "Bind positions");
+            if(mode != Constraint::Goal)
+                check(edit.newPlugValue(MPlug(node, Constraint::bindPositions),
+                                        displayedPositions(n, count, triangles)), "Bind positions");
             storeWeights(edit, {node, n.cloth, Constraint::weights, Constraint::topology}, topology, weights);
             check(redoIt(), "Create constraint");
             setResult(MFnDependencyNode(node).name());
@@ -135,7 +170,7 @@ public:
             check(status, "Read target options");
             MString name, target;
             check(flags.getFlagArgument("-ct", 0, name), "Specify a constraint");
-            check(flags.getFlagArgument("-t", 0, target), "Specify a target transform");
+            check(flags.getFlagArgument("-t", 0, target), "Specify a constraint target");
             auto node = named(name);
             auto channel = weightChannel(node);
             MFnDependencyNode owner(node);
@@ -146,6 +181,31 @@ public:
                MPlug(node, Constraint::bindInverse).isLocked() || MPlug(node, Constraint::targetId).isLocked())
                 throw std::runtime_error("Choose an editable constraint and unlock its target.");
             auto transform = named(target);
+            if(MPlug(node, Constraint::kind).asShort() == Constraint::Goal)
+            {
+                auto shape = independentMesh(transform);
+                auto mesh = plug(shape, "outMesh");
+                std::uint32_t count;
+                auto triangles = meshIndices(mesh.asMObject(), count);
+                if(topologyHash(count, triangles) != MPlug(node, Constraint::topology).asString().asUTF8())
+                    throw std::runtime_error("Goal topology must match the original cloth.");
+                auto matrix = targetSource(MFnDagNode(shape).parent(0));
+                worldMatrix(matrix);
+                auto input = MPlug(node, Constraint::targetMesh);
+                if(input.isLocked()) throw std::runtime_error("Unlock the target mesh.");
+                for(const auto& pair : {std::make_pair(input, mesh), std::make_pair(dst, matrix)})
+                {
+                    auto old = pair.first.source();
+                    if(old == pair.second) continue;
+                    if(!old.isNull()) check(edit.disconnect(old, pair.first), "Disconnect old goal");
+                    check(edit.connect(pair.second, pair.first), "Connect goal");
+                }
+                check(edit.newPlugValueString(MPlug(node, Constraint::targetId),
+                      MFnDependencyNode(shape).uuid().asString()), "Bind goal mesh");
+                check(redoIt(), "Pick goal");
+                setResult(owner.name());
+                return MS::kSuccess;
+            }
             auto source = targetSource(transform);
             const auto time = MPlug(node, Constraint::bindFrame).asDouble();
             if(!std::isfinite(time)) throw std::runtime_error("Invalid binding frame.");

@@ -863,6 +863,25 @@ def constraint_steps(project):
     assert cmds.getAttr(b + ".weights")[-2:] == [0.4, 1]
     assert scene.target_for(a) == "|L_hand"
     log("Follow, Grab and Attach UI, targets, keying, weights, solve and reopen OK")
+    target = grid(width=7, depth=7, name="ControlShape")
+    cmds.select(output() + ".vtx[1:5]")
+    panel.kind.setCurrentIndex(panel.kind.findData("goal"))
+    panel.create.click()
+    yield 450
+    goal = panel.node
+    assert cmds.getAttr(goal + ".constraintType", asString=True) == "Goal"
+    assert panel.pick.isVisible() and panel.inspect_bind.isHidden()
+    cmds.select(target)
+    yield 400
+    panel.pick.click()
+    yield 450
+    assert scene.target_for(goal) == "|ControlShape"
+    panel.strength.setValue(0.35)
+    panel.key.click()
+    assert cmds.keyframe(goal + ".strength", q=True, keyframeCount=True) == 1
+    assert view.validate(), view.check_label.text()
+    screenshot(view, "20-goal")
+    log("Goal creation, target and keying OK")
     manager.close()
     yield 350
 

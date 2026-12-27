@@ -137,6 +137,8 @@ def scene_nodes(cloth=None):
         nodes["约束 {}".format(index)] = node
         if cmds.getAttr(node + ".constraintType") != 0:
             nodes["控制 {}".format(index)] = scene.target_for(node)
+            if cmds.getAttr(node + ".constraintType", asString=True) == "Goal":
+                nodes["形状 {}".format(index)] = connected(node + ".targetMesh")
     for index, body in enumerate(scene.colliders(), 1):
         nodes["碰撞 {}".format(index)] = body
         nodes["目标 {}".format(index)] = connected(body + ".inMesh")

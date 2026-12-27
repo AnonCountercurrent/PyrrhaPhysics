@@ -463,7 +463,7 @@ void Physics::validate(int start, std::uint32_t vertices) const
         require(d.id > previousDrive && d.id.size() <= 128 &&
                 d.id.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")
                     == std::string::npos, "Order drives by valid unique identity");
-        require(d.kind == "follow" || d.kind == "pin" || d.kind == "attach" || d.kind == "grab",
+        require(d.kind == "follow" || d.kind == "pin" || d.kind == "attach" || d.kind == "grab" || d.kind == "goal",
                 "Unknown drive kind");
         if(d.kind == "follow")
         {

@@ -191,7 +191,7 @@ def install():
     cmds.menuItem(parent=menu, label="Create Cloth", command=create_cloth)
     cmds.menuItem(parent=menu, label="Create Collider", command=create_collider)
     create = cmds.menuItem(parent=menu, label="Create Constraint", subMenu=True)
-    for kind in ("Pin", "Attach", "Grab"):
+    for kind in ("Pin", "Attach", "Grab", "Goal"):
         cmds.menuItem(parent=create, label=kind,
                       command=lambda *args, mode=kind.lower(): create_constraint(mode))
     cmds.menuItem(parent=menu, label="Wrap Display Mesh…", command=wrap_page)

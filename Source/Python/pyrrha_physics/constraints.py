@@ -112,7 +112,8 @@ class Constraints(QtWidgets.QWidget):
         layout = group()
         layout.addWidget(section("新建约束 · 先选顶点"))
         self.kind = combo(minimum=5)
-        for label, key in (("Grab · 抓取", "grab"), ("Attach · 附着", "attach"), ("Pin · 弹性固定", "pin")):
+        for label, key in (("Grab · 抓取", "grab"), ("Attach · 附着", "attach"), ("Pin · 弹性固定", "pin"),
+                           ("Goal · 目标形状", "goal")):
             self.kind.addItem(label, key)
         self.create = role(button("创建", self.create_constraint), "primary")
         layout.addLayout(row(self.kind, self.create))
@@ -232,12 +233,14 @@ class Constraints(QtWidgets.QWidget):
         self.channels.setToolTip(self.channels.currentText())
         follow = node == self.cloth
         self.attribute = node + (".followStrength" if follow else ".strength")
-        needs_target = not follow and cmds.getAttr(node + ".constraintType") != 0
+        kind = "" if follow else cmds.getAttr(node + ".constraintType", asString=True)
+        needs_target = not follow and kind != "Pin"
+        goal = kind == "Goal"
         self.pick.setVisible(needs_target)
         self.locate.setVisible(needs_target)
         self.mute.setVisible(not follow)
-        self.go_bind.setVisible(not follow)
-        self.inspect_bind.setVisible(not follow)
+        self.go_bind.setVisible(not follow and not goal)
+        self.inspect_bind.setVisible(not follow and not goal)
         self.reset.hide()
         label = tr("上游动画 · 按子步跟随")
         if not follow:
@@ -245,7 +248,10 @@ class Constraints(QtWidgets.QWidget):
             if needs_target:
                 target = scene.target_for(node)
                 self.locate.setEnabled(bool(target))
-                label += target or tr("请选择手部控制器或 Locator，再拾取目标。")
+                if goal:
+                    label = tr("按相同顶点编号跟随 · ") + (target or tr("请选择独立的同拓扑网格。"))
+                else:
+                    label += target or tr("请选择手部控制器或 Locator，再拾取目标。")
             else:
                 label += tr("世界位置软约束")
         self.binding.setText(label)
@@ -281,7 +287,10 @@ class Constraints(QtWidgets.QWidget):
     def pick_target(self):
         try:
             selection = cmds.ls(selection=True, long=True) or []
-            if len(selection) != 1 or not cmds.objectType(selection[0], isAType="transform"):
+            goal = cmds.getAttr(self.node + ".constraintType", asString=True) == "Goal"
+            if goal and (len(selection) != 1 or "." in selection[0]):
+                raise RuntimeError(tr("请选择独立的同拓扑网格。"))
+            if not goal and (len(selection) != 1 or not cmds.objectType(selection[0], isAType="transform")):
                 raise RuntimeError(tr("只选一个控制器、关节或 Locator。"))
             cmds.undoInfo(openChunk=True, chunkName="Pick Pyrrha target")
             try:
@@ -290,7 +299,7 @@ class Constraints(QtWidgets.QWidget):
             finally:
                 cmds.undoInfo(closeChunk=True)
             self.refresh_manager(force=True)
-            self.message(tr("已按绑定帧记录目标偏移。"))
+            self.message(tr("已连接目标形状。请检查权重和强度。") if goal else tr("已按绑定帧记录目标偏移。"))
         except RuntimeError as exc:
             self.error(exc)
 

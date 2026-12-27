@@ -68,6 +68,9 @@ def checks(root, log, shot):
             assert prediction.currentData() == 1 and cmds.getAttr(solver+".velocityPrediction") == 1
             assert tuple(prediction.itemText(i) for i in range(3)) == prediction_modes[code]
             assert "32,768" in prediction.toolTip()
+        options = panel.constraints.kind
+        assert options.itemText(options.findData("goal")) == {
+            "en": "Goal · Shape", "ja": "Goal · 目標形状", "zh": "Goal · 目标形状"}[code]
         create, simulation, role = expected[code]
         assert panel.create.text() == create, panel.create.text()
         assert panel.tree_items["Solver"].text(0) == role

@@ -2,6 +2,24 @@
 
 # Each entry contains English and Japanese, in that order.
 MESSAGES = {
+    "Goal · 目标形状": (
+        "Goal · Shape",
+        "Goal · 目標形状"),
+    "目标形状": (
+        "Goal shape",
+        "目標形状"),
+    "按相同顶点编号跟随 · ": (
+        "Follow matching vertices · ",
+        "同じ頂点番号に追従 · "),
+    "请选择独立的同拓扑网格。": (
+        "Pick an independent mesh with matching topology.",
+        "同じトポロジの独立したメッシュを選択してください。"),
+    "请检查目标与布料的顶点编号和三角形顺序。": (
+        "Check vertex IDs and triangle order on the goal and cloth.",
+        "目標と布の頂点番号と三角形の順番を確認してください。"),
+    "已连接目标形状。请检查权重和强度。": (
+        "Goal connected. Check weights and strength.",
+        "目標形状を接続しました。ウェイトと強度を確認してください。"),
 
     # Settling and displacement from the first cached frame
     "第 {frame} 帧 · 顶点 {vertex} · {mm:.6g} mm · {mmPerSecond:.6g} mm/s": (
@@ -124,6 +142,7 @@ MESSAGES = {
 
     # manager
     "约束 {}": ("Constraint {}", "拘束 {}"),
+    "形状 {}": ("Shape {}", "形状 {}"),
     "控制 {}": ("Control {}", "制御 {}"),
     "碰撞 {}": ("Collider {}", "コライダ {}"),
     "目标 {}": ("Target {}", "ターゲット {}"),

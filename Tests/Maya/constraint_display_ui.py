@@ -38,6 +38,12 @@ def checks(root, log, screenshot):
         cmds.setAttr(control + ".translateZ", 25)
         return control
 
+    select(156)
+    goal = cmds.pyrCreateConstraint(kind="goal", cloth=cloth)
+    guide = grid(21, 21, "GoalShape", spacing_cm=1)
+    cmds.pyrPickTarget(constraint=goal, target=guide)
+    cmds.setAttr(guide + ".visibility", False)
+    cmds.setAttr(guide + ".translateZ", -4)
     left = link("grab", 339, 0)
     right = link("attach", 353, 20)
     cmds.select(clear=True)
@@ -81,7 +87,7 @@ def checks(root, log, screenshot):
     screenshot(panel, "controls")
     on = capture("on")
     red, yellow = color(on, 2, 2), color(on, 18, 2)
-    green = [color(on, x, 16) for x in (3, 17)]
+    green = [color(on, x, 16) for x in (3, 17)] + [color(on, 9, 7)]
     log("Active colors {} {} {}".format(red, yellow, green))
     assert red[0] > 190 and red[1] < 100
     assert yellow[0] > 190 and yellow[1] > 140 and yellow[2] < 80

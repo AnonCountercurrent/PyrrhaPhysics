@@ -86,6 +86,7 @@ MStatus Constraint::initialize()
     mode.addField("Pin", Pin);
     mode.addField("Attach", Attach);
     mode.addField("Grab", Grab);
+    mode.addField("Goal", Goal);
     mode.setConnectable(false);
     MFnNumericAttribute number;
     bindFrame = number.create("bindFrame", "bf", MFnNumericData::kDouble, 0.0);
@@ -98,13 +99,17 @@ MStatus Constraint::initialize()
     bindPositions = storedData("bindPositions", "bpo", MFnData::kPointArray);
     targetId = storedData("boundTargetId", "bti", MFnData::kString);
     MFnMatrixAttribute matrix;
+    MFnTypedAttribute mesh;
+    targetMesh = mesh.create("targetMesh", "tme", MFnData::kMesh);
+    mesh.setStorable(false);
+    mesh.setHidden(true);
     target = matrix.create("targetMatrix", "tmx");
     matrix.setStorable(false);
     bindInverse = matrix.create("bindInverse", "binv");
     matrix.setHidden(true);
     matrix.setConnectable(false);
     for(auto attr : {cloth, ownerId, kind, bindFrame, topology, weights, strength, muteStrength,
-                     target, targetId, bindInverse, bindPositions})
+                     target, targetId, targetMesh, bindInverse, bindPositions})
     {
         auto result = addAttribute(attr);
         if(!result) return result;

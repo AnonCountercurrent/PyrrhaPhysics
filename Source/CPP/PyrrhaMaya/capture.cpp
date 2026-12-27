@@ -297,7 +297,7 @@ public:
             const bool frameBoundary = sampleIndex % subdivisions == 0;
             Positions points;
             if(frameBoundary || follow) points = sampleWorld(data, MPlug(nodes.cloth, Cloth::matrix));
-            if(spec.hasDrives()) writer->appendDrives(sampleDrives(drives, points));
+            if(spec.hasDrives()) writer->appendDrives(sampleDrives(drives, points, topology, spec.vertices));
             if(frameBoundary)
             {
                 writer->append(points);
