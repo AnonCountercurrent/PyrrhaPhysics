@@ -303,6 +303,15 @@ MESSAGES = {
         "{:g} 以上の有限の数値を入力してください。"),
     "对角 · 默认": ("Diagonal · Default", "対角 · 既定"),
     "MAS · 多层": ("MAS · Multilevel", "MAS · 多階層"),
+    "速度预测": ("Velocity prediction", "速度予測"),
+    "自动 · 大网格": ("Auto · Large meshes", "自動 · 大規模メッシュ"),
+    "始终开启": ("Always on", "常にオン"),
+    "始终关闭": ("Always off", "常にオフ"),
+    "自动模式按本次解算的布料顶点数决定是否开启。合计至少 32,768 点时开启，不计碰撞体。求解组共享设置，预测可能改变局部褶皱。": (
+        "Auto enables prediction for a total of at least 32,768 cloth vertices in this solve, excluding colliders. "
+        "The solver group shares this setting. Prediction can change local folds.",
+        "自動では、今回の計算に含まれるクロスの頂点が合計 32,768 点以上の場合に有効になります。"
+        "コライダは含みません。設定はソルバ内で共通です。予測によりしわの位置が変わることがあります。"),
     "共享的有限元预条件器。MAS 有时能加快求解，切换可能改变褶皱。": (
         "Shared FEM preconditioner. MAS may speed up the solve and change folds.",
         "共有 FEM 前処理です。MAS は計算を高速化する場合があり、しわも変わることがあります。"),

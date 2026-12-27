@@ -376,8 +376,10 @@ class Versions(QtWidgets.QWidget):
                     kind = tr("仅接触") if startup == "contact-only" else tr("无下坠")
                     if startup == "sag-free-v1":
                         kind += " v1"
-                method = doc["physics"].get("solver", {}).get("femPreconditioner")
-                kind += " MAS" if method == "mas" else tr(" 对角")
+                solver = doc["physics"].get("solver", {})
+                kind += " MAS" if solver.get("femPreconditioner") == "mas" else tr(" 对角")
+                if solver.get("velocityPrediction"):
+                    kind += " · " + tr("速度预测")
             # Keep the frame range together when the list wraps on a narrow dock.
             title = "{} · {}  {}\u2060–\u2060{}\n{}".format(
                 label, kind, doc["startFrame"], doc["endFrame"], " · ".join(status))

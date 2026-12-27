@@ -36,6 +36,15 @@ def checks(root, log, shot):
         panel.forces.startup.activated[int].emit(2)
         yield 500
         assert cmds.getAttr(cloth+".initialization")==2
+        prediction = panel.forces.prediction
+        assert prediction.currentData() == 2
+        prediction.setCurrentIndex(prediction.findData(1))
+        prediction.activated[int].emit(prediction.currentIndex())
+        yield 400
+        assert cmds.getAttr(solver+".velocityPrediction") == 1
+    prediction_modes = {"en": ("Auto · Large meshes", "Always on", "Always off"),
+                        "zh": ("自动 · 大网格", "始终开启", "始终关闭"),
+                        "ja": ("自動 · 大規模メッシュ", "常にオン", "常にオフ")}
     modes = {"en": ("Standard","Contact only","Sag-free"),
              "zh": ("常规","仅接触","无下坠"),
              "ja": ("標準","接触のみ","たるみ防止")}
@@ -55,6 +64,10 @@ def checks(root, log, shot):
             assert startup.isVisible() and panel.forces.start_note.isVisible()
             assert startup.currentData()==2 and cmds.getAttr(cloth+".initialization")==2
             assert tuple(startup.itemText(i) for i in range(3))==modes[code]
+            prediction = panel.forces.prediction
+            assert prediction.currentData() == 1 and cmds.getAttr(solver+".velocityPrediction") == 1
+            assert tuple(prediction.itemText(i) for i in range(3)) == prediction_modes[code]
+            assert "32,768" in prediction.toolTip()
         create, simulation, role = expected[code]
         assert panel.create.text() == create, panel.create.text()
         assert panel.tree_items["Solver"].text(0) == role

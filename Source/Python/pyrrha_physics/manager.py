@@ -629,7 +629,11 @@ class Manager(QtWidgets.QWidget):
             method = "MAS" if cmds.getAttr(self.nodes["Solver"] + ".femPreconditioner") else tr("对角")
             if count:
                 text += tr(" · 跟随上限 0.5\u00a0mm")
-            text += tr("\n预条件器 ") + method + (tr(" · 切换方法可能改变褶皱") if method == "MAS" else "")
+            prediction = info.get("velocityPrediction", False)
+            text += tr("\n预条件器 ") + method
+            text += " · " + tr("速度预测") + " " + (tr("开") if prediction else tr("关"))
+            if prediction or method == "MAS":
+                text += tr(" · 切换方法可能改变褶皱")
             if self.forces.startup.currentData():
                 text += "\n" + tr("起步方式") + " · " + self.forces.startup.currentText()
                 if initial:

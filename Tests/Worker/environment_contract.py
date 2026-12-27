@@ -19,7 +19,7 @@ def validate_inputs(core, root):
     docs = {p.parent.name: read(p) for p in root.glob("*/job.json")}
     assert set(docs)=={"zero","shelf","through","earth","half","slick","rough","legacy","rough_mas",
                        "shelf_mas","contact","balanced","balanced_mas","balanced_v1","separate","moving",
-                       "ordinary","mixed"}
+                       "ordinary","mixed","predicted_shelf","predicted_rough_mas","predicted_balanced_mas"}
     assert len(set(d["inputHash"] for d in docs.values())) == len(docs)
     for name, doc in docs.items():
         config = doc["physics"]
@@ -27,6 +27,9 @@ def validate_inputs(core, root):
             assert doc["schemaVersion"]==3 and "solver" not in config
             assert "selfContact" not in config and "friction" not in config["colliders"][0]
             continue
+        prediction = name.startswith("predicted_")
+        if prediction:
+            name = name[len("predicted_"):]
         mas = name.endswith("_mas")
         if mas:
             name = name[:-4]
@@ -43,6 +46,8 @@ def validate_inputs(core, root):
             expected["newtonLimit"] = 320
         if mas:
             expected["femPreconditioner"] = "mas"
+        if prediction:
+            expected["velocityPrediction"] = True
         assert config["solver"] == expected
         assert config["selfContact"] == (name not in ("through", "separate"))
         assert config["gravityY"] == {"zero":0, "half":-4.905}.get(name,-9.81)
@@ -62,6 +67,21 @@ def validate_inputs(core, root):
                 assert "selfContact" not in body
     # Keep all binary streams intact. Some changes are valid in isolation
     # but must fail verification against the original input fingerprint.
+    path = root/"predicted_rough_mas"/"job.json"
+    saved = path.read_bytes()
+    for value in (None, False, 1, "true", "absent"):
+        bad = deepcopy(docs["predicted_rough_mas"])
+        solver = bad["physics"]["solver"]
+        if value == "absent":
+            del solver["velocityPrediction"]
+        else:
+            solver["velocityPrediction"] = value
+        path.write_text(json.dumps(bad))
+        process = subprocess.run([core, "read", str(path)], capture_output=True)
+        assert process.returncode == 1
+        expected = b"checksum mismatch" if value == "absent" else b"velocityPrediction"
+        assert expected.lower() in process.stderr.lower(), process.stderr
+    path.write_bytes(saved)
     path = root/"balanced"/"job.json"
     saved = path.read_bytes()
     for version, mode in ((8,"contact-only"), (8,"sag-free-v1"), (8,"other"), (8,None),
@@ -172,12 +192,17 @@ def run_worker(args, root):
     env["PATH"] = os.pathsep.join([str(args.sdk/"Release/bin"),
         str(args.sdk/"vcpkg_installed/x64-windows/bin"),str(toolkit/"x64"),str(toolkit),env["PATH"]])
     values = {}
+    cache = (args.sdk/"CMakeCache.txt").read_text(encoding="utf-8")
+    stock = "PYRRHA_STOCK_CUDA:BOOL=ON" in cache or "CMAKE_PROJECT_uipc_INCLUDE:" not in cache
     for job in sorted(root.glob("*/job.json")):
         directory = job.parent
         log = directory/"engine.log"
         with log.open("xb") as stream:
             code = subprocess.call([str(args.worker),"run","--job",str(job)],env=env,
                                    stdout=stream,stderr=subprocess.STDOUT,timeout=60)
+        if stock and directory.name.startswith("predicted_"):
+            assert code and not (directory/"result.json").exists()
+            continue
         if code:
             raise RuntimeError(directory.name+" "+log.read_bytes()[-1200:].decode("utf-8","replace"))
         result = directory/"result.json"
@@ -189,6 +214,8 @@ def run_worker(args, root):
         active = [entry["name"].split("::")[-1] for entry in systems if "Preconditioner" in entry["name"]]
         expected = "FEMMASPreconditioner" if directory.name.endswith("_mas") else "FEMDiagPreconditioner"
         assert active == [expected], active
+        predicted = any(entry["name"].endswith("::PyrrhaVelocityPrediction") for entry in systems)
+        assert predicted == directory.name.startswith("predicted_"), directory.name
         (directory/"input").rename(directory/"archived")
         subprocess.run([args.core,"verify",str(result)],check=True)
         data = (directory/"output/positions.bin").read_bytes()
@@ -226,6 +253,9 @@ def run_worker(args, root):
     assert abs(values["mixed"][0]-values["ordinary"][0]) < .0005
     assert 0.045 < values["moving"][0] < 0.061
     assert 0.045 < values["rough_mas"][0] < 0.061
+    if not stock:
+        assert 0.045 < values["predicted_rough_mas"][0] < 0.061
+        assert 0.018999 < values["predicted_shelf"][1] < 0.020
     assert abs(values["slick"][0]) < 0.001 and 0.045 < values["rough"][0] < 0.061
 
 

@@ -236,6 +236,9 @@ Runtime simulate(const fs::path& modules, const fs::path& workspace,
     }
     if(prestress)
         constitution::FiniteElementExternalForce().apply_to(mesh, Vector3::Zero(), true);
+    // Mark only the sheet. The CUDA predictor sweeps all FEM geometry together.
+    if(environment.velocityPrediction)
+        mesh.meta().create<IndexT>("pyrrha/velocity_prediction", 1);
     auto object = scene.objects().create("sheet");
     auto createSheet = [&] {
         if(sheet.reference.empty()) return object->geometries().create(mesh);
@@ -328,6 +331,9 @@ Runtime simulate(const fs::path& modules, const fs::path& workspace,
     world.init(scene);
     world.sync();
     checkState(world, engine, 0);
+    if(environment.velocityPrediction && !engine.frame_stats().value("supports_velocity_prediction", false))
+        throw std::runtime_error("Velocity prediction requires the Pyrrha CUDA backend. "
+                                 "Rebuild the SDK or disable velocity prediction.");
     std::optional<Startup> startup;
     std::optional<ContactLoads> reactions;
     if(environment.recordStartSteps > 0)
@@ -380,6 +386,8 @@ Runtime simulate(const fs::path& modules, const fs::path& workspace,
             || !stats.at("completed").get<bool>() || !stats.at("converged").get<bool>()
             || stats.at("hit_newton_limit").get<bool>() || stats.at("hit_line_search_limit").get<bool>())
             throw std::runtime_error("CUDA convergence failure: " + stats.dump());
+        timing.linearIterations += stats.at("linear_solver_iterations").get<std::uint64_t>();
+        timing.lineSearchTrials += stats.at("line_search_trials").get<std::uint64_t>();
         if((drive || prestress) && drivenStep != i)
             throw std::runtime_error("Sheet targets were not applied on this step.");
         readPoints(slot, xyz);

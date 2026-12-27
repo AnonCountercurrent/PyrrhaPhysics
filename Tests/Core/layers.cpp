@@ -53,6 +53,7 @@ fs::path write(const fs::path& root, const std::string& name, bool second, const
     if (change == "legacy") p.legacy = true;
     if (change == "gravity") p.gravityY = -9;
     if (change == "precond") p.preconditioner = Preconditioner::mas;
+    if (change == "prediction") p.velocityPrediction = true;
     if (change == "self") p.selfContact = false;
     if (change == "density") p.arealDensity = .25;
     if (change == "thickness") p.thickness = .002;
@@ -228,6 +229,7 @@ void invalid(const fs::path& root)
                                                          {"steps", "substeps"},
                                                          {"gravity", "gravity"},
                                                          {"precond", "preconditioner"},
+                                                         {"prediction", "velocity prediction"},
                                                          {"self", "self contact"},
                                                          {"density", "areal density"},
                                                          {"thickness", "thickness"},

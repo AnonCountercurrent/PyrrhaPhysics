@@ -62,6 +62,17 @@ def compare_large(executable, sdk, destination):
     error = max(abs(a - b) for a, b in zip(reference, candidate))
     print("Maximum coordinate difference (m)", error)
     assert error < 1e-5
+    cache = (sdk / "CMakeCache.txt").read_text(encoding="utf-8")
+    if "PYRRHA_STOCK_CUDA:BOOL=ON" in cache or "CMAKE_PROJECT_uipc_INCLUDE:" not in cache:
+        return
+    predicted = array("f", run(executable, sdk, destination, "predict").read_bytes())
+    assert len(predicted) == len(candidate) and all(math.isfinite(v) for v in predicted)
+    step = 183 * 181 * 3
+    # Both start cold. Independent GPU reductions can differ by a float ULP.
+    assert max(abs(a - b) for a, b in zip(candidate[:step], predicted[:step])) < 1e-6
+    error = max(abs(a - b) for a, b in zip(candidate, predicted))
+    print("Maximum prediction difference (m)", error)
+    assert error < 1e-4
 
 
 if __name__ == "__main__":

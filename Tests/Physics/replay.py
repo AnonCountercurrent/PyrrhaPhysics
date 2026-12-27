@@ -104,14 +104,15 @@ def sweep(exe, sdk, capture, root, cases):
         args = case.split(",")
         if len(args)==3:
             args.append("diag")
-        velocity, linear, minimum, method = args
-        if method not in ("diag", "mas"):
+        if len(args) not in (4, 5) or (len(args) == 5 and args[4] not in ("predict", "cold")):
+            raise ValueError("Expected tolerances, minimum iterations, method and optional cold or predict.")
+        if args[3] not in ("diag", "mas"):
             raise ValueError("Select diag or mas.")
         name = "case-{:02}".format(index)
         out = root/name
         log = root/(name+".log")
         with log.open("xb") as stream:
-            cmd = [exe, modules, target, out, velocity, linear, minimum, method]
+            cmd = [exe, modules, target, out, *args]
             code, duration, device = launch(cmd,env,stream,root/(name+"-device.csv"))
         info = dict(settings=case, input_hash=fingerprint, exit_code=code,
                     seconds=duration,shared_device_mib=device)
@@ -136,7 +137,7 @@ if __name__ == "__main__":
     cli.add_argument("sdk", type=Path)
     cli.add_argument("capture", type=Path)
     cli.add_argument("output", type=Path)
-    cli.add_argument("settings", nargs="+", help="velocity_tolerance,linear_tolerance,min_iterations[,diag|mas]")
+    cli.add_argument("settings", nargs="+", help="velocity_tolerance,linear_tolerance,min_iterations[,diag|mas[,cold|predict]]")
     args = cli.parse_args()
     sweep(args.executable.resolve(),args.sdk.resolve(),args.capture.resolve(),
           args.output.resolve(),args.settings)

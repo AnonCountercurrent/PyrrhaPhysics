@@ -51,7 +51,7 @@ A default build tests capture of a physical job without launching CUDA.
 ## CUDA linear solver build
 
 By default, the SDK build applies [UipcCuda.patch](../cmake/UipcCuda.patch)
-to three files copied from [libuipc v1.0.1](https://github.com/spiriMirror/libuipc/tree/94ada6c6bf6d8c496276aa2b3561d457eda4c64a).
+to five files copied from [libuipc v1.0.1](https://github.com/spiriMirror/libuipc/tree/94ada6c6bf6d8c496276aa2b3561d457eda4c64a).
 The patched files and device link stay under `build/uipc`. The source
 checkout stays clean. The copies retain the original headers and mark the
 changes. Keep the upstream [license](../Source/CPP/ThirdParty/libuipc/LICENSE)
@@ -71,6 +71,50 @@ diagonal pass. The small-system path, floating-point types, tolerances and
 iteration limits stay unchanged. Recheck all three assumptions and the
 device link when updating libuipc.
 
+### Velocity prediction
+
+Maya enables [velocity prediction](PhysicalJobs.md#velocity-prediction)
+by default for solves with at least 32,768 cloth vertices. Use **Always
+off** for captures intended for a stock CUDA build. The worker checks
+for backend support when a job requests prediction.
+
+Prediction changes the initial guess and can extrapolate slow Newton
+iterations. The first substep uses
+the ordinary initial guess without extrapolation. In later
+substeps, the CUDA backend extrapolates cloth and collider motion from
+the last accepted BDF1 velocity. From the third substep it also uses
+70% of the change in velocity, capped at 21% of the current speed.
+The [kernel](../Source/CPP/PyrrhaUipc/velocity_prediction.cuh) stores
+one previous velocity per vertex in the current world. Recovery resets
+the history. Predictions below the Newton velocity tolerance are skipped.
+For constrained meshes, the CUDA backend retrieves the Newton correction
+and clears pinned displacements before the swept tests and the line
+search. Unconstrained meshes retain the fused displacement path.
+
+Before moving, the backend bounds the step using active gaps and tests
+the swept trajectories for collisions. It applies the same CFL cap as
+the Newton line search. It accepts only a finite decrease in energy.
+After a rejected trial it restores positions, active contacts and energy.
+
+Starting with update 3, a Newton solve that still needs another iteration
+can extrapolate an extra displacement from its last two updates.
+The weight follows a damped version of the recurrence in
+[Wang's Chebyshev acceleration paper](https://wanghmin.github.io/publication/wang-2015-csi/Wang-2015-CSI.pdf).
+The fixed coefficient `0.96` is a tuning choice for this IPC solver.
+The extra displacement must pass the same swept collision and energy
+checks. A rejection clears momentum and leaves two ordinary updates
+before the next attempt. The extrapolation history is seeded anew
+within each substep. Its position buffer is allocated on demand.
+
+Every accepted extrapolation precedes a further Newton iteration.
+The solver keeps the original inertial target, friction history,
+substeps, stopping tolerances and iteration limits.
+A different starting point can still change local folds, especially
+around rapid changes in contact. Compare the actual shot before relying
+on an existing look.
+
+### Rebuild and verify
+
 Use a full SDK build once to pick up the changes. `-UseBuiltSdk` keeps the
 currently built backend. For an existing matching development build, the
 following commands reconfigure and link just the backend and its dependencies.
@@ -86,6 +130,7 @@ pwsh -NoProfile -File Tools/Build-Cuda.ps1 -UseBuiltSdk -Stage
 The `physics.large_pcg` test compares every coordinate over eight steps on
 a 183 by 181 sheet pinned along one edge. It runs both diagonal and MAS
 preconditioning in fresh processes with a linear tolerance of 1e-7.
+The patched build also exercises prediction on the same pinned mesh.
 For performance comparisons use the same capture twice, isolate forward
 time from setup and check for unusually long steps under GPU memory pressure.
 
@@ -134,6 +179,14 @@ example, for a MAS job with the current tolerances, run
 ```powershell
 python -B Tests/Physics/replay.py build/physics/Release/PyrrhaReplayProbe.exe build/uipc "<job directory>" "<new directory>" 0.005,1e-7,0,mas
 ```
+
+To compare both settings without editing a capture, pass
+`0.005,1e-7,0,mas,cold 0.005,1e-7,0,mas,predict` as the two setting
+groups in one invocation. Each case gets its own process and output.
+Check `linear_iterations` in `timings.csv` for total PCG iterations,
+`line_search_trials` for all trials including prediction,
+`total_iterations` in `summary.json` for Newton iterations and
+`change.json` for per-frame differences from a published reference.
 
 Use `seconds` in `summary.json` to compare process times, excluding Maya
 capture and publication. The `advance` and `checks` columns in `timings.csv`

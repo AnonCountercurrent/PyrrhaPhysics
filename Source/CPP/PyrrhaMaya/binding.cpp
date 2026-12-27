@@ -193,7 +193,8 @@ public:
 void* bindRestCommand() { return new BindRest; }
 void* setFixedVerticesCommand() { return new SetFixedVertices; }
 
-void readPhysics(Spec& spec, const Network& n, const Indices& topology)
+void readPhysics(Spec& spec, const Network& n, const Indices& topology,
+                 std::uint32_t peerVertices)
 {
     auto bound = MPlug(n.cloth, Cloth::restTopology).asString();
     if(!bound.length()) throw std::runtime_error("Bind the rest pose first.");
@@ -207,6 +208,16 @@ void readPhysics(Spec& spec, const Network& n, const Indices& topology)
     case 0: p.preconditioner = Preconditioner::diagonal; break;
     case 1: p.preconditioner = Preconditioner::mas; break;
     default: throw std::invalid_argument("Select a supported FEM preconditioner.");
+    }
+    // Resolve the shared mode before hashing. Only cloth in this solve counts.
+    switch(MPlug(n.solver, Solver::velocityPrediction).asShort())
+    {
+    case Solver::Off: p.velocityPrediction = false; break;
+    case Solver::On: p.velocityPrediction = true; break;
+    case Solver::Automatic:
+        p.velocityPrediction = std::uint64_t{spec.vertices} + peerVertices >= 32'768;
+        break;
+    default: throw std::invalid_argument("Select a supported velocity prediction mode.");
     }
     p.selfContact = MPlug(n.cloth, Cloth::selfContact).asBool();
     switch(MPlug(n.cloth, Cloth::initialization).asShort())

@@ -75,6 +75,7 @@ struct Physics
     Preconditioner preconditioner = Preconditioner::diagonal;
     bool legacy = false;         // read or reproduce schema 2..4 only
     Initialization initialization = Initialization::rest;
+    bool velocityPrediction = false;
 
     bool hasPrestress() const
     {

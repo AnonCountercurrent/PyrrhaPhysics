@@ -196,6 +196,7 @@ class JointDialog(QtWidgets.QDialog):
             self.report = data
             first, second = data["members"]
             method = "MAS" if data["preconditioner"] == "mas" else tr("对角")
+            method += " · " + tr("速度预测") + " " + (tr("开") if data.get("velocityPrediction") else tr("关"))
             summary = [
                 tr("{} – {} 帧   ·   {:g} fps   ·   {} 子步   ·   {}").format(
                     first["start"], first["end"], first["fps"], data["substeps"], method),

@@ -211,6 +211,8 @@ def validate_summary(path, doc, cloth_id, schema):
         fields = doc["physics"]["solver"]
         if not isinstance(fields, dict) or (schema == 6 and fields.get("femPreconditioner") != "mas"):
             raise ValueError("Invalid solver metadata")
+        if "velocityPrediction" in fields and fields["velocityPrediction"] is not True:
+            raise ValueError("Invalid velocity prediction setting")
         if schema == 5 and "femPreconditioner" in fields:
             raise ValueError("Unexpected solver metadata")
         if schema == 8:

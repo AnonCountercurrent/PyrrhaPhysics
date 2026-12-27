@@ -27,11 +27,16 @@ MStatus Solver::initialize()
     gravity = number.create("gravityY", "gry", MFnNumericData::kDouble, defaultGravityY);
     number.setConnectable(false);
     MFnEnumAttribute method;
+    velocityPrediction = method.create("velocityPrediction", "vpr", Automatic);
+    method.addField("Off", Off);
+    method.addField("On", On);
+    method.addField("Auto", Automatic);
+    method.setConnectable(false);
     preconditioner = method.create("femPreconditioner", "fpc", 0);
     method.addField("Diagonal", 0);
     method.addField("MAS", 1);
     method.setConnectable(false);
-    for(auto attr : {start, end, substeps, gravity, preconditioner})
+    for(auto attr : {start, end, substeps, gravity, preconditioner, velocityPrediction})
     {
         MStatus result = addAttribute(attr);
         if(!result) return result;

@@ -87,7 +87,8 @@ class Session
         if(!(message & mask)) return;
         auto attr = edited.attribute();
         if(!self.advancing || attr == Solver::gravity || attr == Solver::substeps
-           || attr == Solver::preconditioner || attr == Cloth::initialization
+           || attr == Solver::preconditioner || attr == Solver::velocityPrediction
+           || attr == Cloth::initialization
            || attr == Cloth::selfContact || attr == ColliderNode::selfContact
            || attr == ColliderNode::friction || attr == ColliderNode::enabled
            || attr == ColliderNode::radius || attr == ColliderNode::strength)
@@ -173,10 +174,7 @@ class Session
             throw std::runtime_error("Capture settings or project changed. Submit again.");
     }
 
-public:
-    std::atomic<bool> left{false};
-
-    void begin(const std::string& id, bool compare, bool physics, const MString& requested)
+    void prepare(const std::string& id, bool compare, const MString& requested)
     {
         if(id.empty() || id.size() > 80 ||
            id.find_first_not_of("0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_-")
@@ -188,11 +186,15 @@ public:
         spec = settings(nodes);
         spec.jobId = id;
         topology = meshIndices(inputMesh(nodes), spec.vertices);
+    }
+
+    void start(bool compare, bool physics, std::uint32_t peerVertices)
+    {
         std::vector<Indices> surfaces;
         DriveMap map;
         if(physics)
         {
-            readPhysics(spec, nodes, topology);
+            readPhysics(spec, nodes, topology, peerVertices);
             watch(materialFor(nodes.cloth));
             contacts = readColliders(spec, nodes);
             watchMembership();
@@ -225,13 +227,24 @@ public:
         for(auto& contact : contacts) watchInput(contact.node, contact.parent);
     }
 
-    void pairWith(const MString& other, const MString& id, bool compare)
+public:
+    std::atomic<bool> left{false};
+
+    void begin(const std::string& id, bool compare, bool physics, const MString& requested,
+               const MString& other, const MString& otherId)
     {
-        if(!spec.physics || !other.length() || (!compare && spec.jobId==id.asUTF8()))
+        prepare(id, compare, requested);
+        if(!other.length())
+            return start(compare, physics, 0);
+
+        if(!physics || (!compare && id == otherId.asUTF8()))
             throw std::runtime_error("Expected two distinct physical captures.");
-        peer=std::make_unique<Session>();
-        peer->restore=false;
-        peer->begin(id.asUTF8(),compare,true,other);
+        // Both counts must be known before either writer starts its input hash.
+        peer = std::make_unique<Session>();
+        peer->restore = false;
+        peer->prepare(otherId.asUTF8(), compare, other);
+        start(compare, true, peer->spec.vertices);
+        peer->start(compare, true, spec.vertices);
         const auto& second=peer->spec;
         if(nodes.solver!=peer->nodes.solver || spec.clothId==second.clothId ||
            root!=peer->root || spec.start!=second.start || spec.end!=second.end ||
@@ -349,8 +362,8 @@ public:
                 }
                 else if(flags.isFlagSet("-pj")) throw std::invalid_argument("Missing second garment.");
                 session = std::make_unique<Session>();
-                session->begin(id.asUTF8(), flags.isFlagSet("-c"), flags.isFlagSet("-p"), clothArgument(flags));
-                if(other.length()) session->pairWith(other,otherId,flags.isFlagSet("-c"));
+                session->begin(id.asUTF8(), flags.isFlagSet("-c"), flags.isFlagSet("-p"),
+                               clothArgument(flags), other, otherId);
             }
             else if(flags.isFlagSet("-a")) session.reset();
             else if(!session) throw std::runtime_error("No active capture.");

@@ -82,6 +82,13 @@ class Forces(Settings):
         self.method.setToolTip("共享的有限元预条件器。MAS 有时能加快求解，切换可能改变褶皱。")
         self.method.activated[int].connect(
             lambda: self.edit(self.solver, "solver", "femPreconditioner", self.method))
+        self.prediction = combo(minimum=5)
+        self.prediction.addItem("自动 · 大网格", 2)
+        self.prediction.addItem("始终开启", 1)
+        self.prediction.addItem("始终关闭", 0)
+        self.prediction.setToolTip("自动模式按本次解算的布料顶点数决定是否开启。合计至少 32,768 点时开启，不计碰撞体。求解组共享设置，预测可能改变局部褶皱。")
+        self.prediction.activated[int].connect(
+            lambda: self.edit(self.solver, "solver", "velocityPrediction", self.prediction))
         self.startup = combo(minimum=5)
         self.startup.addItem("常规", 0)
         self.startup.addItem("仅接触", 1)
@@ -99,7 +106,7 @@ class Forces(Settings):
         layout = QtWidgets.QVBoxLayout(self)
         layout.setContentsMargins(0,0,0,0)
         self.form = fields(self, ("重力 Y · m/s²", self.gravity), ("预条件器", self.method),
-                           ("起步方式", self.startup))
+                           ("速度预测", self.prediction), ("起步方式", self.startup))
         layout.addLayout(self.form)
         layout.addWidget(self.start_note)
         layout.addWidget(self.contact)
@@ -117,6 +124,7 @@ class Forces(Settings):
         self.ids = ids
         if not all(ids.values()):
             self.method.setCurrentIndex(-1)
+            self.prediction.setCurrentIndex(-1)
             self.startup.setCurrentIndex(-1)
             self.start_note.hide()
             self.gravity.clear()
@@ -124,6 +132,7 @@ class Forces(Settings):
             self.help.hide()
             return
         self.method.setCurrentIndex(self.method.findData(cmds.getAttr(self.solver+".femPreconditioner")))
+        self.prediction.setCurrentIndex(self.prediction.findData(cmds.getAttr(self.solver+".velocityPrediction")))
         mode = cmds.getAttr(self.cloth+".initialization")
         self.startup.setCurrentIndex(self.startup.findData(mode))
         self.start_note.setVisible(bool(mode))

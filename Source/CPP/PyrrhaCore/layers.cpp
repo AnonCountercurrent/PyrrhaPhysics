@@ -51,6 +51,7 @@ void compatible(const Job& a, const Job& b)
     match(left.substeps == right.substeps, "substeps");
     match(left.gravityY == right.gravityY, "gravity");
     match(left.preconditioner == right.preconditioner, "preconditioner");
+    match(left.velocityPrediction == right.velocityPrediction, "velocity prediction");
     check(left.selfContact && right.selfContact, prefix + "enable self contact on both garments");
     match(left.arealDensity == right.arealDensity, "areal density");
     match(left.thickness == right.thickness, "thickness");

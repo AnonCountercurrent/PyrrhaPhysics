@@ -2,7 +2,12 @@
 
 Use two fresh [physical captures](PhysicalJobs.md), one per garment. Keep
 the same timeline, frame rate, substeps, gravity, material parameters, FEM
-preconditioner and active collider samples. Enable self contact on both.
+preconditioner, velocity prediction setting and active collider samples.
+With [automatic velocity prediction](PhysicalJobs.md#velocity-prediction),
+Maya uses the combined cloth vertex count. For example, two garments
+with 16,384 vertices each enable prediction for both captures even
+though each garment alone would run without it.
+Enable self contact on both.
 The solver treats the two triangle blocks as a single disconnected mesh.
 Each block keeps its pins, soft channels and sampled targets. Shared moving
 surfaces enter the solve once. The minimum initial surface distance must

@@ -209,6 +209,15 @@ even if the live settings change. Older versions still play. An input
 check marks previous solver settings as stale because new captures also
 use a tighter linear solve tolerance. See [physical jobs](Docs/PhysicalJobs.md).
 
+**Simulation → Velocity prediction** defaults to **Auto · Large meshes**.
+Prediction runs when the solve includes at least 32,768 cloth vertices.
+A pair counts both garments together. Colliders do not count.
+Use **Always on** or **Always off** to override the default for the solver
+group. **Always off** restores the original solver path.
+Prediction requires the [patched CUDA build](Docs/CudaDevelopment.md#velocity-prediction)
+and can reduce iterations with the same substeps and tolerances. Local
+folds can move. Compare versions in **Cache** before choosing a take.
+
 One solver owns the shared range, substep count and colliders. Select a
 garment or use the Manager's selector to submit and inspect a specific cloth.
 By default each cloth runs independently. Use **Solve Pair…** for two garments. The physical materials

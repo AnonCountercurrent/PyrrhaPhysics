@@ -107,6 +107,7 @@ MString inspectStart(const Network& nodes, const Spec& spec, const Indices& topo
     if(!advisory) return {};
     nlohmann::json result = {{"selfContact", p.selfContact}, {"thicknessMm", p.thickness*1000},
                              {"count", report.conflicts.size()}, {"borderline", report.borderline}};
+    if(p.velocityPrediction) result["velocityPrediction"] = true;
     if(std::isfinite(report.minimum))
     {
         result["minimumMm"] = report.minimum*1000;

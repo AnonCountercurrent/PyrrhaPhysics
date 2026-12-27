@@ -9,7 +9,7 @@
 int wmain(int argc, wchar_t** argv)
 {
     using namespace pyrrha;
-    if(argc != 7 && argc != 8) return 1;
+    if(argc < 7 || argc > 9) return 1;
     try
     {
         const auto job = loadJob(fs::absolute(argv[2]));
@@ -19,10 +19,17 @@ int wmain(int argc, wchar_t** argv)
         experiment.velocityTolerance = std::stod(argv[4]);
         experiment.linearTolerance = std::stod(argv[5]);
         experiment.minimumIterations = std::stoi(argv[6]);
-        const std::wstring method = argc == 8 ? argv[7] : L"diag";
+        const std::wstring method = argc >= 8 ? argv[7] : L"diag";
         if(method == L"mas") experiment.preconditioner = Preconditioner::mas;
         else if(method == L"diag") experiment.preconditioner = Preconditioner::diagonal;
         else throw std::invalid_argument("Use diag or mas");
+        if(argc == 9)
+        {
+            const std::wstring start = argv[8];
+            if(start == L"predict") experiment.velocityPrediction = true;
+            else if(start == L"cold") experiment.velocityPrediction = false;
+            else throw std::invalid_argument("Use cold or predict");
+        }
         std::ofstream poses(root / "poses.bin", std::ios::binary);
         poses.exceptions(std::ios::failbit | std::ios::badbit);
         std::uint64_t count = 0;
@@ -35,9 +42,10 @@ int wmain(int argc, wchar_t** argv)
         poses.close();
         std::ofstream times(root/"timings.csv");
         times.exceptions(std::ios::badbit | std::ios::failbit);
-        times << "preflight,setup,advance,checks\n" << std::setprecision(10)
+        times << "preflight,setup,advance,checks,linear_iterations,line_search_trials\n" << std::setprecision(10)
               << timing.preflight << ',' << timing.engine.setup << ','
-              << timing.engine.advance << ',' << timing.checks << '\n';
+              << timing.engine.advance << ',' << timing.checks << ','
+              << timing.engine.linearIterations << ',' << timing.engine.lineSearchTrials << '\n';
         times.close();
         if(count != job.spec.frames()) throw std::runtime_error("Wrong frame count");
         return 0;

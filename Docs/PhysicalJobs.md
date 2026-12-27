@@ -25,6 +25,31 @@ Only participating colliders are sampled. Missing and extra stream
 descriptors are rejected. Every physical input needs a rest frame.
 Schemas 2 through 6 also require fixed vertices or soft targets.
 
+## Velocity prediction
+
+In Maya the shared `pyrSolver.velocityPrediction` enum defaults to
+**Auto · Large meshes** (`2`). It enables prediction at 32,768 or more
+cloth vertices in this solve. A pair uses the sum of both garments for
+both captures. Colliders and other garments are excluded. **Always off**
+(`0`) and **Always on** (`1`) override the count. Scenes without a saved
+value use Auto when opened with this plugin.
+
+Schemas 5, 6 and 8 store only the resolved setting. With prediction on,
+`physics.solver.velocityPrediction` must be the boolean `true`. With
+prediction off the key must be absent. The worker never infers the
+setting from job size. Existing jobs still replay with their recorded
+settings and published caches remain playable.
+
+The capture and comparison passes resolve the mode before computing
+input hashes. Switching modes preserves a match if the effective value
+stays the same. For a large garment, select **Always off** to match a
+previous capture made without prediction. Both members of a pair must
+use the same effective value.
+
+Use the [patched CUDA build](CudaDevelopment.md#cuda-linear-solver-build)
+for a job with prediction. Older workers reject the new field. The current
+worker checks backend support and fails explicitly if it is missing. Playback of published positions does not need CUDA.
+
 ## Schema 8
 
 Schema 8 uses the same streams, units, gravity, self-contact, friction and
@@ -126,7 +151,10 @@ to `PyrrhaReplayProbe.exe`, the libuipc build directory, a captured job
 directory, a new experiment directory and one or more setting groups.
 For example, `0.005,1e-7,0,mas` sets velocity tolerance, linear tolerance,
 minimum Newton iterations and FEM preconditioner. The replay tool defaults
-to diag if the fourth field is omitted. This override is specific to the probe. Each run uses a new process. The test writes raw poses
+to diag if the fourth field is omitted. The optional fifth field `cold`
+or `predict` overrides the captured prediction mode for this experiment.
+With four fields the probe keeps the captured mode. Each run uses a new
+process. The test writes raw poses
 and measurements only. It cannot mount or replace a published version.
 Use `Tests/Physics/reproducibility.py` to compare matching runs from two
 such experiments. With a separate NumPy installation,

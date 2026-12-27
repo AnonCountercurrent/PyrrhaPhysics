@@ -145,9 +145,11 @@ Json physicsInfo(const Physics& p)
         settings["solver"] = {{"integrator","bdf1"},
                               {"linearRelativeTolerance",linearTolerance},
                               {"velocityTolerance",velocityTolerance}};
-        // Diagonal jobs keep their exact schema 5 solver block and fingerprint.
+        // Omit optional settings when disabled to preserve existing fingerprints.
         if(p.preconditioner == Preconditioner::mas)
             settings["solver"]["femPreconditioner"] = "mas";
+        if(p.velocityPrediction)
+            settings["solver"]["velocityPrediction"] = true;
         if(p.initialization != Initialization::rest)
         {
             const char* mode = "contact-only";
@@ -193,9 +195,17 @@ Physics parsePhysics(const Json& block, int version)
             else if(mode == "contact-only") p.initialization = Initialization::contactOnly;
             else throw std::runtime_error("Unknown cloth initialization");
         }
-        if(version == 6 || (version == 8 && block.at("solver").contains("femPreconditioner")))
+        const auto& solver = block.at("solver");
+        if(solver.contains("velocityPrediction"))
         {
-            require(block.at("solver").at("femPreconditioner") == "mas",
+            const auto& prediction = solver.at("velocityPrediction");
+            require(prediction.is_boolean() && prediction.get<bool>(),
+                    "Expected velocityPrediction to be true or absent");
+            p.velocityPrediction = true;
+        }
+        if(version == 6 || (version == 8 && solver.contains("femPreconditioner")))
+        {
+            require(solver.at("femPreconditioner") == "mas",
                     "Unsupported FEM preconditioner for this schema");
             p.preconditioner = Preconditioner::mas;
         }
@@ -425,6 +435,7 @@ void Physics::validate(int start, std::uint32_t vertices) const
 {
     require(preconditioner == Preconditioner::diagonal || (!legacy && preconditioner == Preconditioner::mas),
             "Unsupported FEM preconditioner for this schema");
+    require(!legacy || !velocityPrediction, "Legacy settings do not support velocity prediction.");
     require(std::isfinite(gravityY), "Gravity must be finite.");
     require(!legacy || (gravityY == defaultGravityY && selfContact),
             "Legacy settings require default gravity and self contact.");

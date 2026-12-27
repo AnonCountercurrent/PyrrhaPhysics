@@ -87,6 +87,7 @@ struct Scene
                 throw std::runtime_error("Collider contact setting did not round trip.");
         if(checked.inputHash != job.inputHash || checked.spec.physics->legacy != spec.physics->legacy ||
            checked.spec.physics->initialization != spec.physics->initialization ||
+           checked.spec.physics->velocityPrediction != spec.physics->velocityPrediction ||
            checked.spec.physics->preconditioner != spec.physics->preconditioner)
             throw std::runtime_error("Capture did not round trip.");
         return checked;
@@ -123,6 +124,9 @@ void create(const fs::path& root)
     init.preconditioner = Preconditioner::mas;
     free.spec.jobId = "balanced_mas";
     free.write(root);
+    free.spec.jobId = "predicted_balanced_mas";
+    init.velocityPrediction = true;
+    free.write(root);
     init.colliders.clear();
     invalid(free.spec);
     init.initialization = Initialization::contactOnly;
@@ -131,12 +135,19 @@ void create(const fs::path& root)
     invalid(free.spec);
     Scene shelf("shelf",true,true,false);
     shelf.write(root);
+    shelf.spec.jobId = "predicted_shelf";
+    shelf.spec.physics->velocityPrediction = true;
+    shelf.write(root);
+    shelf.spec.physics->velocityPrediction = false;
     shelf.spec.jobId = "shelf_mas";
     shelf.spec.physics->preconditioner = Preconditioner::mas;
     shelf.write(root);
     shelf.spec.physics->legacy = true;
     invalid(shelf.spec);
     shelf.spec.physics->preconditioner = Preconditioner::diagonal;
+    shelf.spec.physics->velocityPrediction = true;
+    invalid(shelf.spec);
+    shelf.spec.physics->velocityPrediction = false;
     shelf.spec.jobId = "legacy";
     shelf.spec.physics->legacy = true;
     shelf.write(root);
@@ -195,6 +206,10 @@ void create(const fs::path& root)
     belt.spec.jobId = "rough_mas";
     p.preconditioner = Preconditioner::mas;
     belt.write(root);
+    belt.spec.jobId = "predicted_rough_mas";
+    p.velocityPrediction = true;
+    belt.write(root);
+    p.velocityPrediction = false;
     p.preconditioner = static_cast<Preconditioner>(9);
     invalid(belt.spec);
     p.preconditioner = Preconditioner::diagonal;

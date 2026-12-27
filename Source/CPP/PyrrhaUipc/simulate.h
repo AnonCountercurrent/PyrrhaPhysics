@@ -23,6 +23,7 @@ struct Environment
     int recordStartSteps = 0;
     std::string inputHash;
     FitProgress fitProgress;
+    bool velocityPrediction = false;
 };
 
 struct Sheet
@@ -67,6 +68,8 @@ struct Runtime
 {
     double setup = 0;
     double advance = 0;
+    std::uint64_t linearIterations = 0;
+    std::uint64_t lineSearchTrials = 0;
 };
 
 // One engine and one world per independent worker job. All positions are in metres.

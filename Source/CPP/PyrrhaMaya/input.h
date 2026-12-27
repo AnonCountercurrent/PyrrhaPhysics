@@ -35,7 +35,8 @@ Indices meshIndices(const MObject& data, std::uint32_t& vertices);
 MObject inputMesh(const Network& nodes);
 fs::path projectRoot();
 
-void readPhysics(Spec& spec, const Network& n, const Indices& topology);
+void readPhysics(Spec& spec, const Network& n, const Indices& topology,
+                 std::uint32_t peerVertices = 0);
 MObject materialFor(const MObject& cloth);
 void readMaterial(Physics& physics, const MObject& cloth);
 MSyntax materialSyntax();

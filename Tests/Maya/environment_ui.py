@@ -1,4 +1,6 @@
 """Exercise static controls, version comparison and recorded versus live settings."""
+import csv
+
 from maya import cmds
 from fixture import only
 from physical import grid, prepare
@@ -129,6 +131,19 @@ def checks(root, log):
     cmds.redo()
     yield 490
     assert forces.method.currentData() == 1
+    prediction = forces.prediction
+    assert prediction.currentData() == 2
+    view.check_button.click()
+    assert "速度预测 关" in view.check_label.text()
+    prediction.setCurrentIndex(prediction.findData(1))
+    prediction.activated[int].emit(prediction.currentIndex())
+    assert cmds.getAttr(solver+".velocityPrediction") == 1
+    cmds.undo()
+    yield 490
+    assert prediction.currentData() == 2
+    cmds.redo()
+    yield 490
+    assert prediction.currentData() == 1
     edit(forces.gravity, "NaN")
     assert forces.note.isVisible() and cmds.getAttr(solver+".gravityY") == -9.81
     edit(forces.gravity, "-4.905")
@@ -141,7 +156,7 @@ def checks(root, log):
     yield 500
     assert not forces.contact.isChecked() and forces.help.isVisible()
     view.check_button.click()
-    assert "MAS" in view.check_label.text()
+    assert "MAS" in view.check_label.text() and "速度预测 开" in view.check_label.text()
     assert "1 / 2" in view.check_label.text() and "-4.905" in view.check_label.text(), view.check_label.text()
     yield 280
     assert view.grab().save(str(root/"28-forces.png"))
@@ -153,6 +168,9 @@ def checks(root, log):
     while task.active:
         yield 75
     assert task.phase == "complete", task.message
+    with (task.directory / "steps.csv").open(newline="") as table:
+        steps = list(csv.DictReader(table))
+    assert len(steps) == 28 and all(float(row["fixed_error_m"]) == 0 for row in steps)
     assert forces.isEnabled() and panel.isEnabled()
     view.tabs.setCurrentIndex(view.CACHE)
     versions = view.versions
@@ -172,6 +190,13 @@ def checks(root, log):
 
     yield from compare("已核对")
     assert "MAS" in versions.items.item(0).text()
+    assert "速度预测" in versions.items.item(0).text()
+    cmds.setAttr(solver+".velocityPrediction",0)
+    yield 460
+    yield from compare("已过期")
+    cmds.setAttr(solver+".velocityPrediction",1)
+    yield 460
+    yield from compare("已核对")
     cmds.setAttr(solver+".femPreconditioner",0)
     yield 460
     yield from compare("已过期")

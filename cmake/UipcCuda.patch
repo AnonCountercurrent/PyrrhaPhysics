@@ -146,3 +146,176 @@
      {
          const int build_blocks =
              (m_total_map_nodes + MAS_RESTRICT_BLOCKSIZE - 1) / MAS_RESTRICT_BLOCKSIZE;
+--- a/engine/advance_ipc.cu
++++ b/engine/advance_ipc.cu
+@@ -1,3 +1,4 @@
++// Modified by PyrrhaPhysics for optional velocity prediction and Newton acceleration.
+ /*
+  * NVIDIA contributions: line-search reuse integration for trajectory bounds
+  * and active-contact count readback; reuse of trajectory candidates, the
+@@ -33,6 +34,7 @@
+  */
+
+ #include <sim_engine.h>
++#include "pyrrha_velocity_prediction.cuh"
+ #include <uipc/common/range.h>
+ #include <global_geometry/global_vertex_manager.h>
+ #include <global_geometry/global_simplicial_surface_manager.h>
+@@ -466,6 +468,91 @@
+             // a detecting iteration (the accepted position lies on that
+             // segment), growing by the accepted step of every reusing one.
+             Float candidate_drift = 0.0;
++
++            // Predictive trials share the same swept collision and energy
++            // checks. Keep the original inertial targets, friction history,
++            // Newton convergence tests and iteration budget.
++            auto* predictor = find<PyrrhaVelocityPrediction>();
++            // Inexact MAS solves can leave a small correction at a pin.
++            // The fast deferred retrieval bypasses the FEM axis masks.
++            // For pinned predictions, retrieve first and project before
++            // both the swept collision checks and the actual position step.
++            bool project_pins = false;
++            if(predictor && m_finite_element_method)
++            {
++                const auto& fem  = *m_finite_element_method;
++                const auto& pins = fem.m_impl.h_vertex_is_fixed;
++                project_pins = fem.fixed_dofs().size()
++                               || std::any_of(pins.begin(), pins.end(), [](IndexT p) { return p != 0; });
++            }
++
++            const bool predict = predictor && m_current_frame > 1 && m_finite_element_method
++                                 && m_finite_element_method->dxs().size() && !m_affine_body_dynamics
++                                 && !m_global_diff_sim_manager && m_global_trajectory_filter
++                                 && m_line_searcher->max_iter() && !m_dump_surface->view()[0];
++            bool prediction_bvh_ready = false;
++            auto try_prediction = [&]() -> bool
++            {
++                // At the frame start there is no accepted energy yet.
++                // Inside Newton the last trial has just been accepted.
++                const bool first = !has_trial_energy;
++                cuda_tool::CopyBatch copies;
++                m_global_vertex_manager->collect_vertex_displacements(copies);
++                m_line_searcher->record_start_point(copies);
++                m_global_vertex_manager->record_start_point(copies);
++                copies.launch();
++
++                if(first)
++                {
++                    const Float motion = m_global_vertex_manager->compute_axis_max_displacement();
++                    const Float dt = world().scene().config().find<Float>("dt")->view()[0];
++                    if(!(motion > dt * m_newton_velocity_tol->view()[0]) || !std::isfinite(motion))
++                        return false;
++                }
++
++                Float step = feasible_step(1.0);
++                if(!(step > 0.0 && step <= 1.0))
++                    return false;
++                detect_trajectory_candidates(step, !first || !reused_active_set);
++                prediction_bvh_ready = true;
++                candidate_drift       = 0.0;
++                step = filter_toi(step);
++                if(ccd_alpha < 1.0)
++                    step = cfl_condition(step);
++
++                if(!(step > 0.0 && step <= 1.0))
++                    return false;
++
++                const Float initial = first ? m_line_searcher->compute_energy(true) : trial_energy;
++                if(!std::isfinite(initial))
++                    return false;
++                ++m_frame_line_search_trials;
++                step_to_trial(step, true);
++                trial_energy = m_line_searcher->compute_energy(false);
++                const bool accepted = std::isfinite(trial_energy) && trial_energy < initial;
++                if(!accepted)
++                {
++                    // Restore positions, active contacts and their energies together.
++                    step_to_trial(0.0, false);
++                    trial_energy = m_line_searcher->compute_energy(false);
++                }
++                trial_energy_substep_ratio = substep_ratio();
++                has_trial_energy           = true;
++                return accepted;
++            };
++
++            PyrrhaVelocityPrediction::Extrapolation extrapolation;
++            if(predict)
++            {
++                auto& fem = *m_finite_element_method;
++                const Float dt = world().scene().config().find<Float>("dt")->view()[0];
++                m_newton_iter = 0;
++                compute_animation_substep_ratio(0);
++                m_state = SimEngineState::LineSearch;
++                predictor->predict(m_current_frame, dt, fem.m_impl.dxs.view(), fem);
++                try_prediction();
++            }
++
+             for(; newton_iter < newton_max_iter; ++newton_iter)
+             {
+                 Timer timer{"Newton Iteration"};
+@@ -505,7 +592,12 @@
+                     Timer timer{"Solve Global Linear System"};
+                     // the ABD and FEM steps are retrieved by the
+                     // displacement collection below (one kernel each)
+-                    m_global_linear_system->solve(true);
++                    m_global_linear_system->solve(!project_pins);
++                    if(project_pins)
++                    {
++                        auto& fem = *m_finite_element_method;
++                        predictor->project_pins(fem.m_impl.dxs.view(), fem.is_fixed());
++                    }
+                 }
+
+
+@@ -555,7 +647,7 @@
+                     // The trajectory BVH keeps the topology of the frame start
+                     // and is refitted: iteration 0 requests the rebuild when
+                     // the frame start skipped the DCD pass (see the filter).
+-                    bool rebuild_bvh = newton_iter == 0 && reused_active_set;
++                    bool rebuild_bvh = newton_iter == 0 && reused_active_set && !prediction_bvh_ready;
+
+                     // Stiff-GIPC design: cap the step with the feasible step
+                     // over the active contact set first, then generate the
+@@ -756,6 +848,27 @@
+                         m_frame_converged = true;
+                         break;
+                     }
++
++                    // Momentum only follows unconverged Newton updates.
++                    // Reserve at least one further Newton iteration.
++                    if(predict && newton_iter + 1 >= extrapolation.next
++                       && newton_iter + 1 < newton_max_iter)
++                    {
++                        // A hard iteration floor can keep a converged
++                        // solve in this loop. Discard its history too.
++                        if(converged || line_search_iter == max_trials)
++                            extrapolation.restart(newton_iter);
++                        else
++                        {
++                            auto& fem = *m_finite_element_method;
++                            const Float weight = newton_iter >= extrapolation.next ?
++                                                     extrapolation.advance() : 0.0;
++                            predictor->extrapolate(fem.m_impl.dxs.view(),
++                                                   fem.m_impl.x_temps.cview(), fem, weight);
++                            if(weight > 0.0 && !try_prediction())
++                                extrapolation.restart(newton_iter);
++                        }
++                    }
+                 }
+             }
+
+--- a/engine/sim_engine.cu
++++ b/engine/sim_engine.cu
+@@ -1,3 +1,4 @@
++// Modified by PyrrhaPhysics to report velocity prediction support.
+ /*
+  * NVIDIA contributions: frame statistics of active-set and
+  * trajectory-candidate reuse.
+@@ -199,6 +200,7 @@
+     Json stats              = Json::object();
+     stats["schema_version"] = 1;
+     stats["backend"]        = "cuda";
++    stats["supports_velocity_prediction"] = true;
+     stats["frame"]          = m_current_frame;
+     stats["pipeline"] = m_pipeline_type == PipelineType::Basic ? "ipc" : "al-ipc";
+     stats["completed"]                = m_frame_completed;

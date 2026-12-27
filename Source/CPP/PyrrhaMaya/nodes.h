@@ -10,7 +10,8 @@ struct Solver final : MPxNode
 {
     inline static const MTypeId id{0x0007a510};
     inline static constexpr auto name = "pyrSolver";
-    inline static MObject start, end, substeps, gravity, preconditioner;
+    enum Prediction : short { Off = 0, On = 1, Automatic = 2 };
+    inline static MObject start, end, substeps, gravity, preconditioner, velocityPrediction;
     static void* create() { return new Solver; }
     static MStatus initialize();
 };

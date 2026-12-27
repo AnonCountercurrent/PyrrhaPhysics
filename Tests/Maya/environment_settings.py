@@ -42,10 +42,12 @@ def test(project):
     internal = node+".selfContact"
     assert cmds.getAttr(internal) and cmds.getAttr(contact)
     method = solver+".femPreconditioner"
+    prediction = solver+".velocityPrediction"
+    assert cmds.getAttr(prediction) == 2  # Auto, below the cloth vertex threshold
     startup = cloth+".initialization"
     assert cmds.getAttr(startup) == 0
     assert cmds.getAttr(method) == 0
-    for plug in (gravity, contact, friction, enabled, method, startup, internal):
+    for plug in (gravity, contact, friction, enabled, method, prediction, startup, internal):
         name, attr = plug.split(".")
         assert not cmds.attributeQuery(attr, node=name, connectable=True)
         assert not cmds.getAttr(plug, keyable=True)
@@ -54,6 +56,7 @@ def test(project):
     props = initial["physics"]
     assert props["gravityY"] == -9.81 and props["selfContact"] is True
     assert props["solver"]["linearRelativeTolerance"] == 1e-7
+    assert "velocityPrediction" not in props["solver"]
     assert props["colliders"][0]["friction"] == 0.35
     assert scene.colliders(active_only=True) == [node]
     original = initial["inputHash"]
@@ -64,7 +67,8 @@ def test(project):
     assert alternate["colliders"][0]["selfContact"] is False and alternate["selfContact"] is True
     cmds.setAttr(internal, True)
     assert record() == original
-    for attr, new in ((friction, 0), (internal, False), (gravity, 0), (contact, False), (enabled, False), (method, 1), (startup, 2)):
+    for attr, new in ((friction, 0), (internal, False), (gravity, 0), (contact, False), (enabled, False),
+                      (method, 1), (prediction, 1), (startup, 2)):
         start()
         cmds.setAttr(attr, new)
         expect_error(lambda: cmds.pyrCapture(sample=True))
@@ -111,7 +115,9 @@ def test(project):
     cmds.setAttr(startup,1)
     expect_error(lambda: cmds.pyrValidate(physics=True))
     cmds.setAttr(startup,2)
+    cmds.setAttr(prediction, 1)
     balanced = record("balanced")
+    assert balanced["physics"]["solver"]["velocityPrediction"] is True
     assert balanced["schemaVersion"] == 8 and balanced["inputHash"] != doc["inputHash"]
     assert balanced["physics"]["initialization"] == "sag-free-v2"
     for ext, kind in (("ma","mayaAscii"), ("mb","mayaBinary")):
@@ -120,10 +126,11 @@ def test(project):
         cmds.file(save=True, force=True, type=kind)
         cmds.file(new=True, force=True)
         cmds.file(path, open=True, force=True)
-        assert cmds.getAttr(method) == 1
+        assert cmds.getAttr(method) == 1 and cmds.getAttr(prediction) == 1
         assert scene.colliders(active_only=True) == [node]
         assert cmds.getAttr(startup) == 2
         assert len(scene.colliders()) == 2 and record() == balanced["inputHash"]
+    cmds.setAttr(prediction, 0)
     cmds.setAttr(startup,0)
     assert record() == doc["inputHash"]
     cmds.currentTime(1)
@@ -140,8 +147,10 @@ def test(project):
     assert second_doc["physics"]["selfContact"] is True
     assert second_doc["physics"]["gravityY"] == -4.905
     assert second_doc["physics"]["colliders"] == doc["physics"]["colliders"]
-    cmds.setAttr(gravity, 0)
-    assert record(cloth=cloth) != first and record(cloth=second) != second_doc["inputHash"]
+    for plug, value in ((prediction, 1), (gravity, 0)):
+        cmds.setAttr(plug, value)
+        assert record(cloth=cloth) != first and record(cloth=second) != second_doc["inputHash"]
+        cmds.undo()
 
 
 def gpu(project):

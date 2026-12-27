@@ -45,7 +45,12 @@ struct Garment
         s = settings(nodes);
         s.jobId = s.clothId;
         job.triangles = meshIndices(inputMesh(nodes), s.vertices);
-        readPhysics(s, nodes, job.triangles);
+    }
+
+    void readSettings(std::uint32_t peerVertices)
+    {
+        auto& s = job.spec;
+        readPhysics(s, nodes, job.triangles, peerVertices);
         for (auto& c : readColliders(s, nodes))
         {
             colliders.push_back(c.node);
@@ -127,6 +132,8 @@ class Inspect final : public MPxCommand
             check(flags.getCommandArgument(0, first), "Read first garment");
             check(flags.getCommandArgument(1, second), "Read second garment");
             Garment a(first), b(second);
+            a.readSettings(b.job.spec.vertices);
+            b.readSettings(a.job.spec.vertices);
             std::vector<Positions> targets;
             const auto& spec = a.job.spec;
             const MTime frame(spec.start, MTime::uiUnit());
@@ -164,6 +171,7 @@ class Inspect final : public MPxCommand
                 {"substeps", p.substeps},
                 {"colliders", p.colliders.size()},
                 {"preconditioner", p.preconditioner == Preconditioner::mas ? "mas" : "diagonal"}};
+            if(p.velocityPrediction) report["velocityPrediction"] = true;
             setResult(utf8(report.dump()));
             return MS::kSuccess;
         }

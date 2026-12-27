@@ -22,6 +22,7 @@ physics::Environment settings(const Job& job)
     options.gravityY = p.gravityY;
     options.selfContact = p.selfContact;
     options.preconditioner = p.preconditioner;
+    options.velocityPrediction = p.velocityPrediction;
     options.sagFree = p.hasPrestress();
     options.laggedMembrane = p.initialization == Initialization::laggedSagFree;
     options.animatedColliderStrainRate = p.animatedColliderStrainRate();
