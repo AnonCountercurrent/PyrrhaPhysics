@@ -16,13 +16,8 @@ function(pyrrha_tune_cuda)
     set(out "${CMAKE_BINARY_DIR}/pyrrha-cuda")
     set(patch "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/UipcCuda.patch")
     set(fem finite_element/fem_linear_subsystem.cu
-            finite_element/mas_preconditioner_engine.cu
-            finite_element/fem_mas_preconditioner.cu)
-    set(mas_header finite_element/mas_preconditioner_engine.h)
-    set(linear_system linear_system/global_linear_system.cu
-                      linear_system/linear_fused_pcg.cu)
-    option(PYRRHA_WEIGHTED_MAS "Weight coarse corrections for large FEM systems" ON)
-    configure_file("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/UipcMas.cuh.in" "${out}/UipcMas.cuh" @ONLY)
+            finite_element/mas_preconditioner_engine.cu)
+    set(linear_system linear_system/global_linear_system.cu)
 
     # Work on disposable copies. Keep both the submodule and the generated
     # compile inputs unchanged when reconfiguring an up-to-date checkout.
@@ -30,7 +25,7 @@ function(pyrrha_tune_cuda)
     file(MAKE_DIRECTORY "${out}/apply")
     file(CONFIGURE OUTPUT "${out}/changes.patch" CONTENT "@diff@" @ONLY NEWLINE_STYLE LF)
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${patch}")
-    foreach(file IN LISTS fem linear_system mas_header)
+    foreach(file IN LISTS fem linear_system)
         set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${root}/${file}")
         file(READ "${root}/${file}" contents)
         file(CONFIGURE OUTPUT "${out}/apply/${file}" CONTENT "@contents@" @ONLY NEWLINE_STYLE LF)
@@ -41,7 +36,6 @@ function(pyrrha_tune_cuda)
         WORKING_DIRECTORY "${out}/apply"
         COMMAND_ERROR_IS_FATAL ANY)
 
-    configure_file("${out}/apply/${mas_header}" "${out}/${mas_header}" COPYONLY)
     foreach(group IN ITEMS fem linear_system)
         set(target "cuda_${group}_objects")
         get_target_property(sources "${target}" SOURCES)

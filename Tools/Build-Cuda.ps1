@@ -6,7 +6,6 @@ param(
     [switch]$PrepareOnly,
     [switch]$UseBuiltSdk,
     [switch]$StockCuda,
-    [switch]$UnweightedMas,
     [switch]$Stage
 )
 
@@ -29,11 +28,8 @@ function Invoke-PyrrhaBuildTool {
 if ((git -C $source rev-parse HEAD) -ne '94ada6c6bf6d8c496276aa2b3561d457eda4c64a') {
     throw 'Initialize the pinned libuipc submodule first.'
 }
-if ($StockCuda -and $UnweightedMas) {
-    throw 'Choose either StockCuda or UnweightedMas.'
-}
-if ($UseBuiltSdk -and ($StockCuda -or $UnweightedMas)) {
-    throw 'Changing CUDA solver options requires configuring the SDK. Omit UseBuiltSdk.'
+if ($UseBuiltSdk -and $StockCuda) {
+    throw 'StockCuda requires configuring the SDK. Omit UseBuiltSdk.'
 }
 if (-not $UseBuiltSdk) {
     if ((git -C $vcpkg rev-parse HEAD) -ne $baseline -or
@@ -69,7 +65,6 @@ if (-not $UseBuiltSdk) {
     Invoke-PyrrhaBuildTool cmake @('-S', $source, '-B', $native, '-G', 'Visual Studio 17 2022',
         '-A', 'x64', "-DCMAKE_PROJECT_uipc_INCLUDE:FILEPATH=$root/cmake/UipcCuda.cmake",
         "-DPYRRHA_STOCK_CUDA:BOOL=$($StockCuda.IsPresent)",
-        "-DPYRRHA_WEIGHTED_MAS:BOOL=$(-not $UnweightedMas.IsPresent)",
         "-DCMAKE_TOOLCHAIN_FILE=$vcpkg/scripts/buildsystems/vcpkg.cmake",
         "-DCMAKE_INSTALL_PREFIX=$root/build/uipc-sdk", "-DUIPC_CUDA_ARCHITECTURES=$Architecture",
         '-DUIPC_BUILD_TESTS=OFF', '-DUIPC_BUILD_BENCHMARKS=OFF', '-DUIPC_BUILD_EXAMPLES=OFF',
