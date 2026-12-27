@@ -1,8 +1,10 @@
 #include "constraints.h"
 #include "nodes.h"
+#include "wrap_node.h"
 #include "scene.h"
 
 #include <maya/MFnPointArrayData.h>
+#include <maya/MFnMesh.h>
 #include <maya/MFnDagNode.h>
 #include <maya/MItDependencyGraph.h>
 #include <maya/MItDependencyNodes.h>
@@ -55,16 +57,27 @@ MMatrix constraintTarget(DriveChannel& info, Binding& binding)
     const auto type = MPlug(node, Constraint::kind).asShort();
     info.bindFrame = MPlug(node, Constraint::bindFrame).asDouble();
     auto mesh = MPlug(node, Constraint::targetMesh).source();
-    if(type == Constraint::Goal)
+    if(type == Constraint::Goal || type == Constraint::Surface)
     {
         if(mesh.isNull() || source.isNull())
-            throw std::runtime_error("Pick one independent target mesh.");
-        info.kind = "goal";
+            throw std::runtime_error(type == Constraint::Surface ? "Pick an independent surface mesh."
+                                                                 : "Pick one independent target mesh.");
+        if(type == Constraint::Surface)
+        {
+            info.kind = "surface";
+            auto& surface = binding.surface.emplace();
+            surface.radius = info.slideRadius = 0.001 * MPlug(node, Constraint::slideRadius).asDouble();
+            surface.offset = 0.001 * MPlug(node, Constraint::surfaceOffset).asDouble();
+            if(!(surface.radius >= 0 && surface.radius <= 1000 && std::abs(surface.offset) <= 1000))
+                throw std::runtime_error("Invalid surface slide radius or normal offset.");
+        }
+        else info.kind = "goal";
         binding.mesh = independentMesh(mesh.node());
         binding.target = MFnDagNode(binding.mesh).parent(0);
         if(plug(binding.mesh, "outMesh") != mesh || targetSource(binding.target) != source ||
            MPlug(node, Constraint::targetId).asString() != MFnDependencyNode(binding.mesh).uuid().asString())
-            throw std::runtime_error("Goal connections changed. Pick one independent target mesh.");
+            throw std::runtime_error(type == Constraint::Surface ? "Pick the surface again to renew its binding."
+                                                                 : "Goal connections changed. Pick one independent target mesh.");
         return inverse;
     }
     if(!mesh.isNull()) throw std::runtime_error("Unexpected constraint target mesh.");
@@ -90,6 +103,28 @@ MMatrix constraintTarget(DriveChannel& info, Binding& binding)
     return inverse;
 }
 
+void resolveSurface(Binding& binding, unsigned count)
+{
+    auto& s = binding.surface.value();
+    auto node = binding.node;
+    auto target = MPlug(node, Constraint::targetMesh).asMObject();
+    s.triangles = meshIndices(target, s.vertices);
+    try
+    {
+        const auto packed = readWrapBinding(MPlug(node, Constraint::surfaceRecords).asMObject(),
+                               MPlug(node, Constraint::surfaceChecksum).asString(),
+                               utf8(topologyHash(s.vertices, s.triangles)),
+                               MPlug(node, Constraint::topology).asString());
+        if(packed.points.size() != count) throw std::runtime_error("Invalid vertex count");
+        s.anchors.reserve(binding.indices.size());
+        for(auto id : binding.indices) s.anchors.push_back(packed.points.at(id));
+    }
+    catch(const std::exception&)
+    {
+        throw std::runtime_error("Surface topology or binding changed. Pick the surface again.");
+    }
+}
+
 Positions goalPositions(const Binding& binding, const Indices& topology, unsigned count)
 {
     auto data = MPlug(binding.node, Constraint::targetMesh).asMObject();
@@ -104,6 +139,11 @@ namespace
 void resolveTarget(DriveChannel& info, Binding& binding, const Indices& topology, unsigned count)
 {
     const auto inverse = constraintTarget(info, binding);
+    if(binding.surface)
+    {
+        resolveSurface(binding, count);
+        return;
+    }
     if(!binding.mesh.isNull())
     {
         goalPositions(binding, topology, count);
@@ -182,17 +222,68 @@ std::vector<Binding> readDrives(Spec& spec, const Network& n, const Indices& top
     return result;
 }
 
+namespace
+{
+// For a small painted patch on a dense driver, transform just the vertices
+// read by its anchors. Include every channel sharing this mesh, even Goals.
+Positions sampleTarget(const std::vector<Binding>& bindings, const Binding& b,
+                       const MObject& data, unsigned count)
+{
+    const auto matrix = worldMatrix(MPlug(b.node, Constraint::target));
+    std::size_t work = 0;
+    for(const auto& other : bindings)
+        if(other.mesh == b.mesh) work += other.indices.size() * (other.surface ? 3 : 1);
+    if(work > count/16) return worldPoints(data, matrix);
+
+    MFnMesh mesh(data);
+    Positions points(3ull * count);
+    auto sample = [&](unsigned id) {
+        if(id >= count) throw std::runtime_error("Target topology changed during capture.");
+        MPoint point;
+        check(mesh.getPoint(id, point, MSpace::kObject), "Read animated target vertex");
+        point *= matrix;
+        for(unsigned k = 0; k < 3; ++k) points[3*id+k] = static_cast<float>(point[k] * 0.01);
+    };
+    for(const auto& other : bindings)
+    {
+        if(other.mesh != b.mesh) continue;
+        if(!other.surface)
+        {
+            for(auto id : other.indices) sample(id);
+            continue;
+        }
+        const auto& s = *other.surface;
+        for(const auto& a : s.anchors)
+            for(unsigned k = 0; k < 3; ++k)
+                sample(s.triangles.at(3ull * a.support.face + k));
+    }
+    return points;
+}
+}
+
 DriveSample sampleDrives(const std::vector<Binding>& bindings, const Positions& inputs,
                          const Indices& topology, unsigned vertices)
 {
     DriveSample sample;
-    std::size_t count = 0;
-    for(const auto& b : bindings) count += b.indices.size();
+    std::size_t count = 0, slides = 0;
+    for(const auto& b : bindings)
+    {
+        count += b.indices.size();
+        if(b.surface && b.surface->radius > 0) slides += b.indices.size();
+    }
+    sample.normals.reserve(3 * slides);
     sample.targets.reserve(3 * count);
     sample.strengths.reserve(bindings.size());
     // Reuse only inside this evaluation. Equal target IDs in a later substep
     // may refer to completely different deformed positions.
-    std::vector<std::pair<MObject, Positions>> sampled;
+    struct Sampled
+    {
+        MObject mesh;
+        Indices triangles;
+        std::uint32_t vertices = 0;
+        Positions points;
+    };
+    std::vector<Sampled> sampled;
     for(const auto& b : bindings)
     {
         try
@@ -204,10 +295,28 @@ DriveSample sampleDrives(const std::vector<Binding>& bindings, const Positions& 
                 if(!b.mesh.isNull())
                 {
                     auto found = std::find_if(sampled.begin(), sampled.end(),
-                                             [&](const auto& item) { return item.first == b.mesh; });
+                                             [&](const auto& item) { return item.mesh == b.mesh; });
                     if(found == sampled.end())
-                        points = &sampled.emplace_back(b.mesh, goalPositions(b, topology, vertices)).second;
-                    else points = &found->second;
+                    {
+                        auto& entry = sampled.emplace_back();
+                        entry.mesh = b.mesh;
+                        auto data = MPlug(b.node, Constraint::targetMesh).asMObject();
+                        entry.triangles = meshIndices(data, entry.vertices);
+                        entry.points = sampleTarget(bindings, b, data, entry.vertices);
+                        found = sampled.end() - 1;
+                    }
+                    if(b.surface)
+                    {
+                        const auto& s = *b.surface;
+                        if(found->vertices != s.vertices || found->triangles != s.triangles)
+                            throw std::runtime_error("Surface topology changed during capture.");
+                        sampleSurface({found->points, s.triangles}, s.anchors, s.offset, sample.targets,
+                                      s.radius > 0 ? &sample.normals : nullptr);
+                        continue;
+                    }
+                    if(found->vertices != vertices || found->triangles != topology)
+                        throw std::runtime_error("Goal topology must match the original cloth.");
+                    points = &found->points;
                 }
                 for(auto id : b.indices)
                     for(unsigned k = 0; k < 3; ++k)

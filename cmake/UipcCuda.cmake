@@ -16,6 +16,7 @@ function(pyrrha_tune_cuda)
     set(out "${CMAKE_BINARY_DIR}/pyrrha-cuda")
     set(patch "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/UipcCuda.patch")
     set(fem finite_element/constitutions/discrete_shell_bending.cu
+            finite_element/constraints/soft_position_constraint.cu
             finite_element/fem_linear_subsystem.cu
             finite_element/mas_preconditioner_engine.cu)
     set(linear_system linear_system/global_linear_system.cu)
@@ -25,6 +26,8 @@ function(pyrrha_tune_cuda)
 
     configure_file("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../Source/CPP/PyrrhaUipc/bend_memory.cuh"
                    "${out}/finite_element/constitutions/pyrrha_bend_memory.cuh" COPYONLY)
+    configure_file("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../Source/CPP/PyrrhaUipc/slide.cuh"
+                   "${out}/finite_element/constraints/pyrrha_slide.cuh" COPYONLY)
     # Work on disposable copies. Keep both the submodule and the generated
     # compile inputs unchanged when reconfiguring an up-to-date checkout.
     file(READ "${patch}" diff)

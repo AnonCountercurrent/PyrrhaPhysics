@@ -891,6 +891,30 @@ def constraint_steps(project):
     assert view.validate(), view.check_label.text()
     screenshot(view, "20-goal")
     log("Goal creation, target and keying OK")
+    different = grid(width=3, depth=4, name="DeformingSurface")
+    cmds.select(output() + ".vtx[6:10]")
+    panel.kind.setCurrentIndex(panel.kind.findData("surface"))
+    panel.create.click()
+    yield 450
+    attached = panel.node
+    assert cmds.getAttr(attached + ".constraintType", asString=True) == "Surface"
+    assert panel.pick.isVisible() and panel.surface.isVisible() and panel.inspect_bind.isHidden()
+    cmds.select(different)
+    yield 400
+    panel.pick.click()
+    yield 450
+    assert scene.target_for(attached) == "|DeformingSurface"
+    for edit, attr, value in ((panel.radius, "slideRadiusMm", 8), (panel.offset, "surfaceOffsetMm", -0.5)):
+        edit.setText(str(value))
+        edit.setModified(True)
+        edit.editingFinished.emit()
+        assert cmds.getAttr(attached + "." + attr) == value
+    assert view.validate(), view.check_label.text()
+    screenshot(view, "21-surface")
+    cmds.select(goal)
+    yield 450
+    assert panel.surface.isHidden()
+    log("Surface attachment, signed offset and slide radius OK")
     manager.close()
     yield 350
 

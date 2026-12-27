@@ -58,6 +58,46 @@ initial value. This is a limit on the stored angle change per hinge. The
 instantaneous pose can bend further. Like any mesh-based fold, the visible
 result depends on the resolution and orientation of the edges.
 
+## Surface attachment and sliding
+
+Create a `surface` constraint on the displayed cloth. Pick an independent
+triangle mesh with `pyrPickTarget`. It may also be a collider input. Picking
+samples that mesh at the creation frame. Each cloth vertex saves its nearest
+triangle, barycentric coordinates and offset in the oriented face frame.
+The search breaks exact distance ties by triangle index. The frame uses
+the same edge throughout animation. Repainting activates the original
+binding even for newly weighted vertices. Picking again replaces the records
+and is undoable. Triangle order must remain stable. Collapsed supports fail
+capture. Avoid binding between equally close, unrelated layers.
+
+At each substep the deformed triangle carries the anchor and its offset.
+`pyrConstraint.surfaceOffsetMm` adds a signed shift along the current face
+normal. Keep `slideRadiusMm` zero for a soft point goal. Above zero the
+allowed region is a disk with that radius in the local tangent plane.
+The spring uses distance to the disk, with free tangential travel inside
+and a radial restoring force beyond the rim. Other forces can pull the
+vertex past the rim. Disks coexist with point goals and with each other.
+Fixed vertices take priority. Key strength down to zero or use **Mute
+strength** to release a channel. Green links point to the anchor centres.
+Constraint display shows up to 32 representative rings per channel.
+
+The disk follows one triangle and can extend past its edges. It will not
+traverse a curved mesh or switch to the other side of a sleeve. Use a small
+radius relative to local curvature, and create a collider separately if
+the cloth must stay outside the target. For a moving collider the anchor
+tracks the artist's mesh, independently of any deflection of the contact
+proxy. Check both the gap and the measured target error.
+
+Schemas 5, 6 and 8 store centres in the usual drive stream. Only sliding
+channels include positive `slideRadiusMetres`. With any sliding points,
+`driveStreams.slideNormals` is required. It references float32 world unit
+normals in `input/slideNormals.bin` with shape [samples, sliding points, 3],
+in drive order, including muted samples. The stream participates in the
+input fingerprint. A joint job concatenates both sets in garment order.
+For sliding channels, `drives.csv` reports the distance to the disk so
+permitted tangential motion incurs no error. Positive radii require the
+[patched CUDA backend](CudaDevelopment.md#surface-sliding).
+
 ## Velocity prediction
 
 In Maya the shared `pyrSolver.velocityPrediction` enum defaults to

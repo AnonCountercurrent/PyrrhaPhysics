@@ -91,7 +91,7 @@ class Report(QtWidgets.QDialog):
             uid = value.identity
             if uid not in groups:
                 kind = {"follow":tr("动画跟随"),"grab":tr("抓取"),"pin":tr("固定"),"attach":tr("附着"),"goal":tr("目标形状"),
-                        "collider":tr("碰撞"),"startup":tr("起步指标")}.get(value.kind,value.kind)
+                        "surface":tr("表面附着"),"collider":tr("碰撞"),"startup":tr("起步指标")}.get(value.kind,value.kind)
                 title = "{} · {}".format(kind,self.targets.name(uid) or uid[:8])
                 group = QtWidgets.QTreeWidgetItem([title])
                 group.setToolTip(0,uid)

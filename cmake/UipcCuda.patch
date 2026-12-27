@@ -311,12 +311,13 @@
  /*
   * NVIDIA contributions: frame statistics of active-set and
   * trajectory-candidate reuse.
-@@ -199,6 +200,8 @@
+@@ -199,6 +200,9 @@
      Json stats              = Json::object();
      stats["schema_version"] = 1;
      stats["backend"]        = "cuda";
 +    stats["supports_velocity_prediction"] = true;
 +    stats["supports_bend_plasticity"] = true;
++    stats["supports_surface_slide"] = true;
      stats["frame"]          = m_current_frame;
      stats["pipeline"] = m_pipeline_type == PipelineType::Basic ? "ipc" : "al-ipc";
      stats["completed"]                = m_frame_completed;
@@ -411,3 +412,77 @@
 
          V_bars.resize(h_V_bars.size());
          V_bars.view().copy_from(h_V_bars.data());
+
+--- a/finite_element/constraints/soft_position_constraint.cu
++++ b/finite_element/constraints/soft_position_constraint.cu
+@@ -31,6 +31,7 @@
+ #include <uipc/builtin/attribute_name.h>
+ #include <cmath>
+ #include <set>
++#include "pyrrha_slide.cuh"
+
+ namespace uipc::backend::cuda
+ {
+@@ -169,6 +170,8 @@
+   public:
+     using FiniteElementConstraint::FiniteElementConstraint;
+
++    // PyrrhaPhysics: additional sparse tangent disks, independent of point targets.
++    SlidingTargets  slides;
+     vector<IndexT>  h_constrained_vertices;
+     vector<Vector3> h_aim_positions;
+     vector<Float>   h_strength_ratios;
+@@ -196,6 +199,7 @@
+         h_constrained_vertices.clear();
+         h_aim_positions.clear();
+         h_strength_ratios.clear();
++        slides.clear();
+
+         IndexT current_vertex_offset = 0;
+         info.for_each(
+@@ -205,6 +209,7 @@
+                 auto vertex_offset =
+                     sc.meta().find<IndexT>(builtin::backend_fem_vertex_offset);
+                 current_vertex_offset = vertex_offset->view().front();
++                slides.read(sc, current_vertex_offset);
+
+                 auto is_constrained = sc.vertices().find<IndexT>(builtin::is_constrained);
+                 auto aim_pos = sc.vertices().find<Vector3>(builtin::aim_position);
+@@ -228,6 +233,7 @@
+                 }
+             });
+
++        slides.upload();
+         constrained_vertices.resize(h_constrained_vertices.size());
+         constrained_vertices.view().copy_from(h_constrained_vertices.data());
+
+@@ -240,17 +246,18 @@
+
+     void do_report_extent(FiniteElementAnimator::ReportExtentInfo& info) override
+     {
+-        info.energy_count(constrained_vertices.size());
+-        info.gradient_count(constrained_vertices.size());
++        info.energy_count(constrained_vertices.size() + slides.size());
++        info.gradient_count(constrained_vertices.size() + slides.size());
+
+         if(info.gradient_only())
+             return;
+
+-        info.hessian_count(constrained_vertices.size());
++        info.hessian_count(constrained_vertices.size() + slides.size());
+     }
+
+     void do_compute_energy(FiniteElementAnimator::ComputeEnergyInfo& info) override
+     {
++        slides.energy(info, static_cast<IndexT>(constrained_vertices.size()));
+         auto k = SoftPositionConstraint_do_compute_energy_kernel;
+         int  n = (int)constrained_vertices.size();
+         if(n > 0)
+@@ -271,6 +278,7 @@
+
+     void do_compute_gradient_hessian(FiniteElementAnimator::ComputeGradientHessianInfo& info) override
+     {
++        slides.assemble(info, static_cast<IndexT>(constrained_vertices.size()));
+         int n = (int)constrained_vertices.size();
+         if(n > 0)
+         {

@@ -179,8 +179,12 @@ Json physicsInfo(const Physics& p)
     {
         settings["driveFrequencyRadPerSec"] = defaultDriveFrequency;
         for(const auto& d : p.drives)
-            settings["drives"].push_back({{"id", d.id}, {"kind", d.kind},
-                                           {"bindFrame", d.bindFrame}, {"pointCount", d.points}});
+        {
+            Json channel = {{"id", d.id}, {"kind", d.kind},
+                            {"bindFrame", d.bindFrame}, {"pointCount", d.points}};
+            if(d.slideRadius > 0) channel["slideRadiusMetres"] = d.slideRadius;
+            settings["drives"].push_back(std::move(channel));
+        }
     }
     return settings;
 }
@@ -288,6 +292,12 @@ Physics parsePhysics(const Json& block, int version)
             d.kind = item.at("kind").get<std::string>();
             d.bindFrame = item.at("bindFrame").get<double>();
             d.points = static_cast<std::uint32_t>(integer(item.at("pointCount")));
+            if(item.contains("slideRadiusMetres"))
+            {
+                const auto& r = item.at("slideRadiusMetres");
+                require(r.is_number() && r.get<double>() > 0, "Expected positive surface slide radius");
+                d.slideRadius = r.get<double>();
+            }
         }
     }
     require(physicsInfo(p) == block, "Unknown or unsupported physics settings");
@@ -369,12 +379,17 @@ Json driveInfo(const Spec& s)
     auto n = s.drivePoints();
     auto steps = s.stepSamples();
     auto channels = s.physics->drives.size();
-    return {{"indices", arrayInfo(driveIndexFile, "uint32", {n}, product(n, 4))},
+    Json streams = {
+            {"indices", arrayInfo(driveIndexFile, "uint32", {n}, product(n, 4))},
             {"weights", arrayInfo(weightFile, "float32", {n}, product(n, 4))},
             {"strengths", arrayInfo(strengthFile, "float32", {steps, channels},
                                     product(product(steps, channels), 4))},
             {"targets", arrayInfo(targetFile, "float32", {steps, n, 3},
                                   product(product(steps, n), 12))}};
+    if(auto count = s.slidePoints())
+        streams["slideNormals"] = arrayInfo(normalFile, "float32", {steps, count, 3},
+                                             product(product(steps, count), 12));
+    return streams;
 }
 
 void validateArray(const Json& value, const Json& expected)
@@ -498,8 +513,10 @@ void Physics::validate(int start, std::uint32_t vertices) const
         require(d.id > previousDrive && d.id.size() <= 128 &&
                 d.id.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")
                     == std::string::npos, "Order drives by valid unique identity");
-        require(d.kind == "follow" || d.kind == "pin" || d.kind == "attach" || d.kind == "grab" || d.kind == "goal",
-                "Unknown drive kind");
+        require(d.kind == "follow" || d.kind == "pin" || d.kind == "attach" || d.kind == "grab"
+                || d.kind == "goal" || (d.kind == "surface" && !legacy), "Unknown drive kind");
+        require(d.slideRadius >= 0 && d.slideRadius <= 1e3 &&
+                (d.slideRadius == 0 || d.kind == "surface"), "Invalid surface slide radius");
         if(d.kind == "follow")
         {
             require(!follow, "Only one input follow channel is allowed");

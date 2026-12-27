@@ -3,7 +3,7 @@ from maya import cmds, mel
 from maya.api import OpenMaya as om
 from PySide2 import QtCore, QtWidgets
 
-from . import paint, rebind, scene
+from . import environment, paint, rebind, scene
 from .appearance import role, section
 from .widgets import button, combo, description, fields, row
 from .i18n import tr
@@ -113,7 +113,7 @@ class Constraints(QtWidgets.QWidget):
         layout.addWidget(section("新建约束 · 先选顶点"))
         self.kind = combo(minimum=5)
         for label, key in (("Grab · 抓取", "grab"), ("Attach · 附着", "attach"), ("Pin · 弹性固定", "pin"),
-                           ("Goal · 目标形状", "goal")):
+                           ("Goal · 目标形状", "goal"), ("Surface · 表面附着", "surface")):
             self.kind.addItem(label, key)
         self.create = role(button("创建", self.create_constraint), "primary")
         layout.addLayout(row(self.kind, self.create))
@@ -130,6 +130,18 @@ class Constraints(QtWidgets.QWidget):
         self.pick = button("使用当前选择", self.pick_target)
         self.locate = button("定位目标", self.locate_target)
         layout.addLayout(row(self.pick, self.locate))
+        self.surface = QtWidgets.QWidget()
+        self.radius = environment.field()
+        self.radius.setToolTip("0 固定到锚点。正值允许在绑定三角面的切平面内滑动，越界时柔性拉回。")
+        self.offset = environment.field()
+        self.offset.setToolTip("保留绑定间距，再沿目标面的法线增加偏移。负值沿反方向。")
+        form = fields(self.surface, ("限滑半径 · mm", self.radius), ("法线偏移 · mm", self.offset))
+        form.setContentsMargins(0, 0, 0, 0)
+        self.surface.setLayout(form)
+        self.surface.hide()
+        layout.addWidget(self.surface)
+        self.radius.editingFinished.connect(lambda: self.edit_surface(self.radius, "slideRadiusMm", 0))
+        self.offset.editingFinished.connect(lambda: self.edit_surface(self.offset, "surfaceOffsetMm", -1e6))
         self.go_bind = button("到绑定帧", lambda: self.binding_action(rebind.locate))
         self.inspect_bind = button("检查绑定", lambda: self.binding_action(rebind.inspect))
         self.inspect_bind.setToolTip("比较当前布面与约束保存的位置。确认后才更新布点。")
@@ -219,6 +231,7 @@ class Constraints(QtWidgets.QWidget):
             self.go_bind.hide()
             self.inspect_bind.hide()
             self.pick.hide()
+            self.surface.hide()
             self.locate.hide()
             self.mute.hide()
             self.reset.hide()
@@ -240,7 +253,10 @@ class Constraints(QtWidgets.QWidget):
         self.locate.setVisible(needs_target)
         self.mute.setVisible(not follow)
         self.go_bind.setVisible(not follow and not goal)
-        self.inspect_bind.setVisible(not follow and not goal)
+        self.inspect_bind.setVisible(not follow and kind not in ("Goal", "Surface"))
+        self.surface.setVisible(kind == "Surface")
+        if kind == "Surface":
+            self.read_surface(True)
         self.reset.hide()
         label = tr("上游动画 · 按子步跟随")
         if not follow:
@@ -248,7 +264,9 @@ class Constraints(QtWidgets.QWidget):
             if needs_target:
                 target = scene.target_for(node)
                 self.locate.setEnabled(bool(target))
-                if goal:
+                if kind == "Surface":
+                    label += target or tr("请选择独立三角网格，允许不同拓扑。")
+                elif goal:
                     label = tr("按相同顶点编号跟随 · ") + (target or tr("请选择独立的同拓扑网格。"))
                 else:
                     label += target or tr("请选择手部控制器或 Locator，再拾取目标。")
@@ -287,10 +305,12 @@ class Constraints(QtWidgets.QWidget):
     def pick_target(self):
         try:
             selection = cmds.ls(selection=True, long=True) or []
-            goal = cmds.getAttr(self.node + ".constraintType", asString=True) == "Goal"
-            if goal and (len(selection) != 1 or "." in selection[0]):
-                raise RuntimeError(tr("请选择独立的同拓扑网格。"))
-            if not goal and (len(selection) != 1 or not cmds.objectType(selection[0], isAType="transform")):
+            kind = cmds.getAttr(self.node + ".constraintType", asString=True)
+            if kind in ("Goal", "Surface") and (len(selection) != 1 or "." in selection[0]):
+                raise RuntimeError(tr("请选择独立的同拓扑网格。") if kind == "Goal"
+                                   else tr("请选择独立三角网格，允许不同拓扑。"))
+            if kind not in ("Goal", "Surface") and (len(selection) != 1 or
+                                                    not cmds.objectType(selection[0], isAType="transform")):
                 raise RuntimeError(tr("只选一个控制器、关节或 Locator。"))
             cmds.undoInfo(openChunk=True, chunkName="Pick Pyrrha target")
             try:
@@ -299,9 +319,16 @@ class Constraints(QtWidgets.QWidget):
             finally:
                 cmds.undoInfo(closeChunk=True)
             self.refresh_manager(force=True)
-            self.message(tr("已连接目标形状。请检查权重和强度。") if goal else tr("已按绑定帧记录目标偏移。"))
+            if kind == "Surface":
+                self.message(tr("表面已绑定。半径为 0 时保持原来的附着位置。"))
+            else:
+                self.message(tr("已连接目标形状。请检查权重和强度。") if kind == "Goal" else tr("已按绑定帧记录目标偏移。"))
         except RuntimeError as exc:
-            self.error(exc)
+            if self.node and cmds.objExists(self.node) and "Pick one independent target mesh" in str(exc) and (
+                    cmds.getAttr(self.node + ".constraintType", asString=True) == "Surface"):
+                self.message(tr("请选择独立三角网格，允许不同拓扑。"))
+            else:
+                self.error(exc)
 
     def locate_target(self):
         target = scene.target_for(self.node)
@@ -323,9 +350,34 @@ class Constraints(QtWidgets.QWidget):
             self.error(exc)
         self.read_strength()
 
+    def read_surface(self, force=False):
+        for attr, edit in (("slideRadiusMm", self.radius), ("surfaceOffsetMm", self.offset)):
+            plug = self.node + "." + attr
+            edit.setEnabled(cmds.getAttr(plug, settable=True))
+            environment.populate(edit, cmds.getAttr(plug), force)
+
+    def edit_surface(self, edit, attr, minimum):
+        if not edit.isModified() or not edit.isEnabled() or self.surface.isHidden():
+            return
+        edit.setModified(False)
+        try:
+            value = float(edit.text())
+            if not minimum <= value <= 1e6:
+                raise ValueError()
+            environment.write(self.node, self.channel_id, attr, value)
+            self.message(tr("已更改施力设置，请核对旧缓存。"))
+        except ValueError:
+            self.message(tr("请填写 {:g} 到 {:g} 之间的数值。").format(minimum, 1e6))
+        except RuntimeError as exc:
+            self.error(exc)
+        if self.node and environment.identity(self.node) == self.channel_id:
+            self.read_surface(True)
+
     def read_strength(self):
         if not self.attribute or not cmds.objExists(self.attribute):
             return
+        if not self.surface.isHidden():
+            self.read_surface()
         muted = self.node != self.cloth and cmds.getAttr(self.node + ".muteStrength")
         self.mute.setChecked(muted)
         self.strength.setEnabled(not muted)

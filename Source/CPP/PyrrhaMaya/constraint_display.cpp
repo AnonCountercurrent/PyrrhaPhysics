@@ -182,6 +182,13 @@ struct DisplayFrame
     Marks fixed{fixedColor}, pins{pinColor}, driven{targetColor};
     Links offsets{targetColor}, controllers{targetColor}, stretches{pinColor};
     MString warning;
+    struct Ring
+    {
+        MPoint center;
+        MVector normal;
+        double radius, influence;
+    };
+    std::vector<Ring> rings;
 
     void drawPinAnchors(Draw& draw, float scale) const
     {
@@ -247,6 +254,34 @@ struct DisplayFrame
         const double strength = driveStrength(binding);
         DriveChannel info;
         const auto inverse = constraintTarget(info, binding);
+        if(binding.surface)
+        {
+            for(unsigned i = 0; i < surface.count; ++i)
+                if(!mask[i] && weights[i]) binding.indices.push_back(i);
+            resolveSurface(binding, surface.count);
+            std::vector<Binding> selected;
+            selected.push_back(std::move(binding));
+            const auto sample = sampleDrives(selected, {}, surface.triangles, surface.count);
+            const auto& ids = selected.front().indices;
+            // Dense maps show representative rings, with links on every point.
+            const auto stride = std::max<std::size_t>(1, (ids.size()+31)/32);
+            for(std::size_t j = 0; j < ids.size(); ++j)
+            {
+                const auto i = ids[j];
+                const auto* t = &sample.targets[3*j];
+                const double influence = strength * weights[i];
+                driven.add(points[i], influence);
+                MPoint center(100*t[0], 100*t[1], 100*t[2]);
+                offsets.add(points[i], center, influence);
+                if(info.slideRadius > 0 && j % stride == 0)
+                {
+                    const auto* normal = &sample.normals[3*j];
+                    rings.push_back({center, MVector(normal[0], normal[1], normal[2]),
+                                     100*info.slideRadius, influence});
+                }
+            }
+            return;
+        }
         if(!binding.mesh.isNull())
         {
             const auto targets = goalPositions(binding, surface.triangles, surface.count);
@@ -324,6 +359,12 @@ struct DisplayFrame
         controllers.draw(draw, Draw::kShortDashed);
         offsets.draw(draw, Draw::kSolid);
         draw.setLineStyle(Draw::kSolid);
+        draw.setLineWidth(scale);
+        for(const auto& ring : rings)
+        {
+            draw.setColor(tint(targetColor, ring.influence));
+            draw.circle(ring.center, ring.normal, ring.radius, 32, false);
+        }
         drawPinAnchors(draw, scale);
         pins.draw(draw, camera, 7.f, scale);
         driven.draw(draw, camera, 5.f, scale);

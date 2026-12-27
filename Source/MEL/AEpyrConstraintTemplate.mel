@@ -7,6 +7,15 @@ global proc AEpyrConstraintTemplate(string $nodeName)
     editorTemplate -addControl "bindFrame";
     editorTemplate -label "Strength" -addControl "strength";
     editorTemplate -endLayout;
+    if (`getAttr ($nodeName + ".constraintType")` == 4) {
+        editorTemplate -beginLayout "Surface Attachment" -collapse 0;
+        editorTemplate -label "Slide Radius (mm)" -addControl "slideRadiusMm";
+        editorTemplate -label "Normal Offset (mm)" -addControl "surfaceOffsetMm";
+        editorTemplate -endLayout;
+    } else {
+        editorTemplate -suppress "slideRadiusMm";
+        editorTemplate -suppress "surfaceOffsetMm";
+    }
     editorTemplate -dimControl $nodeName "constraintType" 1;
     editorTemplate -dimControl $nodeName "bindFrame" 1;
     editorTemplate -suppress "targetMatrix";

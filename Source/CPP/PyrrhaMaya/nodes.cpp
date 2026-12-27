@@ -87,6 +87,7 @@ MStatus Constraint::initialize()
     mode.addField("Attach", Attach);
     mode.addField("Grab", Grab);
     mode.addField("Goal", Goal);
+    mode.addField("Surface", Surface);
     mode.setConnectable(false);
     MFnNumericAttribute number;
     bindFrame = number.create("bindFrame", "bf", MFnNumericData::kDouble, 0.0);
@@ -98,6 +99,16 @@ MStatus Constraint::initialize()
     weights = storedData("weights", "wts", MFnData::kDoubleArray);
     bindPositions = storedData("bindPositions", "bpo", MFnData::kPointArray);
     targetId = storedData("boundTargetId", "bti", MFnData::kString);
+    surfaceRecords = storedData("surfaceRecords", "sfr", MFnData::kIntArray);
+    surfaceChecksum = storedData("surfaceChecksum", "sch", MFnData::kString);
+    slideRadius = number.create("slideRadiusMm", "slr", MFnNumericData::kDouble, 0.0);
+    number.setMin(0.0);
+    number.setMax(1e6);
+    number.setConnectable(false);
+    surfaceOffset = number.create("surfaceOffsetMm", "sfo", MFnNumericData::kDouble, 0.0);
+    number.setMin(-1e6);
+    number.setMax(1e6);
+    number.setConnectable(false);
     MFnMatrixAttribute matrix;
     MFnTypedAttribute mesh;
     targetMesh = mesh.create("targetMesh", "tme", MFnData::kMesh);
@@ -109,7 +120,8 @@ MStatus Constraint::initialize()
     matrix.setHidden(true);
     matrix.setConnectable(false);
     for(auto attr : {cloth, ownerId, kind, bindFrame, topology, weights, strength, muteStrength,
-                     target, targetId, targetMesh, bindInverse, bindPositions})
+                     target, targetId, targetMesh, bindInverse, bindPositions, surfaceRecords,
+                     surfaceChecksum, slideRadius, surfaceOffset})
     {
         auto result = addAttribute(attr);
         if(!result) return result;

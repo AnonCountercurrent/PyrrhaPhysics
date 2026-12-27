@@ -9,11 +9,12 @@ inline constexpr char driveIndexFile[] = "input/driveVertices.bin";
 inline constexpr char weightFile[] = "input/driveWeights.bin";
 inline constexpr char strengthFile[] = "input/strengths.bin";
 inline constexpr char targetFile[] = "input/targets.bin";
+inline constexpr char normalFile[] = "input/slideNormals.bin";
 
 class DriveWriter
 {
     Digest digest;
-    std::ofstream strengths, targets;
+    std::ofstream strengths, targets, normals;
     std::uint64_t count = 0;
 public:
     explicit DriveWriter(const Job& job);

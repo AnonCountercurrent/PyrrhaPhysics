@@ -18,6 +18,7 @@
 #include <maya/MTime.h>
 #include <maya/MUuid.h>
 #include <maya/MVector.h>
+#include <algorithm>
 #include <cmath>
 
 namespace pyrrha::maya
@@ -271,11 +272,15 @@ Indices meshIndices(const MObject& data, std::uint32_t& vertices)
     vertices = mesh.numVertices();
     MIntArray counts, ids;
     check(mesh.getVertices(counts, ids), "Read ordered triangles");
-    for(unsigned i = 0; i < counts.length(); ++i)
-        if(counts[i] != 3) throw std::runtime_error("Triangulate the input mesh.");
-    Indices triangles(ids.length());
-    for(unsigned i = 0; i < ids.length(); ++i) triangles[i] = ids[i];
-    return triangles;
+    // A large animated driver is checked at every substep. Bulk reads
+    // avoid a Maya API call for every corner without weakening validation.
+    std::vector<int> buffer(counts.length());
+    if(!buffer.empty()) check(counts.get(buffer.data()), "Read face sizes");
+    if(!std::all_of(buffer.begin(), buffer.end(), [](int n) { return n == 3; }))
+        throw std::runtime_error("Triangulate the input mesh.");
+    buffer.resize(ids.length());
+    if(!buffer.empty()) check(ids.get(buffer.data()), "Read triangle indices");
+    return Indices(buffer.begin(), buffer.end());
 }
 
 fs::path projectRoot()

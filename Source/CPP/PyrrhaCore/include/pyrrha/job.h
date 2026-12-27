@@ -38,9 +38,10 @@ struct Collider
 
 struct DriveChannel
 {
-    std::string id, kind; // stable constraint identity, follow/pin/attach/grab/goal
+    std::string id, kind; // stable constraint identity, follow/pin/attach/grab/goal/surface
     double bindFrame = 0;
     std::uint32_t points = 0;
+    double slideRadius = 0; // metres, surface only. Zero drives the anchor directly.
 };
 
 // Concatenated in DriveChannel order, with sorted indices within each channel.
@@ -54,6 +55,7 @@ struct DriveSample
 {
     std::vector<float> strengths;
     Positions targets;
+    Positions normals; // unit normals, only for positive slide radii, in channel order
 };
 
 enum class Preconditioner { diagonal, mas };
@@ -117,6 +119,7 @@ struct Spec
     bool hasMotion() const;
     bool hasDrives() const;
     std::uint32_t drivePoints() const;
+    std::uint32_t slidePoints() const;
     std::uint64_t stepSamples() const;
     std::uint64_t motionSamples() const;
     std::uint32_t motionVertices() const;

@@ -33,7 +33,7 @@ void DriveTracking::measure(int step, const Positions& observed, const DriveSamp
     if(!job.spec.hasDrives()) return;
     const auto& p = *job.spec.physics;
     const auto frame = job.spec.start + double(step) / p.substeps;
-    std::size_t index = 0;
+    std::size_t index = 0, normal = 0;
     for(std::size_t c = 0; c < p.drives.size(); ++c)
     {
         const auto& drive = p.drives[c];
@@ -43,15 +43,21 @@ void DriveTracking::measure(int step, const Positions& observed, const DriveSamp
         for(std::size_t j = 0; j < drive.points; ++j, ++index)
         {
             const auto vertex = job.driveMap.vertices[index];
+            const auto disk = drive.slideRadius > 0 ? normal++ : 0;
             if(!strength || fixed[vertex]) continue;
             ++active;
             const auto influence = strength * job.driveMap.weights[index];
-            double error2 = 0;
+            std::array<double, 3> x, center, error;
             for(unsigned axis = 0; axis < 3; ++axis)
             {
-                double d = double(observed[3*vertex+axis]) - sample.targets[3*index+axis];
-                error2 += d*d;
+                x[axis] = observed[3*vertex+axis];
+                center[axis] = sample.targets[3*index+axis];
+                error[axis] = x[axis] - center[axis];
             }
+            if(drive.slideRadius > 0)
+                error = SlideGoal{vertex, influence, drive.slideRadius, center, slideNormal(sample, disk)}.correction(x);
+            double error2 = 0;
+            for(auto d : error) error2 += d*d;
             if(error2 > max2)
             {
                 max2 = error2;

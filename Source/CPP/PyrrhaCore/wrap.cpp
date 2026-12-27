@@ -197,6 +197,57 @@ bool aligned(WrapSide side, const V& sourceNormal, const V& targetNormal)
 }
 }
 
+std::vector<WrapPoint> bindSurface(SurfaceView source, const Positions& points)
+{
+    validateSurface(source.positions, source.triangles);
+    const auto count = vertexCount(points);
+    SurfaceTree tree(source);
+    std::vector<WrapPoint> result;
+    result.reserve(count);
+    for(Index i = 0; i < count; ++i)
+    {
+        const auto v = point(points, i);
+        Candidate best;
+        tree.visitClosest(Box(v), best.distance2, [&](std::size_t f, const Face& face, double&) {
+            best.consider(v, face.p, {static_cast<Index>(f), closest(v, face)});
+        });
+        require(std::isfinite(best.distance2), "No usable triangle for surface attachment");
+        const auto id = best.support.face;
+        auto p = Face(source, id).p;
+        auto edge = longestEdge(p);
+        const auto offset = Frame(p, edge, id, i).local(v - blend(p, best.support.barycentric));
+        result.push_back({best.support, edge, offset, std::sqrt(best.distance2), -1});
+    }
+    return result;
+}
+
+void sampleSurface(SurfaceView source, const std::vector<WrapPoint>& anchors,
+                   double normalOffset, Positions& targets, Positions* normals)
+{
+    for(Index i = 0; i < anchors.size(); ++i)
+    {
+        const auto& a = anchors[i];
+        validateSupport(a.support, source.triangles.size()/3);
+        require(a.edge < 3, "Invalid surface anchor edge");
+        const auto face = a.support.face;
+        Triangle p;
+        for(int k = 0; k < 3; ++k)
+        {
+            auto id = source.triangles.at(3*face+k);
+            require(id < source.positions.size()/3, "Invalid surface vertex");
+            p[k] = point(source.positions, id);
+        }
+        Frame frame(p, a.edge, face, i);
+        const auto x = blend(p, a.support.barycentric) + frame.world(a.offset) + normalOffset*frame.normal;
+        for(int k = 0; k < 3; ++k)
+        {
+            require(std::abs(x[k]) <= std::numeric_limits<float>::max(), "Invalid surface target");
+            targets.push_back(static_cast<float>(x[k]));
+            if(normals) normals->push_back(static_cast<float>(frame.normal[k]));
+        }
+    }
+}
+
 std::string wrapTopology(PolygonView target)
 {
     return polygonHash(target);

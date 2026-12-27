@@ -173,11 +173,11 @@ Runtime simulate(const fs::path& modules, const fs::path& workspace,
         DriveField initial;
         if(drive)
         {
-            initial.resize(sheet.rest.size()/3);
+            initial.reset(sheet.rest.size()/3);
             drive(0, initial);
             if(initial.size() != sheet.rest.size()/3)
                 throw std::invalid_argument("Drive changed the number of sheet points");
-            for(auto i : sheet.fixed) initial.at(i) = Goal{};
+            initial.ignoreFixed(sheet.fixed);
         }
         // The CUDA MAS backend uses this same 16-vertex partition when
         // mesh_part is absent. Only the partitioner touches mesh during fit.
@@ -232,8 +232,17 @@ Runtime simulate(const fs::path& modules, const fs::path& workspace,
     {
         if(!std::isfinite(sheet.driveFrequency) || sheet.driveFrequency <= 0)
             throw std::invalid_argument("Invalid soft target frequency");
-        goals.resize(sheet.rest.size() / 3);
+        goals.reset(sheet.rest.size() / 3);
         constitution::SoftPositionConstraint().apply_to(mesh, 1.0);
+        if(sheet.slideCount)
+        {
+            auto slides = mesh["pyrrha/slide"];
+            slides->resize(sheet.slideCount);
+            slides->create<IndexT>("vertex", 0);
+            slides->create<Vector4>("center_strength", Vector4::Zero());
+            slides->create<Vector4>("normal_radius", Vector4::Zero());
+            goals.slides.reserve(sheet.slideCount);
+        }
     }
     if(prestress)
         constitution::FiniteElementExternalForce().apply_to(mesh, Vector3::Zero(), true);
@@ -282,6 +291,20 @@ Runtime simulate(const fs::path& modules, const fs::path& workspace,
             }
             drivenStep = static_cast<int>(info.frame());
             if(!drive) return;
+            if(sheet.slideCount)
+            {
+                auto slides = (*sc)["pyrrha/slide"];
+                auto ids = view(*slides->find<IndexT>("vertex"));
+                auto centers = view(*slides->find<Vector4>("center_strength"));
+                auto normals = view(*slides->find<Vector4>("normal_radius"));
+                for(std::size_t i = 0; i < goals.slides.size(); ++i)
+                {
+                    const auto& disk = goals.slides[i];
+                    ids[i] = static_cast<IndexT>(disk.vertex);
+                    centers[i] = Vector4{disk.center[0], disk.center[1], disk.center[2], ratio * disk.influence};
+                    normals[i] = Vector4{disk.normal[0], disk.normal[1], disk.normal[2], disk.radius};
+                }
+            }
             auto aim = view(*sc->vertices().find<Vector3>(builtin::aim_position));
             auto active = view(*sc->vertices().find<IndexT>(builtin::is_constrained));
             auto strength = view(*sc->vertices().find<Float>("strength_ratio"));
@@ -346,6 +369,9 @@ Runtime simulate(const fs::path& modules, const fs::path& workspace,
     if(sheet.plasticity.enabled() && !engine.frame_stats().value("supports_bend_plasticity", false))
         throw std::runtime_error("Bending plasticity requires the Pyrrha CUDA backend. "
                                  "Rebuild the SDK or set the flow rate to zero.");
+    if(sheet.slideCount && !engine.frame_stats().value("supports_surface_slide", false))
+        throw std::runtime_error("Surface sliding requires the Pyrrha CUDA backend. "
+                                 "Rebuild the SDK or set the slide radius to zero.");
     std::optional<Startup> startup;
     std::optional<ContactLoads> reactions;
     if(environment.recordStartSteps > 0)
@@ -380,11 +406,22 @@ Runtime simulate(const fs::path& modules, const fs::path& workspace,
         }
         if(drive)
         {
-            std::fill(goals.begin(), goals.end(), Goal{});
+            goals.reset(sheet.rest.size()/3);
             drive(i, goals);
             if(goals.size() != sheet.rest.size() / 3)
                 throw std::invalid_argument("Drive changed the number of sheet points");
-            for(auto id : sheet.fixed) goals[id] = Goal{};
+            if(goals.slides.size() != sheet.slideCount)
+                throw std::invalid_argument("Drive changed the number of sliding targets");
+            for(const auto& disk : goals.slides)
+            {
+                const auto& n = disk.normal;
+                const double length2 = n[0]*n[0] + n[1]*n[1] + n[2]*n[2];
+                if(disk.vertex >= goals.size() || !(std::abs(length2-1) < 1e-6) ||
+                   !(disk.radius > 0 && disk.radius <= 1000 && disk.influence >= 0 && disk.influence <= 1) ||
+                   !std::all_of(disk.center.begin(), disk.center.end(), [](double v) { return std::isfinite(v); }))
+                    throw std::invalid_argument("Invalid sliding target");
+            }
+            goals.ignoreFixed(sheet.fixed);
         }
         auto start = Clock::now();
         world.advance();

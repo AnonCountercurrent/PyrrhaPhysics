@@ -67,6 +67,12 @@ struct WrapReport
 std::string wrapTopology(PolygonView target);
 WrapReport bindWrap(SurfaceView source, PolygonView target, const WrapOptions& options = {});
 
+// Bind once on an independent triangle mesh. Sampling a subset never
+// searches again, including when another surface moves closer.
+std::vector<WrapPoint> bindSurface(SurfaceView source, const Positions& points);
+void sampleSurface(SurfaceView source, const std::vector<WrapPoint>& anchors,
+                   double normalOffset, Positions& targets, Positions* normals = nullptr);
+
 // Both current inputs and the result use world metres. Weights, when set,
 // blend from the current target pose to the transported point.
 Positions evaluateWrap(const WrapBinding& binding, SurfaceView source, PolygonView target,

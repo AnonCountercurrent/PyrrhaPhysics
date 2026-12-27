@@ -3,6 +3,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <stdexcept>
 #include <vector>
@@ -34,6 +35,52 @@ struct Goal
     }
 };
 
-using DriveField = std::vector<Goal>;
+struct SlideGoal
+{
+    std::size_t vertex;
+    double influence, radius;
+    std::array<double, 3> center, normal;
+
+    // Signed vector to the closest allowed point. Free tangential travel
+    // must not appear in the reported error or the initial force estimate.
+    std::array<double, 3> correction(const std::array<double, 3>& x) const
+    {
+        std::array<double, 3> d, tangent;
+        double height = 0, length2 = 0;
+        for(int k = 0; k < 3; ++k)
+        {
+            d[k] = center[k] - x[k];
+            height += d[k] * normal[k];
+        }
+        for(int k = 0; k < 3; ++k)
+        {
+            tangent[k] = d[k] - height * normal[k];
+            length2 += tangent[k] * tangent[k];
+        }
+        const double scale = length2 <= radius * radius ? 1.0 : radius / std::sqrt(length2);
+        for(int k = 0; k < 3; ++k) d[k] -= scale * tangent[k];
+        return d;
+    }
+};
+
+// Multiple weighted point goals reduce to one per vertex. Sliding goals
+// remain sparse and independent even where several constraints overlap.
+struct DriveField
+{
+    std::vector<Goal> points;
+    std::vector<SlideGoal> slides;
+
+    DriveField() = default;
+    explicit DriveField(std::size_t count) : points(count) {}
+    std::size_t size() const { return points.size(); }
+    Goal& operator[](std::size_t i) { return points[i]; }
+    const Goal& operator[](std::size_t i) const { return points[i]; }
+    void reset(std::size_t count)
+    {
+        points.assign(count, Goal{});
+        slides.clear();
+    }
+    void ignoreFixed(const std::vector<std::uint32_t>& fixed);
+};
 using Drive = std::function<void(int, DriveField&)>;
 }

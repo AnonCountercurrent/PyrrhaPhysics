@@ -40,6 +40,7 @@ struct Sheet
     // Initial positions, pinned coordinates and lumped masses stay at rest.
     Positions reference;
     BendPlasticity plasticity;
+    std::size_t slideCount = 0;
 };
 
 // A missing target function denotes an ordinary simulated (or fixed) mesh.

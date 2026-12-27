@@ -2,6 +2,45 @@
 
 # Each entry contains English and Japanese, in that order.
 MESSAGES = {
+    "Surface · 表面附着": (
+        "Surface · Attach",
+        "Surface · 面に固定"),
+    "表面附着": (
+        "Surface attachment",
+        "面への固定"),
+    "限滑半径 · mm": (
+        "Slide radius · mm",
+        "滑り半径 · mm"),
+    "法线偏移 · mm": (
+        "Normal offset · mm",
+        "法線オフセット · mm"),
+    "0 固定到锚点。正值允许在绑定三角面的切平面内滑动，越界时柔性拉回。": (
+        "0 targets the anchor. A positive radius allows motion in the bound triangle’s tangent plane, with a soft return outside the disk.",
+        "0 はアンカーに固定。正の半径ではバインドした三角形の接平面内で滑り、範囲を超えると引き戻されます。"),
+    "保留绑定间距，再沿目标面的法线增加偏移。负值沿反方向。": (
+        "Preserve the bind gap and add this offset along the target normal. Negative values move the other way.",
+        "バインド時の間隔に対象面の法線方向の距離を加えます。負の値は逆方向です。"),
+    "请选择独立三角网格，允许不同拓扑。": (
+        "Pick an independent triangle mesh. Its topology may differ.",
+        "独立した三角形メッシュを選択してください。異なるトポロジでも使用できます。"),
+    "表面已绑定。半径为 0 时保持原来的附着位置。": (
+        "Surface bound. A zero radius keeps each point at its anchor.",
+        "面をバインドしました。半径が 0 のとき各点をアンカーに固定します。"),
+    "目标拓扑或绑定数据已变化，请重新拾取表面。": (
+        "The topology or binding changed. Pick the surface again.",
+        "トポロジまたはバインドデータが変わりました。対象面を再選択してください。"),
+    "请检查目标面的三角形，避免在动画中压扁或折叠到零面积。": (
+        "Check that target triangles keep nonzero area throughout the animation.",
+        "アニメーション中に対象の三角形がつぶれて面積が 0 にならないか確認してください。"),
+    "请检查限滑半径和法线偏移。": (
+        "Check the slide radius and normal offset.",
+        "滑り半径と法線オフセットを確認してください。"),
+    "请更新 Pyrrha CUDA 后端，或将限滑半径设为 0。": (
+        "Update the Pyrrha CUDA backend or set the slide radius to 0.",
+        "Pyrrha CUDA バックエンドを更新するか、滑り半径を 0 にしてください。"),
+    "请解锁表面绑定数据并重新拾取目标。": (
+        "Unlock the surface records and pick the target again.",
+        "面のバインドデータのロックを解除し、対象を再選択してください。"),
     "塑性时长 · s": (
         "Flow duration · s",
         "塑性時間 · s"),

@@ -2,6 +2,7 @@
 
 #include "input.h"
 #include "mesh_utils.h"
+#include <pyrrha/wrap.h>
 
 #include <maya/MDGModifier.h>
 #include <maya/MDoubleArray.h>
@@ -18,11 +19,20 @@ struct Channel
     bool followsInput() const { return node == cloth; }
 };
 
+struct SurfaceBinding
+{
+    Indices triangles;
+    unsigned vertices = 0;
+    double radius = 0, offset = 0;
+    std::vector<WrapPoint> anchors;
+};
+
 struct Binding
 {
     MObject node, target, strength, mesh;
     Indices indices;
     MPointArray offsets;
+    std::optional<SurfaceBinding> surface;
 };
 
 struct WeightSurface
@@ -42,6 +52,7 @@ void storeWeights(MDGModifier& edit, const Channel& channel, const std::string& 
 MPlug targetSource(const MObject& node);
 MObject independentMesh(const MObject& selected);
 Positions goalPositions(const Binding& binding, const Indices& topology, unsigned count);
+void resolveSurface(Binding& binding, unsigned count);
 double driveStrength(const Binding& binding);
 MMatrix constraintTarget(DriveChannel& info, Binding& binding);
 MObject displayedPositions(const Network& n, unsigned count, const Indices& triangles);

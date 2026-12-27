@@ -44,6 +44,12 @@ def checks(root, log, screenshot):
     cmds.pyrPickTarget(constraint=goal, target=guide)
     cmds.setAttr(guide + ".visibility", False)
     cmds.setAttr(guide + ".translateZ", -4)
+    select(267)  # x = 15, z = 12
+    sliding = cmds.pyrCreateConstraint(kind="surface", cloth=cloth)
+    ground = grid(2, 2, "Rail", height_cm=29, spacing_cm=20)
+    cmds.pyrPickTarget(constraint=sliding, target=ground)
+    cmds.setAttr(ground + ".visibility", False)
+    cmds.setAttr(sliding + ".slideRadiusMm", 12)
     left = link("grab", 339, 0)
     right = link("attach", 353, 20)
     cmds.select(clear=True)
@@ -92,6 +98,11 @@ def checks(root, log, screenshot):
     assert red[0] > 190 and red[1] < 100
     assert yellow[0] > 190 and yellow[1] > 140 and yellow[2] < 80
     assert all(g > 155 and r < 100 for r, g, b in green)
+    # A 12 mm disk in the XZ plane. Sample a short strip for antialiasing.
+    for dx, dz in ((1, 0), (0, 1), (-1, 0), (0, -1)):
+        samples = [color(on, 15 + dx*(1.2+t/40), 12 + dz*(1.2+t/40)) for t in range(-4, 5)]
+        assert any(g > r + 45 for r, g, b in samples), samples
+    log("Surface slide rim projected at the requested radius")
     panel.tabs.setCurrentIndex(panel.CONSTRAINTS)
     yield 200
     assert not display.toggle.isVisible() and override()

@@ -53,6 +53,7 @@ SolveTiming solve(const Job& job, const fs::path& modules, const fs::path& diagn
     sheet.shear = p.shear;
     sheet.bending = p.bending;
     sheet.plasticity = p.plasticity;
+    sheet.slideCount = job.spec.slidePoints();
     sheet.density = p.arealDensity / p.thickness;
     sheet.radius = 0.5 * p.thickness;
     const auto dt = 1.0 / (job.spec.fps * p.substeps);

@@ -178,12 +178,19 @@ void loadParts(const SupportSheet& sheet, const DriveField& goals,
         part.center = part.center + result.mass[i]*x[i];
         part.mass += result.mass[i];
         result.load[i] = {0,result.mass[i]*sheet.gravityY,0};
-        if(!goals.empty())
+        if(!goals.points.empty())
         {
             const auto& g = goals[i];
             double w = sheet.driveFrequency;
             result.load[i] = result.load[i] + (w*w*g.influence*result.mass[i])*(g.position-x[i]);
         }
+    }
+    for(const auto& disk : goals.slides)
+    {
+        auto i = disk.vertex;
+        const double w = sheet.driveFrequency;
+        result.load.at(i) = result.load.at(i) +
+            (w*w*disk.influence*result.mass.at(i))*disk.correction(x.at(i));
     }
     for(auto& part : result.parts)
     {
@@ -202,7 +209,7 @@ SupportCheck inspectSupport(const SupportSheet& sheet, const std::vector<Support
     validateSurface(xyz,sheet.surface.triangles);
     const int count = static_cast<int>(xyz.size()/3);
     if(!(sheet.radius > 0 && sheet.density > 0) || !std::isfinite(sheet.gravityY)
-       || (!goals.empty() && goals.size() != xyz.size()/3))
+       || (!goals.points.empty() && goals.size() != xyz.size()/3))
         throw std::invalid_argument("Sag-free: invalid initial loads");
     std::vector<V> x(count);
     for(int i = 0; i < count; ++i) x[i] = point(xyz,i);

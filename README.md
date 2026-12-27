@@ -296,10 +296,18 @@ vertices on the cloth, then choose a type.
   uses the target's world positions directly, with no bind offset. Use one
   Goal per shape with its own painted weights and keyed strength. Overlapping
   soft targets add their influences. Green lines point to the target vertices.
+- **Surface · Attach** follows an independent animated triangle mesh, even
+  with different topology. Create it on selected cloth vertices, then pick
+  the mesh with **Use Selection**. The original gap is retained. Adjust
+  **Normal offset** in mm if needed. **Slide radius** 0 targets the bound
+  point. A positive value allows local tangential travel in mm. The green
+  rings show where the soft restoring force starts. Use small radii on
+  curved surfaces and add a collider separately for contact.
+  [Surface attachment and sliding](Docs/PhysicalJobs.md#surface-attachment-and-sliding)
 - **Follow Input** drives the selected region from the animated input mesh.
   Fill the selection or the whole garment and set the strength.
 
-Use **Mute strength** on a Pin, Attach, Grab or Goal to capture every step at
+Use **Mute strength** on a Pin, Attach, Grab, Goal or Surface to capture every step at
 zero strength. The animation curve, weights, target motion and contacts stay
 intact. The dimmed field shows the stored value. Clear the checkbox to
 restore it. Recheck the input and run a new solve for each comparison.

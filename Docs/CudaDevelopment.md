@@ -51,7 +51,7 @@ A default build tests capture of a physical job without launching CUDA.
 ## CUDA linear solver build
 
 By default, the SDK build applies [UipcCuda.patch](../cmake/UipcCuda.patch)
-to six files copied from [libuipc v1.0.1](https://github.com/spiriMirror/libuipc/tree/94ada6c6bf6d8c496276aa2b3561d457eda4c64a).
+to seven files copied from [libuipc v1.0.1](https://github.com/spiriMirror/libuipc/tree/94ada6c6bf6d8c496276aa2b3561d457eda4c64a).
 The patched files and device link stay under `build/uipc`. The source
 checkout stays clean. The copies retain the original headers and mark the
 changes. Keep the upstream [license](../Source/CPP/ThirdParty/libuipc/LICENSE)
@@ -83,6 +83,17 @@ Leave flow at zero when testing an unpatched SDK.
 Run `ctest --preset maya2022 -R maya.plasticity --output-on-failure` with
 CUDA integration tests enabled to compare elastic, yielding, limited,
 reversed, initially bent and timed folds on actual cached vertices.
+
+### Surface sliding
+
+The [disk energy and derivatives](../Source/CPP/PyrrhaUipc/slide.cuh)
+extend soft position constraints. Each active disk contributes one gradient
+and one diagonal block. The Hessian inside the disk is the normal projector.
+Outside, the radial direction has full stiffness and the circumferential
+stiffness scales by one minus the radius divided by the tangential distance.
+Only [sliding captures](PhysicalJobs.md#surface-attachment-and-sliding)
+require `supports_surface_slide`. Run `ctest --preset maya2022 -R maya.surface`
+for binding and force-balance checks, with CUDA integration tests enabled.
 
 ### Velocity prediction
 

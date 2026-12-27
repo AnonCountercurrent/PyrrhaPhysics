@@ -212,6 +212,7 @@ void mergeFrames(LayerPair& pair, const Spec& spec, Capture& output, const Check
         {
             combined.strengths.clear();
             combined.targets.clear();
+            combined.normals.clear();
             for (unsigned i = 0; i < 2; ++i)
             {
                 if (!drives[i]) continue;
@@ -220,6 +221,7 @@ void mergeFrames(LayerPair& pair, const Spec& spec, Capture& output, const Check
                 copies[i]->appendDrives(sample);
                 append(combined.strengths, sample.strengths);
                 append(combined.targets, sample.targets);
+                append(combined.normals, sample.normals);
             }
             output.appendDrives(combined);
         }

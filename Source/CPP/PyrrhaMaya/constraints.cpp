@@ -1,6 +1,7 @@
 #include "constraints.h"
 #include "nodes.h"
 #include "wrap_node.h"
+#include <pyrrha/wrap_codec.h>
 #include "scene.h"
 
 #include <maya/MAnimControl.h>
@@ -8,6 +9,7 @@
 #include <maya/MDGContextGuard.h>
 #include <maya/MFnDagNode.h>
 #include <maya/MFnMatrixData.h>
+#include <maya/MFnIntArrayData.h>
 #include <maya/MFnMesh.h>
 #include <maya/MFnPointArrayData.h>
 #include <maya/MItDependencyGraph.h>
@@ -116,13 +118,14 @@ public:
             MArgDatabase flags(syntax(), args, &status);
             check(status, "Read constraint options");
             MString kind;
-            check(flags.getFlagArgument("-k", 0, kind), "Choose pin, attach, grab or goal");
+            check(flags.getFlagArgument("-k", 0, kind), "Choose pin, attach, grab, goal or surface");
             short mode;
             if(kind == "pin") mode = Constraint::Pin;
             else if(kind == "attach") mode = Constraint::Attach;
             else if(kind == "grab") mode = Constraint::Grab;
             else if(kind == "goal") mode = Constraint::Goal;
-            else throw std::runtime_error("Choose pin, attach, grab or goal.");
+            else if(kind == "surface") mode = Constraint::Surface;
+            else throw std::runtime_error("Choose pin, attach, grab, goal or surface.");
             auto n = network(clothArgument(flags));
             auto ids = selectedVertices(n);
             std::uint32_t count = 0;
@@ -156,6 +159,42 @@ public:
     MStatus redoIt() override { return edit.apply(); }
 };
 
+// Use the original creation frame for both halves of the binding even if
+// the artist picks the target later. Store every vertex for future painting.
+void bindTargetSurface(Edit& edit, const MObject& node, const MPlug& mesh, const MPlug& matrix)
+{
+    MPlug records(node, Constraint::surfaceRecords), checksum(node, Constraint::surfaceChecksum);
+    if(records.isLocked() || checksum.isLocked())
+        throw std::runtime_error("Unlock the surface binding.");
+    const auto frame = MPlug(node, Constraint::bindFrame).asDouble();
+    if(!std::isfinite(frame)) throw std::runtime_error("Invalid binding frame.");
+    MStatus status;
+    auto data = MPlug(node, Constraint::bindPositions).asMObject();
+    MFnPointArrayData bound(data, &status);
+    check(status, "Read surface binding positions");
+    Positions cloth(3ull * bound.length());
+    for(unsigned i = 0; i < bound.length(); ++i)
+        for(int k = 0; k < 3; ++k)
+            cloth[3*i+k] = static_cast<float>(bound[i][k] * 0.01);
+    PackedWrap packed;
+    {
+        MDGContext context(MTime(frame, MTime::uiUnit()));
+        MDGContextGuard guard(context);
+        auto target = mesh.asMObject();
+        std::uint32_t count;
+        const auto triangles = meshIndices(target, count);
+        auto p = worldPoints(target, worldMatrix(matrix));
+        packed = packWrap({topologyHash(count, triangles),
+                           MPlug(node, Constraint::topology).asString().asUTF8(),
+                           bindSurface({p, triangles}, cloth)});
+    }
+    auto array = MFnIntArrayData().create(MIntArray(packed.words.data(),
+                                         static_cast<unsigned>(packed.words.size())), &status);
+    check(status, "Pack surface binding");
+    check(edit.newPlugValue(records, array), "Store surface binding");
+    check(edit.newPlugValueString(checksum, utf8(packed.hash)), "Sign surface binding");
+}
+
 class PickTarget final : public MPxCommand
 {
     Edit edit;
@@ -181,16 +220,21 @@ public:
                MPlug(node, Constraint::bindInverse).isLocked() || MPlug(node, Constraint::targetId).isLocked())
                 throw std::runtime_error("Choose an editable constraint and unlock its target.");
             auto transform = named(target);
-            if(MPlug(node, Constraint::kind).asShort() == Constraint::Goal)
+            const auto kind = MPlug(node, Constraint::kind).asShort();
+            if(kind == Constraint::Goal || kind == Constraint::Surface)
             {
                 auto shape = independentMesh(transform);
                 auto mesh = plug(shape, "outMesh");
-                std::uint32_t count;
-                auto triangles = meshIndices(mesh.asMObject(), count);
-                if(topologyHash(count, triangles) != MPlug(node, Constraint::topology).asString().asUTF8())
-                    throw std::runtime_error("Goal topology must match the original cloth.");
                 auto matrix = targetSource(MFnDagNode(shape).parent(0));
-                worldMatrix(matrix);
+                if(kind == Constraint::Surface) bindTargetSurface(edit, node, mesh, matrix);
+                else
+                {
+                    std::uint32_t count;
+                    auto triangles = meshIndices(mesh.asMObject(), count);
+                    if(topologyHash(count, triangles) != MPlug(node, Constraint::topology).asString().asUTF8())
+                        throw std::runtime_error("Goal topology must match the original cloth.");
+                    worldMatrix(matrix);
+                }
                 auto input = MPlug(node, Constraint::targetMesh);
                 if(input.isLocked()) throw std::runtime_error("Unlock the target mesh.");
                 for(const auto& pair : {std::make_pair(input, mesh), std::make_pair(dst, matrix)})

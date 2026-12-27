@@ -76,9 +76,9 @@ void run()
     for(int i = 0; i < 3; ++i)
         goals[i].add(1,1,{cloth[3*i],cloth[3*i+1],cloth[3*i+2]});
     reject([&]{inspectSupport(sheet,{},goals).requireBalanced();});
-    for(auto& g : goals) g.position[1] += 20./(960.*960.);
+    for(auto& g : goals.points) g.position[1] += 20./(960.*960.);
     reject([&]{inspectSupport(sheet,{tray},goals).requireBalanced();});
-    goals.pop_back();
+    goals.points.pop_back();
     reject([&]{inspectSupport(sheet,{tray},goals);});
 
     // Interleave two islands to exercise representative / owner mapping.

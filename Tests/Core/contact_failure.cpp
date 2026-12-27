@@ -20,7 +20,7 @@ Runtime simulate(const fs::path&, const fs::path& workspace, const Sheet& sheet,
     DriveField goals;
     for(int i = 1; i <= steps; ++i)
     {
-        goals.assign(xyz.size()/3, Goal{});
+        goals.reset(xyz.size()/3);
         drive(i,goals);
         xyz[0] = .0001f*i;
         auto& frame = frames.front();

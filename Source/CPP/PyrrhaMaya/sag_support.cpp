@@ -82,9 +82,9 @@ struct Snapshot
         }
         if(!bindings.empty())
         {
-            goals.resize(s.vertices);
+            goals.reset(s.vertices);
             accumulateGoals(job,sampleDrives(bindings,x,job.triangles,s.vertices),goals);
-            for(auto id : p.fixed) goals.at(id) = Goal{};
+            goals.ignoreFixed(p.fixed);
         }
     }
 };

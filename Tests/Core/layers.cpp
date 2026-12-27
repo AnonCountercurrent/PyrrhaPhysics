@@ -75,6 +75,7 @@ fs::path write(const fs::path& root, const std::string& name, bool second, const
     if (driven)
     {
         p.drives = {{"X", "grab", .5, 2}, {"follow", "follow", -2, 1}};
+        if (change == "slide") p.drives[0] = {"X", "surface", .5, 2, second ? .006 : .004};
         map.vertices = {1, 2, 2};
         map.weights = {.75f, .25f, second ? .6f : .9f};
     }
@@ -90,8 +91,12 @@ fs::path write(const fs::path& root, const std::string& name, bool second, const
         if (change == "motion" && k == 3) motion[5] += .001f;
         if (s.hasMotion()) out.appendMotion(motion);
         if (driven)
-            out.appendDrives({{k * .07f, second ? .2f : .9f},
-                              {.04f, .0001f * k, 0, 0, .0001f * k, .04f, 0, sample[7], .04f}});
+        {
+            DriveSample drive{{k * .07f, second ? .2f : .9f},
+                              {.04f, .0001f * k, 0, 0, .0001f * k, .04f, 0, sample[7], .04f}};
+            if (change == "slide") drive.normals = {0, second ? -1.f : 1.f, 0, 0, 0, 1};
+            out.appendDrives(drive);
+        }
     }
     auto job = out.finish();
     return job.directory / "job.json";
@@ -153,6 +158,31 @@ void startCheck(const LayerPair& pair)
     }
     auto empty = inspectLayerStart(x, points, y, raised, {});
     checkResult(empty.clear() && empty.contacts.empty(), "empty");
+}
+
+void sliding(const fs::path& root)
+{
+    auto a = write(root, "slideA", false, "slide");
+    auto b = write(root, "slideB", true, "slide");
+    auto path = root / "slidePair";
+    prepareLayers({b, a}, path);
+    auto job = verifyLayers({a, b}, path).simulation;
+    DriveReader input(job);
+    DriveSample sample;
+    for(unsigned i = 0; i < 7; ++i)
+    {
+        input.read(i, sample);
+        DriveField field(8);
+        accumulateGoals(job, sample, field);
+        const auto& d = field.slides;
+        expect(d.size() == 4 && d[0].vertex == 1 && d[3].vertex == 6);
+        expect(d[0].normal[1] == 1 && d[2].normal[1] == -1);
+        expect(d[1].radius == .004 && d[3].radius == .006);
+        expect(std::abs(field[2].influence - .81) < 1e-6 && std::abs(field[6].influence - .12) < 1e-6);
+    }
+    auto file = path / "input" / "slideNormals.bin";
+    fs::resize_file(file, 11);
+    reject("size", [&] { verifyLayers({a, b}, path); });
 }
 
 void mapping(const fs::path& root)
@@ -297,6 +327,7 @@ int wmain(int argc, wchar_t** argv)
         const fs::path path(argv[1]);
         if (!fs::create_directories(path)) throw std::runtime_error("Expected a fresh test directory");
         mapping(path);
+        sliding(path);
         invalid(path);
         std::cout << "Layer mapping, both follow channels, controls and invalid pairs passed\n";
         return 0;

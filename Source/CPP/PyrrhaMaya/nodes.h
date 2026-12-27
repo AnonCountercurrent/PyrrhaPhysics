@@ -33,7 +33,8 @@ struct Constraint final : MPxNode
     inline static constexpr auto name = "pyrConstraint";
     inline static MObject cloth, ownerId, kind, bindFrame, topology, weights, strength, muteStrength;
     inline static MObject target, targetId, targetMesh, bindInverse, bindPositions;
-    enum Kind : short { Pin, Attach, Grab, Goal };
+    inline static MObject surfaceRecords, surfaceChecksum, slideRadius, surfaceOffset;
+    enum Kind : short { Pin, Attach, Grab, Goal, Surface };
     static void* create() { return new Constraint; }
     static MStatus initialize();
 };
