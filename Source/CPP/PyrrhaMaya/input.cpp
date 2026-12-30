@@ -1,5 +1,7 @@
 #include "input.h"
 #include "constraints.h"
+#include "collider_start.h"
+#include <maya/MAnimControl.h>
 #include "nodes.h"
 #include "scene.h"
 #include <pyrrha/resolution.h>
@@ -93,11 +95,23 @@ public:
 // Use the same world-space float data and face order as Capture::append.
 // The advisory mode returns conflicts to the panel so it can offer selection.
 MString inspectStart(const Network& nodes, const Spec& spec, const Indices& topology,
-                     bool advisory, bool faces)
+                     bool advisory, bool faces, const std::vector<ContactMesh>& bodies)
 {
     const auto& p = *spec.physics;
-    MDGContext context(MTime(spec.start, MTime::uiUnit()));
-    MDGContextGuard guard(context);
+    const MTime frame(spec.start, MTime::uiUnit());
+    const auto now = MAnimControl::currentTime();
+    if(now != frame)
+    {
+        // Refresh the timed context after key edits, as in pyrInspectLayers.
+        const auto other = spec.end > spec.start ? MTime(spec.start+1, MTime::uiUnit()) : now;
+        MDGContextGuard refresh{MDGContext(other)};
+        for(const auto& body : bodies)
+        {
+            MPlug(body.node, ColliderNode::input).asMObject();
+            MPlug(body.node, ColliderNode::matrix).asMObject();
+        }
+    }
+    MDGContextGuard guard{now == frame ? MDGContext::fsNormal : MDGContext(frame)};
     auto data = inputMesh(nodes);
     std::uint32_t vertices;
     if(meshIndices(data, vertices) != topology || vertices != spec.vertices)
@@ -110,10 +124,26 @@ MString inspectStart(const Network& nodes, const Spec& spec, const Indices& topo
         if(!advisory) report.requireClear();
     }
     else validateSurface(xyz, topology);
+    auto checks = nlohmann::json::array();
+    for(std::size_t i = 0; i < bodies.size(); ++i)
+    {
+        const auto& c = p.colliders.at(i);
+        const auto& body = bodies[i];
+        const auto points = sampleCollider(body.node, c, body.topology);
+        const IndexedSurface surface({points, body.topology});
+        const auto check = colliderSelfCheck(surface, c);
+        if(advisory)
+            checks.push_back(colliderStartRow(body.node, c, body.topology, check));
+        else
+            check.requireClear(std::string(MFnDependencyNode(body.node).name().asUTF8()) + ": ");
+    }
     if(!advisory) return {};
     nlohmann::json result = {{"selfContact", p.selfContact}, {"thicknessMm", p.thickness*1000},
                              {"count", report.conflicts.size()}, {"borderline", report.borderline}};
+    result["colliderSelf"] = std::move(checks);
     if(p.velocityPrediction) result["velocityPrediction"] = true;
+    if(p.strictConvergence) result["strictConvergence"] = true;
+    if(p.extendNewtonLimit) result["extendNewtonLimit"] = true;
     if(std::isfinite(report.minimum))
     {
         result["minimumMm"] = report.minimum*1000;
@@ -145,10 +175,11 @@ public:
             auto nodes = network(clothArgument(flags));
             auto spec = settings(nodes);
             auto indices = meshIndices(inputMesh(nodes), spec.vertices);
+            std::vector<ContactMesh> bodies;
             if(flags.isFlagSet("-p"))
             {
                 readPhysics(spec, nodes, indices);
-                readColliders(spec, nodes);
+                bodies = readColliders(spec, nodes);
                 DriveMap map;
                 readDrives(spec, nodes, indices, map);
             }
@@ -164,7 +195,7 @@ public:
             if(spec.physics)
             {
                 const bool advisory = flags.isFlagSet("-rs");
-                auto report = inspectStart(nodes, spec, indices, advisory, flags.isFlagSet("-cf"));
+                auto report = inspectStart(nodes, spec, indices, advisory, flags.isFlagSet("-cf"), bodies);
                 if(advisory) info.append(report);
             }
             setResult(info);
@@ -235,15 +266,21 @@ Network network(const MString& requested)
     return n;
 }
 
-void requireOutputLink(const MPlug& driver, const MObject& shape)
+MPlug displayMeshSource(const MObject& shape)
 {
+    // Maya inserts groupParts nodes for per-face shading assignments.
     auto upstream = plug(shape, "inMesh").source();
     for(unsigned depth = 0; !upstream.isNull() && upstream.node().hasFn(MFn::kGroupParts); ++depth)
     {
         if(depth >= 4096) throw std::runtime_error("Invalid shading group chain.");
         upstream = plug(upstream.node(), "inputGeometry").source();
     }
-    if(upstream != driver)
+    return upstream;
+}
+
+void requireOutputLink(const MPlug& driver, const MObject& shape)
+{
+    if(displayMeshSource(shape) != driver)
         throw std::runtime_error("The result shape no longer receives the expected mesh output.");
 }
 

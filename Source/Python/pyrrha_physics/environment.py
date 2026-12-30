@@ -4,7 +4,7 @@ import math
 from maya import cmds
 from PySide2 import QtCore, QtWidgets
 
-from . import scene
+from . import scene, solver_options
 from .appearance import role
 from .widgets import ButtonRow, button, combo, description, fields
 from .i18n import tr
@@ -99,6 +99,15 @@ class Forces(Settings):
         self.start_note = role(description(), "note")
         self.gravity = field()
         self.gravity.setToolTip("求解组共享的 Y 方向重力加速度。输入 0 可关闭重力。")
+        self.strict_note = role(description(), "note")
+        self.strict = QtWidgets.QCheckBox("严格收敛")
+        self.strict.setToolTip("把牛顿迭代的速度阈值从 0.005 降到 0.00025 m/s，上限为 320 次。可能增加耗时或改变姿态。")
+        self.strict.clicked.connect(lambda: self.edit(self.solver, "solver", "strictConvergence", self.strict))
+        self.extended = QtWidgets.QCheckBox("最多 320 次迭代")
+        self.extended.setToolTip("常规起步时，将整个求解组每个子步的牛顿迭代上限从 100 提至 320，保留原收敛阈值。严格收敛或其他起步方式已允许 320 次。困难步骤可能更慢。")
+        self.extended.clicked.connect(lambda: self.edit(self.solver, "solver", "extendNewtonLimit", self.extended))
+        self.preset = button("长带预设", self.use_preset)
+        self.preset.setToolTip("为整个求解组开启严格收敛、MAS 和速度预测。可一次撤销。请重新解算并比较自由端。")
         self.contact = QtWidgets.QCheckBox("本件自碰撞")
         self.contact.setToolTip("关闭后允许同一件布料互穿，外部碰撞体仍有效。")
         self.help = description("自碰撞已关闭，同一衣件的布面可以互穿。")
@@ -108,12 +117,29 @@ class Forces(Settings):
         self.form = fields(self, ("重力 Y · m/s²", self.gravity), ("预条件器", self.method),
                            ("速度预测", self.prediction), ("起步方式", self.startup))
         layout.addLayout(self.form)
+        layout.addLayout(ButtonRow(self.strict, self.preset))
+        layout.addWidget(self.extended)
+        layout.addWidget(self.strict_note)
         layout.addWidget(self.start_note)
         layout.addWidget(self.contact)
         layout.addWidget(self.help)
         layout.addWidget(self.note)
         self.gravity.editingFinished.connect(lambda: self.edit(self.solver,"solver","gravityY",self.gravity))
         self.contact.clicked.connect(lambda: self.edit(self.cloth,"cloth","selfContact",self.contact))
+
+    def use_preset(self):
+        if self.controller.active:
+            return
+        try:
+            if not self.solver or identity(self.solver) != self.ids.get("solver"):
+                raise RuntimeError(tr("对象已更换，请重新选择。"))
+            solver_options.ribbon_preset(self.solver)
+            self.note.hide()
+        except RuntimeError as exc:
+            self.note.setText(str(exc))
+            self.note.show()
+        finally:
+            self.update_scene(force=True)
 
     def refresh(self, nodes, force=False):
         self.solver, self.cloth = nodes.get("Solver"), nodes.get("Cloth")
@@ -122,6 +148,16 @@ class Forces(Settings):
         if changed:
             self.note.hide()
         self.ids = ids
+        self.preset.setEnabled(bool(all(ids.values()) and not self.controller.active))
+        can_edit = bool(all(ids.values()) and self.controller.phase != "capture")
+        self.strict.setEnabled(can_edit)
+        self.strict.setChecked(bool(self.solver and cmds.getAttr(self.solver+".strictConvergence")))
+        self.extended.setChecked(bool(self.solver and cmds.getAttr(self.solver+".extendNewtonLimit")))
+        self.extended.setEnabled(can_edit and not self.strict.isChecked()
+                                 and cmds.getAttr(self.cloth+".initialization") == 0)
+        self.strict_note.setVisible(self.strict.isChecked())
+        if self.strict.isChecked():
+            self.strict_note.setText(tr("影响整个求解组。复跑差异可能减小，松手后的轮廓也可能变化。请保留旧版并比较自由端。"))
         if not all(ids.values()):
             self.method.setCurrentIndex(-1)
             self.prediction.setCurrentIndex(-1)
@@ -158,6 +194,11 @@ class Colliders(Settings):
         self.contact.setToolTip("仅影响此碰撞体内部的接触。关闭前，请检查动画中的模型是否自相交。")
         self.contact.clicked.connect(lambda: self.edit(self.node,"collider","selfContact",self.contact))
         self.locate = button("选择模型", self.select_input)
+        self.pair = QtWidgets.QCheckBox("本件单独设置摩擦")
+        self.pair_value = field()
+        self.pair_value.setToolTip("只影响当前衣件与所选碰撞体。0 表示无摩擦，仍保留法向碰撞。取消勾选可恢复共用值。")
+        self.pair.clicked.connect(lambda: self.edit_pair(True))
+        self.pair_value.editingFinished.connect(lambda: self.edit_pair(False))
         self.radius = field()
         self.radius.setToolTip("从碰撞表面向外的接触半径，单位为毫米。")
         self.friction = field()
@@ -172,10 +213,34 @@ class Colliders(Settings):
         layout.addWidget(self.count)
         layout.addWidget(self.items)
         layout.addLayout(ButtonRow(self.active, self.contact, self.locate))
-        layout.addLayout(fields(self, ("接触半径 · mm", self.radius), ("摩擦系数", self.friction)))
+        layout.addLayout(fields(self, ("接触半径 · mm", self.radius), (tr("共用摩擦系数"), self.friction)))
+        layout.addWidget(self.pair)
+        layout.addLayout(fields(self, (tr("本件摩擦系数"), self.pair_value)))
         layout.addWidget(self.note)
         self.signature = None
         self.hide()
+
+    def edit_pair(self, toggle):
+        if self.controller.phase == "capture" or (not toggle and not self.pair_value.isModified()):
+            return
+        self.note.hide()
+        try:
+            cloth = scene.current()
+            if (not cloth or identity(cloth) != self.ids.get("cloth") or not self.node
+                    or identity(self.node) != self.ids.get("collider")):
+                raise RuntimeError(tr("对象已更换，请重新选择。"))
+            if toggle:
+                value = cmds.getAttr(self.node+".friction") if self.pair.isChecked() else None
+            else:
+                if not self.pair.isChecked() or not solver_options.find(cloth, self.node):
+                    raise RuntimeError(tr("对象已更换，请重新选择。"))
+                value = float(self.pair_value.text().strip())
+            solver_options.set_friction(cloth, self.node, value)
+        except (ValueError, RuntimeError) as exc:
+            self.note.setText(tr("摩擦系数必须是非负有限值。") if isinstance(exc, ValueError) else str(exc))
+            self.note.show()
+        finally:
+            self.update_scene(force=True)
 
     def choose(self, index):
         self.choose_id = self.items.itemData(index)
@@ -205,7 +270,10 @@ class Colliders(Settings):
         self.items.setCurrentIndex(index)
         self.node = choices[index][1] if index>=0 else None
         selected = self.choose_id if self.node else None
-        changed = self.ids.get("collider") != selected
+        cloth = scene.current()
+        uid = identity(cloth)
+        changed = self.ids.get("collider") != selected or self.ids.get("cloth") != uid
+        self.ids["cloth"] = uid
         self.ids["collider"] = selected
         if changed:
             self.note.hide()
@@ -220,6 +288,21 @@ class Colliders(Settings):
         self.friction.setEnabled(enabled)
         self.contact.setEnabled(enabled)
         self.contact.setChecked(bool(self.node and cmds.getAttr(self.node+".selfContact")))
+        editable = bool(enabled and uid and self.controller.phase != "capture")
+        try:
+            pair = solver_options.find(cloth, self.node) if uid and self.node else None
+        except RuntimeError as exc:
+            pair, editable = None, False
+            self.note.setText(str(exc))
+            self.note.show()
+        self.pair.setEnabled(editable)
+        self.pair.setChecked(bool(pair))
+        self.pair_value.setEnabled(bool(editable and pair))
+        if uid and self.node:
+            source = pair+".pairFriction" if pair else self.node+".friction"
+            populate(self.pair_value, cmds.getAttr(source), changed or force or not pair)
+        else:
+            self.pair_value.clear()
         if not self.node:
             self.radius.clear()
             self.friction.clear()

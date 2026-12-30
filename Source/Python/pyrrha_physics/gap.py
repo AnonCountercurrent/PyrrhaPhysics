@@ -109,8 +109,15 @@ def check_line(line, name, data, bodies, self_contact, files, origin):
     require(len(selected) == (independent_count(hits) if self_contact else 1))
     require(len({v for i in selected for v in hits[i]["vertices"]}) == 3*len(selected))
     eps = data["toleranceMm"]
-    required = sum(max(0., b["requiredMm"]-eps) for b,_,_ in bodies)
-    required += max(0., data["thicknessMm"]-eps)*(len(selected)-1)
+    if "secondFaceBase" in data:
+        offsets = [bodies[0][0]["radiusMm"]]
+        offsets.extend(.5 * failure.thickness(data, hits[i]["face"]) for i in selected)
+        offsets.append(bodies[1][0]["radiusMm"])
+        required = sum(max(0., a + b - eps) for a, b in zip(offsets, offsets[1:]))
+    else:
+        # A homogeneous report already provides each endpoint clearance.
+        required = sum(max(0., b["requiredMm"] - eps) for b, _, _ in bodies)
+        required += max(0., data["thicknessMm"] - eps) * (len(selected) - 1)
     number(line["requiredMm"], required)
     number(line["slackMm"], span-required)
 

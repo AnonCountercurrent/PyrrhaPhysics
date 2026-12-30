@@ -11,9 +11,18 @@ struct SlideTarget
     IndexT vertex;
     Vector3 center, normal;
     Float radius, strength;
+    bool oneSided;
 
     __device__ Vector3 residual(const Vector3& delta) const
     {
+        // Hold is a soft lower bound along +normal. Above it the point
+        // is free, including all tangential motion at any height.
+        if(oneSided)
+        {
+            const Float height = normal.dot(delta);
+            if(height >= 0) return Vector3::Zero();
+            return normal * height;
+        }
         const Vector3 perpendicular = normal * normal.dot(delta);
         const Vector3 tangent = delta - perpendicular;
         const Float length2 = tangent.squaredNorm();
@@ -26,6 +35,12 @@ struct SlideTarget
     __device__ Matrix3x3 stiffness(const Vector3& delta) const
     {
         const auto nn = (normal * normal.transpose()).eval();
+        if(oneSided)
+        {
+            // At the boundary choose the free-side generalized Hessian.
+            if(normal.dot(delta) >= 0) return Matrix3x3::Zero();
+            return nn;
+        }
         const Vector3 tangent = delta - normal * normal.dot(delta);
         const Float length2 = tangent.squaredNorm();
         if(length2 <= radius * radius) return nn;
@@ -91,11 +106,12 @@ public:
         const auto ids = attrs->find<IndexT>("vertex")->view();
         const auto centers = attrs->find<Vector4>("center_strength")->view();
         const auto normals = attrs->find<Vector4>("normal_radius")->view();
+        const auto holds = attrs->find<IndexT>("one_sided");
         for(SizeT i = 0; i < ids.size(); ++i)
         {
             if(centers[i][3] <= 0) continue;
             active.push_back({offset + ids[i], centers[i].head<3>(), normals[i].head<3>(),
-                              normals[i][3], centers[i][3]});
+                              normals[i][3], centers[i][3], holds && holds->view()[i] != 0});
         }
     }
 

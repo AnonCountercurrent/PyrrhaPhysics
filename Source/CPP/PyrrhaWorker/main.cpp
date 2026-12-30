@@ -9,28 +9,37 @@ using namespace pyrrha;
 
 using namespace pyrrha::worker;
 
-void runOne(Task& task)
+void runOne(Task& task, bool recordSubsteps)
 {
     auto cancel = [&] { task.check(); };
     auto job = loadJob(task.directory / "job.json", cancel);
     task.total = job.spec.frames();
     task.log.line(job.spec.backend + " " + job.spec.jobId);
-    task.log.line(backend::check());
-    Output output(job);
+    task.initialize();
+    Output output(job, recordSubsteps);
+    backend::Intermediate between;
+    if (recordSubsteps)
+        between = [&](int step, const Positions& points, const std::vector<ContactFrame>&) {
+            task.check();
+            output.intermediate(step, points);
+        };
     task.report("processing");
-    backend::compute(
+    task.compute(
         job,
         [&](const Positions& points, const std::vector<ContactFrame>& bodies) {
             task.check();
             output.append(points, bodies);
             task.frame();
         },
-        cancel);
+        cancel, between);
     task.report("verifying");
     output.finish(backend::version(), cancel);
+#ifdef PYRRHA_UIPC_VERSION
+    task.summarize(job);
+#endif
 }
 
-int run(const fs::path& manifest, bool layers = false)
+int run(const fs::path& manifest, bool layers, bool recordSubsteps)
 {
     const auto directory = manifest.parent_path();
 #ifdef PYRRHA_UIPC_VERSION
@@ -49,10 +58,10 @@ int run(const fs::path& manifest, bool layers = false)
         task.check();
 #ifdef PYRRHA_UIPC_VERSION
         if (layers)
-            computeLayers(task);
+            computeLayers(task, recordSubsteps);
         else
 #endif
-            runOne(task);
+            runOne(task, recordSubsteps);
     }
     catch (const Cancelled&)
     {
@@ -92,11 +101,21 @@ int wmain(int argc, wchar_t* argv[])
             std::cout << pyrrha::backend::workerName() << " " << pyrrha::version() << '\n';
             return 0;
         }
-        if (argc == 4 && std::wstring_view(argv[1]) == L"run" && std::wstring_view(argv[2]) == L"--job")
-            return run(std::filesystem::absolute(argv[3]));
+        bool record = false;
 #ifdef PYRRHA_UIPC_VERSION
-        if (argc == 4 && std::wstring_view(argv[1]) == L"layers" && std::wstring_view(argv[2]) == L"--job")
-            return run(std::filesystem::absolute(argv[3]), true);
+        record = argc == 5 && std::wstring_view(argv[4]) == L"--record-substeps";
+#endif
+        if ((argc == 4 || record) && std::wstring_view(argv[2]) == L"--job")
+        {
+            if (std::wstring_view(argv[1]) == L"run")
+                return run(std::filesystem::absolute(argv[3]), false, record);
+#ifdef PYRRHA_UIPC_VERSION
+            if (std::wstring_view(argv[1]) == L"layers")
+                return run(std::filesystem::absolute(argv[3]), true, record);
+#endif
+        }
+#ifdef PYRRHA_UIPC_VERSION
+        std::cerr << "Optional CUDA output for run or layers: --record-substeps\n";
         std::cerr << "Joint simulation: " << pyrrha::backend::workerName()
                   << " layers --job <path/to/pair.json>\n";
 #endif

@@ -17,7 +17,8 @@ struct ResolutionReport
     void requireClear() const;
 };
 
-// Both operations include full rest-surface validation.
+// Includes full rest-surface validation, also for two material blocks.
+void validateRest(const Positions& xyz, const Indices& triangles, const Physics& physics);
 ResolutionReport inspectResolution(const Positions& xyz, const Indices& triangles, double thickness);
 void validateRest(const Positions& xyz, const Indices& triangles, double thickness, bool selfContact);
 }

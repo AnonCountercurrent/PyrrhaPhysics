@@ -84,6 +84,14 @@ def select_start(garments, report, item):
         return
     cmds.currentTime(frame)
     i = item["member"]
+    if i == "self":
+        from . import collider_check, layer_capture
+        if (layer_capture.inspect(*garments) != report or
+                not any(dict(r, member="self", clear=r["state"] != "blocked") == item
+                        for r in collider_check.findings(report["colliderSelf"]))):
+            raise ValueError(tr("衣件或碰撞体已变化，请重新检查。"))
+        collider_check.select(item, frame)
+        return
     cloth = scene.validation_info(cmds.pyrValidate(cloth=garments[i]))
     body = item["collider"]
     sources = cmds.listConnections(body + ".inMesh", s=True, d=False, shapes=True) or []

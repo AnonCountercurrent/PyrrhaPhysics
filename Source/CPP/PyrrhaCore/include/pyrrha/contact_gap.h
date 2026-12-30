@@ -26,9 +26,12 @@ struct GapHit
 
 struct GapLimits
 {
-    // Metres. Each outer distance already includes half the fabric thickness.
+    // Metres. Each outer distance includes half the FIRST fabric thickness.
+    // When a second block exists, re-evaluate the offset at each selected hit.
     double first, second, thickness;
     bool selfContact;
+    std::size_t secondFaceBase = 0;
+    double secondThickness = 0;
 };
 
 struct GapLine

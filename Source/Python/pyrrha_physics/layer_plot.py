@@ -6,6 +6,7 @@ from PySide2 import QtCore, QtGui, QtWidgets
 
 from . import layer_result, layer_scene, scene
 from .diagnostics import short_number
+from .i18n import tr
 from .layer_dialog import heading, line, sentence
 from .layer_trace import Trace
 from .widgets import button, description, row
@@ -22,7 +23,7 @@ class GapPlot(QtWidgets.QWidget):
         self.chart = QtCore.QRectF()
         self.setMinimumHeight(8*self.fontMetrics().height())
         self.setSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Expanding)
-        self.setToolTip("点击或拖动查看最近的采样点。时间轴不会自动跳动。")
+        self.setToolTip(tr("点击或拖动查看最近的采样点。时间轴不会自动跳动。"))
 
     def display(self, trace):
         self.trace = trace
@@ -133,9 +134,10 @@ class GapDialog(QtWidgets.QDialog):
     def __init__(self, parent, controller, record, label):
         super().__init__(parent)
         self.setAttribute(QtCore.Qt.WA_DeleteOnClose)
-        self.setWindowTitle("联合间距 · " + label)
+        self.setWindowTitle(tr("联合间距 · ") + label)
         self.controller = controller
         self.record = record
+        self.label = label
         self.trace = Trace(record)
         self.reader = self.trace.validate()
         self.names = self.labels()
@@ -147,7 +149,7 @@ class GapDialog(QtWidgets.QDialog):
         self.title.setToolTip(str(record.group))
         layout.addWidget(self.title)
         data = record.mapping
-        self.overview = description("起始间距 {:.4f} mm     布厚 {:g} mm     每帧 {} 子步".format(
+        self.overview = description(tr("起始间距 {:.4f} mm     布厚 {:g} mm     每帧 {} 子步").format(
             1000*data["initialGap"], 1000*data["thickness"], self.trace.substeps))
         layout.addWidget(self.overview)
         self.plot = GapPlot()
@@ -155,7 +157,7 @@ class GapDialog(QtWidgets.QDialog):
         layout.addWidget(self.plot, 1)
         self.scrub = QtWidgets.QSlider(QtCore.Qt.Horizontal)
         self.scrub.setEnabled(False)
-        self.scrub.setToolTip("左右方向键逐点查看，时间轴保持不变。")
+        self.scrub.setToolTip(tr("左右方向键逐点查看，时间轴保持不变。"))
         self.scrub.valueChanged.connect(self.scrubbed)
         layout.addWidget(self.scrub)
         self.legend = description()
@@ -163,16 +165,23 @@ class GapDialog(QtWidgets.QDialog):
         layout.addWidget(line())
         self.detail = heading("")
         self.faces = description()
-        self.notice = description("正在核对间距记录…")
+        self.notice = description(tr("正在核对间距记录…"))
         layout.addWidget(self.detail)
         layout.addWidget(self.faces)
         layout.addWidget(self.notice)
-        self.zoom = button("放大近距", self.toggle_zoom)
+        self.zoom = button(tr("放大近距"), self.toggle_zoom)
         self.zoom.setCheckable(True)
         self.zoom.setEnabled(False)
-        self.low = button("最小间距", self.minimum)
-        self.place = button("定位两面", self.locate)
-        self.cancel = button("关闭", self.close)
+        self.low = button(tr("最小间距"), self.minimum)
+        self.place = button(tr("定位两面"), self.locate)
+        self.section_dialog = None
+        self.sections = button(tr("查看夹层截面…"), self.open_sections)
+        self.sections.setVisible(bool(record.doc["physics"].get("colliders")))
+        self.drive_dialog = None
+        self.drives = button(tr("分件驱动指标…"), self.open_drives)
+        self.drives.setVisible(any(m["channelCount"] for m in record.mapping["members"]))
+        layout.addLayout(row(self.sections,self.drives))
+        self.cancel = button(tr("关闭"), self.close)
         self.low.setEnabled(False)
         self.place.setEnabled(False)
         layout.addLayout(row(self.zoom, self.low, self.place, self.cancel))
@@ -182,6 +191,30 @@ class GapDialog(QtWidgets.QDialog):
         self.controller.changed.connect(self.controls)
         h = self.fontMetrics().height()
         self.resize(max(470, h*26), max(430, h*23))
+
+    def open_drives(self):
+        from .report_dialog import Report
+        import shiboken2
+        try:
+            if self.drive_dialog and shiboken2.isValid(self.drive_dialog):
+                self.drive_dialog.close()
+            record = self.fresh()
+            relative = record.path.relative_to(scene.project()).as_posix()
+            self.drive_dialog = Report(self,self.controller,relative,self.label,record)
+            self.drive_dialog.show()
+        except layer_result.ERRORS as exc:
+            sentence(self.notice,str(exc),False)
+
+    def open_sections(self):
+        from .probe_dialog import ProbeReview
+        import shiboken2
+        try:
+            if self.section_dialog and shiboken2.isValid(self.section_dialog):
+                self.section_dialog.close()
+            self.section_dialog = ProbeReview(self)
+            self.section_dialog.show()
+        except layer_result.ERRORS as exc:
+            sentence(self.notice, str(exc), False)
 
     def labels(self):
         try:
@@ -197,23 +230,23 @@ class GapDialog(QtWidgets.QDialog):
     def fresh(self):
         loaded = layer_result.record(self.record.path, self.record.doc["clothId"])
         if (loaded != self.record or scene.project() / "cache" / "pyrrha" != loaded.group.parent):
-            raise ValueError("工程或缓存已变化，请重新打开记录。")
+            raise ValueError(tr("工程或缓存已变化，请重新打开记录。"))
         return loaded
 
     def advance(self):
         try:
             count = next(self.reader, None)
             if count is not None:
-                self.notice.setText("已核对 {:,} 个采样时刻…".format(count))
+                self.notice.setText(tr("已核对 {:,} 个采样时刻…").format(count))
                 return
             self.timer.stop()
             self.fresh()
             self.plot.display(self.trace)
             data = self.trace
-            series = "子步" if data.samples else "整帧"
-            legend = "绿线为{}间距，虚线为布厚。纵轴为毫米，横轴为帧。".format(series)
+            series = tr("子步") if data.samples else tr("整帧")
+            legend = tr("绿线为{}间距，虚线为布厚。纵轴为毫米，横轴为帧。").format(series)
             if data.series.stride > 1:
-                legend += " 长段显示分组极值。"
+                legend += tr(" 长段显示分组极值。")
             self.original = legend
             self.legend.setText(legend)
             self.low.setEnabled(True)
@@ -227,7 +260,7 @@ class GapDialog(QtWidgets.QDialog):
             for widget in (self.plot, self.scrub, self.legend, self.detail, self.faces,
                            self.zoom, self.low, self.place):
                 widget.hide()
-            sentence(self.notice, "无法复核间距记录。布面可以独立回放。\n" + str(exc), False)
+            sentence(self.notice, tr("无法复核间距记录。布面可以独立回放。\n") + str(exc), False)
             self.layout().activate()
             self.resize(self.width(), max(160, self.layout().totalHeightForWidth(self.width())))
 
@@ -236,8 +269,8 @@ class GapDialog(QtWidgets.QDialog):
 
     def toggle_zoom(self):
         self.plot.near = self.zoom.isChecked()
-        self.zoom.setText("全部间距" if self.plot.near else "放大近距")
-        self.legend.setText("近距视图只显示布厚和最小值附近的间距。超出纵轴的曲线已隐藏。"
+        self.zoom.setText(tr("全部间距") if self.plot.near else tr("放大近距"))
+        self.legend.setText(tr("近距视图只显示布厚和最小值附近的间距。超出纵轴的曲线已隐藏。")
                             if self.plot.near else self.original)
         self.plot.update()
 
@@ -254,13 +287,16 @@ class GapDialog(QtWidgets.QDialog):
         self.scrub.blockSignals(blocked)
         self.plot.update()
         frame = self.trace.frame(point)
-        at = "第 {} 帧".format(short_number(frame))
+        at = tr("第 {} 帧").format(short_number(frame))
         if self.trace.samples:
-            at += "   ·   第 {} 步".format(point.step)
+            at += tr("   ·   第 {} 步").format(point.step)
         self.detail.setText("{}   ·   {:.5f} mm".format(at, 1000*point.gap))
-        self.faces.setText("      ".join("{} 面 {}".format(name, n) for name, n in zip(self.names, point.faces)))
-        hint = ("定位时视口显示前一整帧，读数来自所选子步。" if point.step % self.trace.substeps else
-                "点击曲线查看采样点。定位会切换时间并选中两面。")
+        self.faces.setText("      ".join(tr("{} 面 {}").format(name, n) for name, n in zip(self.names, point.faces)))
+        hint = tr("点击曲线查看采样点。定位会切换时间并选中两面。")
+        if point.step % self.trace.substeps:
+            hint = (tr("此版本已记录所选子步，挂载后可定位到实算姿态。")
+                    if "subframePositions" in self.record.doc else
+                    tr("定位时视口显示前一整帧，读数来自所选子步。"))
         sentence(self.notice, hint)
         self.controls()
 

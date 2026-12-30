@@ -54,6 +54,20 @@ private:
     std::unique_ptr<State> state;
 };
 
+// Only non-adjacent triangles of the same proxy. A narrow band around
+// equality is advisory because CUDA evaluates primitives in float.
+struct ColliderSelfCheck
+{
+    SelfClearance band;
+    double uncertainty = 0;
+    bool checked() const { return band.thickness > 0; }
+    bool blocked() const { return band.closest.distance + uncertainty < band.thickness; }
+    bool borderline() const { return band.pairs && !blocked(); }
+    void requireClear(const std::string& context) const;
+};
+
+ColliderSelfCheck colliderSelfCheck(const IndexedSurface& surface, const Collider& spec);
+
 // Static placement uses the exact sum of the radii. The running solver's
 // residual tolerance is not used to accept an initially touching pair.
 struct InitialContact
@@ -71,6 +85,29 @@ struct PinClearance
     double distance = std::numeric_limits<double>::infinity();
     std::size_t vertex = 0;
     std::size_t face = 0;
+};
+
+// Global point and triangle indices remain those of the joint job. With two
+// thicknesses the closest face is not necessarily the least clear one.
+class ContactSurface
+{
+public:
+    ContactSurface(SurfaceView rest, const Physics& physics);
+    void refit(const Positions& positions);
+    InitialContact minimumMargin(const IndexedSurface& collider, double bodyRadius) const;
+    std::optional<PinClearance> pinConflict(const Positions& rest, const Positions& previous,
+                                            SurfaceView current, double bodyRadius) const;
+    void requireSelfClear() const;
+
+private:
+    struct Region
+    {
+        IndexedSurface mesh;
+        double radius;
+        std::size_t faceBase;
+        Indices fixed;
+    };
+    std::vector<Region> regions;
 };
 
 struct TrackingError

@@ -1,4 +1,5 @@
 #include "constraints.h"
+#include "display_mesh.h"
 #include "nodes.h"
 #include "wrap_node.h"
 #include "scene.h"
@@ -48,6 +49,18 @@ void requireIndependent(const Binding& binding)
 
 }
 
+MVector holdNormal(const MMatrix& matrix)
+{
+    requireRigid(matrix);
+    // Maya transforms row vectors. The second row is the target's local +Y.
+    return MVector(matrix[1][0], matrix[1][1], matrix[1][2]).normal();
+}
+
+MPoint holdProjection(const MPoint& point, const MPoint& anchor, const MVector& normal)
+{
+    return point + normal * std::max(0.0, (anchor - point) * normal);
+}
+
 MMatrix constraintTarget(DriveChannel& info, Binding& binding)
 {
     const auto& node = binding.node;
@@ -88,9 +101,12 @@ MMatrix constraintTarget(DriveChannel& info, Binding& binding)
     }
     else
     {
-        if(type != Constraint::Grab && type != Constraint::Attach)
+        binding.hold = type == Constraint::Hold;
+        if(type != Constraint::Grab && type != Constraint::Attach && !binding.hold)
             throw std::runtime_error("Unknown constraint type.");
-        info.kind = type == Constraint::Grab ? "grab" : "attach";
+        info.kind = binding.hold ? "hold" : (type == Constraint::Grab ? "grab" : "attach");
+        if(type == Constraint::Grab)
+            info.grabStiffness = MPlug(node, Constraint::grabStiffness).asDouble();
         if(source.isNull())
             throw std::runtime_error("Missing constraint target. Pick a transform.");
         binding.target = source.node();
@@ -98,7 +114,12 @@ MMatrix constraintTarget(DriveChannel& info, Binding& binding)
            MPlug(node, Constraint::targetId).asString() != MFnDependencyNode(binding.target).uuid().asString())
             throw std::runtime_error("Target changed. Pick the transform again to bind its offset.");
         inverse = worldMatrix(MPlug(node, Constraint::bindInverse));
-        worldMatrix(MPlug(node, Constraint::target));
+        const auto target = worldMatrix(MPlug(node, Constraint::target));
+        if(binding.hold)
+        {
+            requireRigid(inverse);
+            requireRigid(target);
+        }
     }
     return inverse;
 }
@@ -269,7 +290,7 @@ DriveSample sampleDrives(const std::vector<Binding>& bindings, const Positions& 
     for(const auto& b : bindings)
     {
         count += b.indices.size();
-        if(b.surface && b.surface->radius > 0) slides += b.indices.size();
+        if(b.hold || (b.surface && b.surface->radius > 0)) slides += b.indices.size();
     }
     sample.normals.reserve(3 * slides);
     sample.targets.reserve(3 * count);
@@ -326,11 +347,15 @@ DriveSample sampleDrives(const std::vector<Binding>& bindings, const Positions& 
             MMatrix matrix;
             matrix.setToIdentity();
             if(!b.target.isNull()) matrix = worldMatrix(MPlug(b.node, Constraint::target));
+            const auto normal = b.hold ? holdNormal(matrix) : MVector();
             for(unsigned i = 0; i < b.offsets.length(); ++i)
             {
                 auto point = b.offsets[i] * matrix;
                 for(unsigned k = 0; k < 3; ++k)
                     sample.targets.push_back(static_cast<float>(point[k] * 0.01));
+                if(b.hold)
+                    for(unsigned k = 0; k < 3; ++k)
+                        sample.normals.push_back(static_cast<float>(normal[k]));
             }
         }
         catch(const std::exception& e)

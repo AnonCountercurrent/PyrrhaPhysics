@@ -1,4 +1,5 @@
 #include "layer_request.h"
+#include "layer_probe.h"
 
 #include <windows.h>
 
@@ -61,8 +62,11 @@ Json request(const fs::path& path)
         return true;
     });
     const auto& members = doc.at("members");
-    require(keys == 11 && doc.size() == 3 && doc.at("schemaVersion").is_number_unsigned() &&
-                doc.at("schemaVersion") == 1 &&
+    const bool probe = doc.contains("probe");
+    if (probe) probeOptions(doc.at("probe"));
+    require(keys == (probe ? 21 : 11) && doc.size() == (probe ? 4 : 3) &&
+                doc.at("schemaVersion").is_number_unsigned() &&
+                (doc.at("schemaVersion") == (probe ? 2 : 1) || doc.at("schemaVersion") == 3) &&
                 doc.at("groupId") == path.parent_path().filename().u8string() && members.is_array() &&
                 members.size() == 2,
             "Invalid layer request");
@@ -87,6 +91,8 @@ Json request(const fs::path& path)
 
 void validate(const LayerPair& pair, const Json& doc)
 {
+    require((doc.at("schemaVersion") == 3) == pair.simulation.spec.physics->secondMaterial.has_value(),
+            "Layer request version does not match the captured materials or contacts");
     for (const auto& job : pair.inputs)
     {
         const auto& members = doc.at("members");

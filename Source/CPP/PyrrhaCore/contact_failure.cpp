@@ -25,7 +25,8 @@ std::string contactError(const Job& job, int step, std::size_t index, const Cont
                " mm at vertex " + std::to_string(sample.tracking.vertex) +
                ". Increase drive strength or substeps, or check available space.";
     if (!sample.failed()) throw std::invalid_argument("No contact failure");
-    const auto& nearest = sample.target.distance <= sample.proxy.distance ? sample.target : sample.proxy;
+    const auto& nearest = sample.target.distance - sample.required <= sample.proxy.distance - sample.forProxy()
+                              ? sample.target : sample.proxy;
     return message + "insufficient clearance at cloth face " + std::to_string(nearest.firstFace) +
            ", collider face " + std::to_string(nearest.secondFace) + ". Check target spacing and substeps.";
 }
@@ -84,7 +85,7 @@ Description describe(const Job& job, int step, const Positions& cloth,
     // Keep the rest partitions used by the solver. Equidistant triangles can
     // otherwise have a different witness when a tree is rebuilt in this pose.
     auto rest = inputFrame(job, p.restFrame);
-    IndexedSurface garment({rest, job.triangles});
+    ContactSurface garment({rest, job.triangles}, p);
     garment.refit(cloth);
     const auto initial = motionSample(job, 0);
     const auto goal = motionSample(job, step);
@@ -106,12 +107,11 @@ Description describe(const Job& job, int step, const Positions& cloth,
         offset += count;
         IndexedSurface body({base, job.colliderTriangles[i]});
         body.refit(b.observed);
-        const auto proxy = garment.distanceTo(body);
+        const auto proxy = garment.minimumMargin(body, c.radius);
         body.refit(b.target);
-        const auto target = garment.distanceTo(body);
+        const auto target = garment.minimumMargin(body, c.radius);
         const auto drift = trackingError(b.observed, b.target);
-        const double gap = .5 * p.thickness + c.radius;
-        const ContactMeasurement sample{drift, target, proxy, gap};
+        const ContactMeasurement sample{drift, target.closest, proxy.closest, target.required, proxy.required};
         if (measurements) measurements->push_back(sample);
         if (first == frames.size() && sample.failed())
         {
@@ -124,12 +124,13 @@ Description describe(const Job& job, int step, const Positions& cloth,
                         {"triangles", c.faces},
                         {"topologyHash", c.topologyHash},
                         {"radiusMm", c.radius * 1000},
-                        {"requiredMm", gap * 1000},
+                        {"requiredMm", target.required * 1000},
                         {"trackingMm", drift.distance * 1000},
                         {"trackingVertex", drift.vertex},
-                        {"target", pairInfo(target, gap)},
-                        {"proxy", pairInfo(proxy, gap)},
+                        {"target", pairInfo(target.closest, target.required)},
+                        {"proxy", pairInfo(proxy.closest, proxy.required)},
                         {"failed", sample.failed()}});
+        if(p.secondMaterial) list.back()["proxyRequiredMm"] = proxy.required * 1000;
     }
     require(first < frames.size() && offset == goal.size(), "No rejected surface pair");
     Json report = {{"schemaVersion", 1},
@@ -152,6 +153,12 @@ Description describe(const Job& job, int step, const Positions& cloth,
                    {"failedIndex", first},
                    {"reason", reason},
                    {"message", error}};
+    if(p.secondMaterial)
+    {
+        report["schemaVersion"] = 2;
+        report["secondThicknessMm"] = p.secondMaterial->thickness * 1000;
+        report["secondFaceBase"] = p.secondMaterial->faceBase;
+    }
     return {first, error, report.dump()};
 }
 
@@ -341,6 +348,11 @@ ContactFailure readContactFailure(const fs::path& manifest, const Checkpoint& ca
     require(computed.text == result.report, "Contact failure measurement or identity mismatch");
     verifyContactStatus(job.directory, job.spec, step, computed.error);
     result.thickness = job.spec.physics->thickness;
+    if(const auto& b = job.spec.physics->secondMaterial)
+    {
+        result.secondFaceBase = b->faceBase;
+        result.secondThickness = b->thickness;
+    }
     result.selfContact = job.spec.physics->selfContact;
     result.triangles = std::move(job.triangles);
     result.colliderTriangles = std::move(job.colliderTriangles);

@@ -27,6 +27,50 @@ def files(project):
             for path in (project / "cache").rglob("*") if path.is_file()}
 
 
+def verify_drives(record, other):
+    import csv
+    from pyrrha_physics import diagnostics
+
+    def read(pair, interval=None):
+        data = []
+        list(diagnostics.report(pair.path,pair.doc,data,interval,pair))
+        return data
+
+    before = state()
+    data = read(record)
+    assert data and all(v.kind == v.identity == "follow" for v in data)
+    assert {v.owner for v in data} == {0,1}
+    assert {v._replace(owner=1-v.owner) for v in data} == set(read(other))
+    table = record.group/"simulation"/"drives.csv"
+    with table.open(newline="") as f:
+        rows = list(csv.DictReader(f))
+    assert len(rows) == 432
+    for i,doc in enumerate((record.doc, record.peer)):
+        index = doc["layers"]["index"]
+        candidates = [r for r in rows if r["id"] == "layer{}_000".format(index)]
+        peak = max(candidates,key=lambda r:float(r["max_error_m"]))
+        values = {v.label:v for v in data if v.owner==i}
+        assert values["最大单点偏差"].frame == int(peak["step"])/6
+        local = int(peak["vertex"])-record.mapping["members"][index]["vertexBase"]
+        assert values["最大单点偏差"].component == "vtx[{}]".format(local)
+        assert 0 <= local < doc["vertexCount"]
+        assert values["峰值时的通道强度"].value == ("0.65" if i else "0.35")
+        assert "满强度单点峰值" not in values
+    original = table.read_bytes()
+    try:
+        row = rows[1]
+        assert row["id"] == "layer1_000"
+        for key,invalid in (("vertex","0"),("vertex","130"),("kind","follow"),("id","layer0_000")):
+            with table.open("w", newline="") as out:
+                writer = csv.DictWriter(out, fieldnames=list(row))
+                writer.writeheader()
+                writer.writerows([rows[0],dict(row,**{key:invalid})]+rows[2:])
+            rejected(lambda:read(record,(18,36)))
+    finally:
+        table.write_bytes(original)
+    assert read(record) == data and before == state()
+
+
 def verify_trace(record, other):
     from pyrrha_physics.layer_trace import Trace, Series, Point
     a, b = Trace(record), Trace(other)
@@ -92,6 +136,15 @@ def rejected_group(directory, garments):
             break
         verified = event
         geometry(source, event)
+        if metadata["schemaVersion"] == 3:
+            assert event["failure"]["schemaVersion"] == event["layers"]["schemaVersion"] == 2
+            for name in ("secondThicknessMm", "secondFaceBase"):
+                invalid = deepcopy(event)
+                invalid["failure"][name] += 1
+                rejected(lambda: failure.verify_report(source, invalid))
+            invalid = deepcopy(event)
+            invalid["failure"]["colliders"][0]["proxyRequiredMm"] += 1
+            rejected(lambda: failure.verify_report(source, invalid))
         for field, value in (("groupId", "e"*32), ("requestSha256", "f"*64),
                              ("target", {"member": 3, "face": 1}), ("combinedInputHash", "a"*64),
                              ("gap", {"mm": -1., "firstFace": 0, "secondFace": 0})):
@@ -229,9 +282,18 @@ def test(project):
     assert [m["vertices"] for m in result["members"]] == [81, 49]
     assert state() == initial and files(project) == directory
     rejected(lambda: task.start_layers(a, a), "两件不同")
+    for node, attr, value, field, expected in ((b, "thicknessMm", .6, "thickness", .0006),
+                                               (scene.material_for(b), "bending", .00015, "bending", .00015)):
+        address = node + "." + attr
+        saved = cmds.getAttr(address)
+        cmds.setAttr(address, value)
+        mixed = inspect(a, b)
+        assert mixed["clear"] and abs(mixed["members"][1]["material"][field] - expected) < 1.e-10
+        assert abs(mixed["requiredMm"] - (.8 if field == "thickness" else 1.)) < 1.e-10
+        assert inspect(b, a)["members"][0]["material"] == mixed["members"][1]["material"]
+        cmds.setAttr(address, saved)
     for node, attribute, value, message in ((b, "selfContact", False, "自接触"),
-                                            (a, "thicknessMm", 2., "厚度"),
-                                            (scene.material_for(b), "bending", .00015, "弯曲")):
+                                            (scene.material_for(b), "bendPlasticity", 2., "弯曲塑性")):
         address = node + "." + attribute
         saved = cmds.getAttr(address)
         cmds.setAttr(address, value)
@@ -269,6 +331,8 @@ def test(project):
     assert scene.current() == b and state() == initial
     assert any(p == "capture" and reading and total == 74 and n == 37 for p, reading, total, n in events)
     assert events[-1] == ("complete", True, 37, 37)
+    progress = [(reading, n) for phase, reading, total, n in events if phase == "capture"]
+    assert progress == ([(False, n) for n in range(38)] + [(True, n) for n in range(37, 75)])
     assert all(not any(values) for values in snapshot(parts))
     record = task.layers.result
     group = task.directory
@@ -290,6 +354,9 @@ def test(project):
     other = layer_result.record(parts[1]["folder"] / "result.json", record.peer["clothId"])
     assert record.fingerprints == other.fingerprints and other.garments() == (b, a)
     verify_trace(record, other)
+    verify_drives(record, other)
+    import timing_test
+    timing_test.verify(other.path, other.doc, other, host=True)
     close = record.closest()
     assert 1. <= close["gapMm"] < 2. and close["frame"] == close["step"] / 6
     assert close["faces"] == tuple(reversed(other.closest()["faces"]))
@@ -299,11 +366,16 @@ def test(project):
     before = files(project)
 
     def compare(expected):
-        task.start_layers(b, a, compare=True)
+        from pyrrha_physics.input_change import Comparison
+        reasons = Comparison(record.doc, record.peer)
+        task.start_layers(b, a, compare=True, comparison=reasons)
         wait_for(task, 50000)
         assert task.phase == "checked", task.message
         assert task.fingerprint is None and task.directory is None
         assert record.matches(task.layers.fingerprints) is expected
+        assert reasons.matches(record.peer, record.doc)
+        assert reasons.changes[record.doc["clothId"]]["field"] == "same"
+        assert (reasons.changes[record.peer["clothId"]]["field"] == "same") == expected
         assert other.matches(task.layers.fingerprints) is expected
         assert snapshot(parts) == installed and files(project) == before
 
@@ -366,6 +438,12 @@ def test(project):
     wait_for(task, 180000)
     assert task.phase == "failed" and "tracking error" in task.message, (task.phase, task.message)
     assert (task.directory / "simulation/contact-failure.bin").is_file()
+    rejected_group(task.directory, (a, b))
+    assert snapshot(parts) == installed and not (task.directory / "complete.json").exists()
+    cmds.setAttr(b + ".thicknessMm", .6)
+    task.start_layers(a, b)
+    wait_for(task, 180000)
+    assert task.phase == "failed" and "tracking error" in task.message, (task.phase, task.message)
     rejected_group(task.directory, (a, b))
     assert snapshot(parts) == installed and not (task.directory / "complete.json").exists()
     cmds.file(new=True, force=True)

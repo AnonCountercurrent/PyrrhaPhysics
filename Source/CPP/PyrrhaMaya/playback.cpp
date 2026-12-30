@@ -1,6 +1,7 @@
 #include "input.h"
 #include "clip_node.h"
 #include "mesh_utils.h"
+#include "mounted.h"
 #include "nodes.h"
 #include "scene.h"
 
@@ -116,6 +117,10 @@ public:
             set(Cache::path, path);
             set(Cache::identity, utf8(spec.clothId));
             set(Cache::checksum, utf8(result.outputHash));
+            set(Cache::substepsHash, utf8(result.substepIndexHash));
+            MPlug blend(nodes.cache, Cache::blendSubsteps);
+            if(blend.isLocked()) throw std::runtime_error("Unlock substep playback before mounting.");
+            check(changes.newPlugValueBool(blend, false), "Reset substep playback");
             check(changes.newPlugValueBool(MPlug(nodes.cache, Cache::enabled), true), "Enable cache");
             check(redoIt(), "Mount cache");
             setResult(utf8(result.spec.jobId));
@@ -163,11 +168,15 @@ void stopWorkspaceWatch()
 
 MStatus Cache::compute(const MPlug& plug, MDataBlock& data)
 {
-    if(plug != output && plug != status) return MS::kUnknownParameter;
+    if(plug != output && plug != status && plug != sampleFrame && plug != sampleRate &&
+       plug != nextFrame && plug != sampleWeight)
+        return MS::kUnknownParameter;
     MStatus read;
     MObject mesh = data.inputValue(input, &read).asMesh();
     if(!read) return read;
     MString state("input");
+    CacheSample sampled;
+    int rate = 0;
     if(data.inputValue(enabled).asBool())
     {
         try
@@ -175,17 +184,18 @@ MStatus Cache::compute(const MPlug& plug, MDataBlock& data)
             auto pathValue = data.inputValue(path).asString();
             if(!pathValue.length()) throw std::runtime_error("No cache attached.");
             auto result = loadResult(resolve(pathValue), false);
-            if(result.outputHash != data.inputValue(checksum).asString().asUTF8())
+            if(result.outputHash != data.inputValue(checksum).asString().asUTF8() ||
+               result.substepIndexHash != data.inputValue(substepsHash).asString().asUTF8())
                 throw std::runtime_error("Output changed. Validate and attach again.");
             if((result.layer ? result.layer->groupId : std::string()) != data.inputValue(group).asString().asUTF8())
                 throw std::runtime_error("Layer group changed. Attach the garments again.");
             validateCacheTarget(result, data.inputValue(identity).asString().asUTF8(), mesh);
             const double value = data.inputValue(time).asTime().as(MTime::uiUnit());
-            const auto frame = std::floor(value + 1e-9);
-            if(!std::isfinite(frame) || frame < result.spec.start || frame > result.spec.end)
-                throw std::runtime_error("Outside cached range.");
-            auto points = outputFrame(result, static_cast<int>(frame));
+            const auto pose = cacheSample(result, value, data.inputValue(blendSubsteps).asBool());
+            auto points = pose.read(result);
             mesh = positionedMesh(mesh, points, data.inputValue(inverse).asMatrix());
+            sampled = pose;
+            rate = result.substepIndexHash.empty() ? 1 : result.spec.physics->substeps;
             state = "cache";
         }
         catch(const std::exception& e)
@@ -198,6 +208,18 @@ MStatus Cache::compute(const MPlug& plug, MDataBlock& data)
     read = geometry.setMObject(mesh);
     if(!read) return read;
     report.setString(state);
+    auto frame = data.outputValue(sampleFrame);
+    auto count = data.outputValue(sampleRate);
+    auto next = data.outputValue(nextFrame);
+    auto weight = data.outputValue(sampleWeight);
+    frame.setDouble(sampled.first);
+    next.setDouble(sampled.second);
+    weight.setDouble(sampled.weight);
+    next.setClean();
+    weight.setClean();
+    count.setInt(rate);
+    frame.setClean();
+    count.setClean();
     geometry.setClean();
     report.setClean();
     return MS::kSuccess;

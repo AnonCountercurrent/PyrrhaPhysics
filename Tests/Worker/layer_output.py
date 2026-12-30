@@ -38,6 +38,7 @@ def test(exe, root):
                           ('late', b'late cancel'), ('stop', b'cancelled after first seal'),
                           ('stepcross', b'step 4'), ('missing', b'out-of-order layer sample'),
                           ('stepfile', b'Incomplete layer separation record'),
+                          ('recordstop', b'cancelled with substeps'), ('recordfile', b'Cannot read complete substep'),
                           ('before', b'invalid file size'), ('corrupt', b'Cannot read complete array')):
         folder = root / mode
         error = run(mode, folder, False)
@@ -53,6 +54,24 @@ def test(exe, root):
         if mode in ('late', 'stop'):
             assert (first / 'result.json').is_file()
             assert (second / 'result.json').exists() == (mode == 'late')
+
+    recorded = root / "recorded"
+    run("record", recorded)
+    for member in members(recorded)[:2]:
+        extra = member / "output/substeps.bin"
+        meta = read(member / "result.json")["subframePositions"]
+        assert extra.stat().st_size == meta["bytes"] and len(meta["indexHash"]) == 64
+        run("inspect", member)
+        run("play", member)
+        data = extra.read_bytes()
+        for offset in (0, 8, len(data)-1):
+            extra.write_bytes(data[:offset] + bytes([data[offset] ^ 1]) + data[offset+1:])
+            run("play", member, False)
+            run("read", member, False)
+        extra.write_bytes(data[:-1])
+        run("play", member, False)
+        extra.write_bytes(data)
+        run("read", member)
 
     for mode, schema in (('bare', 5), ('mas', 6), ('samples', 5), ('good', 5)):
         folder = root / mode

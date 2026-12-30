@@ -10,9 +10,11 @@ const char* workerName();
 const char* version();
 std::string check();
 using Append = std::function<void(const Positions&, const std::vector<ContactFrame>&)>;
-using Intermediate = std::function<void(int, const Positions&)>;
-void compute(const Job& job, const Append& append, const Checkpoint& cancel);
+using Intermediate = std::function<void(int, const Positions&, const std::vector<ContactFrame>&)>;
 #ifdef PYRRHA_UIPC_VERSION
-void compute(const Job& job, const Append& append, const Checkpoint& cancel, const Intermediate& between);
+struct SolveTiming;
+SolveTiming compute(const Job& job, const Append& append, const Checkpoint& cancel, const Intermediate& between);
+#else
+void compute(const Job& job, const Append& append, const Checkpoint& cancel);
 #endif
 }

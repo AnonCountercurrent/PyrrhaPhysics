@@ -1,7 +1,10 @@
 #include <pyrrha/stability.h>
+#include "substep_io.h"
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
+#include <numeric>
 #include <stdexcept>
 
 namespace pyrrha
@@ -156,8 +159,9 @@ struct Track
 }
 
 
-DifferenceSummary comparePositions(const Result& a, const Result& b, double thresholdMm,
-                                   const DifferenceVisitor& visit, const Checkpoint& cancel)
+SampleComparison compareSamples(const Result& a, const Result& b, double thresholdMm, int rate,
+                                const SampleVisitor& visit, const Checkpoint& cancel,
+                                const Indices& selection)
 {
     if(cancel) cancel();
     a.spec.validate();
@@ -172,29 +176,56 @@ DifferenceSummary comparePositions(const Result& a, const Result& b, double thre
         throw std::invalid_argument("The caches have different frame rates");
     if(!std::isfinite(thresholdMm) || thresholdMm < 0)
         throw std::invalid_argument("Expected a non-negative threshold in millimetres");
-    DifferenceSummary out;
+    SampleComparison out;
     out.start = std::max(a.spec.start, b.spec.start);
     out.end = std::min(a.spec.end, b.spec.end);
     if(out.start > out.end)
         throw std::invalid_argument("The caches have no overlapping frames");
-    std::vector<double> scratch(a.spec.vertices);
-    for(auto t = std::int64_t(out.start); t <= out.end; ++t)
+    if(rate != 1 && (rate < 2 || out.start == out.end || !a.spec.physics || !b.spec.physics
+       || a.substepIndexHash.empty() || b.substepIndexHash.empty()
+       || std::gcd(a.spec.physics->substeps, b.spec.physics->substeps) != rate))
+        throw std::invalid_argument("Choose the common rate of two overlapping substep recordings");
+    const auto last = (std::int64_t(out.end) - out.start) * rate;
+    if(last >= 1000000)
+        throw std::invalid_argument("Compare at most one million samples");
+    if(!selection.empty() && (selection.back() >= a.spec.vertices ||
+       std::adjacent_find(selection.begin(), selection.end(), std::greater_equal<>{}) != selection.end()))
+        throw std::invalid_argument("Expected increasing simulation vertex IDs within the cache");
+    const auto readA = recordedReader(a, rate);
+    const auto readB = recordedReader(b, rate);
+    const auto* ids = selection.empty() ? nullptr : &selection;
+    std::vector<double> scratch(ids ? ids->size() : a.spec.vertices);
+    for(int i = 0; i <= last; ++i)
     {
         if(cancel) cancel();
-        const int frame = static_cast<int>(t);
-        const auto first = outputFrame(a, frame);
-        const auto second = outputFrame(b, frame);
-        const auto value = measure(frame, first, second, scratch, nullptr, thresholdMm, cancel);
-        if(t == out.start || value.maximum.mm > out.worst.mm) out.worst = value.maximum;
+        const int frame = out.start + i / rate;
+        const auto first = readA(frame, i % rate);
+        const auto second = readB(frame, i % rate);
+        const auto value = measure(frame, first, second, scratch, ids, thresholdMm, cancel);
+        if(i == 0 || value.maximum.mm > out.worst.mm)
+        {
+            out.worst = value.maximum;
+            out.worstIndex = i;
+        }
         if(value.over)
         {
-            ++out.framesOver;
-            if(!out.firstOver) out.firstOver = frame;
+            ++out.samplesOver;
+            if(!out.firstOverIndex) out.firstOverIndex = i;
         }
-        if(visit) visit(value);
+        if(visit) visit(i, value);
     }
     if(cancel) cancel();
     return out;
+}
+
+DifferenceSummary comparePositions(const Result& a, const Result& b, double thresholdMm,
+                                   const DifferenceVisitor& visit, const Checkpoint& cancel)
+{
+    auto all = compareSamples(a, b, thresholdMm, 1, [&](int, const PositionDifference& v) {
+        if(visit) visit(v);
+    }, cancel);
+    if(all.firstOverIndex) *all.firstOverIndex += all.start;
+    return {all.start, all.end, all.samplesOver, all.firstOverIndex, all.worst};
 }
 
 HoldAnalysis inspectHold(const Result& result, HoldRange range, Indices selection,

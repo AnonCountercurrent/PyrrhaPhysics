@@ -1,11 +1,12 @@
 """One non-blocking capture/process controller per Maya session."""
 from pathlib import Path
+from time import perf_counter
 from uuid import uuid4
 
 from maya import cmds
 from PySide2 import QtCore
 
-from . import diagnostics, layer_capture, layer_result, runtime, scene, worker_path
+from . import diagnostics, layer_capture, layer_result, runtime, scene, timing, worker_path
 from .locate import Targets
 from .delivery import Delivery
 from .baking import Baking
@@ -54,21 +55,27 @@ class Controller(QtCore.QObject):
         self.physics = False
         self.runtime = None
         self.fingerprint = None
+        self.comparison = None
+        self.recorder = None
 
     @property
     def active(self):
         return (any(out.active for out in self.outputs)
                 or self.timer.isActive() or self.process is not None)
 
-    def start(self, compare=False, physics=False):
-        self._start(compare, physics, None)
+    def start(self, compare=False, physics=False, comparison=None, record_substeps=False):
+        self._start(compare, physics, None, comparison=comparison, record_substeps=record_substeps)
 
-    def start_layers(self, first, second, compare=False):
-        self._start(compare, True, (first, second))
+    def start_layers(self, first, second, compare=False, probe=None, comparison=None, record_substeps=False):
+        self._start(compare, True, (first, second), probe, comparison, record_substeps)
 
-    def _start(self, compare, physics, pair):
+    def _start(self, compare, physics, pair, probe=None, comparison=None, record_substeps=False):
         if self.active:
             raise RuntimeError("Another task is running.")
+        if record_substeps and (not physics or compare):
+            raise ValueError(tr("只有物理解算能记录子步位置。"))
+        self.record_substeps = record_substeps
+        self.recorder = timing.Recorder() if physics and not compare else None
         self.clip.release()
         self.maps.release()
         self.material.release()
@@ -76,7 +83,9 @@ class Controller(QtCore.QObject):
         paint.stop()
         review.stop()
         self.runtime = runtime.environment() if physics and not compare else None
-        layers = layer_capture.Capture(*pair, compare=compare) if pair else None
+        self.comparison = comparison if compare else None
+        layers = (layer_capture.Capture(*pair, compare=compare, probe=probe, comparison=self.comparison)
+                  if pair else None)
         self.info = layers.members[0] if layers else scene.validate(physics=physics)
         if physics and not layers and scene.stitch_peers(self.info["cloth"]):
             raise RuntimeError(tr("跨布缝线需在运行页联合解算两件布料。"))
@@ -88,6 +97,8 @@ class Controller(QtCore.QObject):
         self.issue = None
         self.targets = Targets(self.target,self.info["fps"])
         self.substeps = cmds.getAttr(scene.first("pyrSolver") + ".substeps") if physics else 1
+        if self.record_substeps and self.substeps < 2:
+            raise RuntimeError(tr("记录子步位置至少需要每帧 2 子步。"))
         mode["cloth"] = self.target
         self.total = self.info["end"] - self.info["start"] + 1
         self.completed = 0
@@ -102,11 +113,15 @@ class Controller(QtCore.QObject):
             layers.begin()
         elif compare:
             self.directory = None
+            if self.comparison:
+                mode.update(self.comparison.flags([self.info["clothId"]]))
             cmds.pyrCapture(compare=True, **mode)
         else:
             job_id = uuid4().hex
             self.directory = scene.project() / "cache" / "pyrrha" / job_id
             cmds.pyrCapture(begin=job_id, **mode)
+        if self.recorder:
+            self.recorder.mark("prepare")
         self.fitting = self.baking = self.exporting = self.is_atlas = self.clipping = self.mapping = self.shading = False
         self._output_task = None
         self.phase = "capture"
@@ -257,38 +272,61 @@ class Controller(QtCore.QObject):
             self._read_status()
             return
         try:
-            if self.layers:
-                done = self.layers.advance()
-                self.completed = self.layers.completed
-                if not done:
+            # Yield on every frame or pass boundary. For expensive scenes and
+            # high substep counts, also yield between samples after 8 ms.
+            deadline = perf_counter() + .008
+            previous = self.completed
+            reading = self.layers and self.layers.reading
+            while self.phase == "capture":
+                if self._capture_sample():
+                    return
+                if self.completed != previous or (self.layers and self.layers.reading != reading):
                     self.changed.emit()
-                elif self.compare:
-                    self._end("checked")
-                else:
-                    self.total = self.layers.frames
-                    self._launch(self.layers.submit())
-                return
-            if self.completed < self.total:
-                self.completed = cmds.pyrCapture(sample=True)
-                self.changed.emit()
-                return
-            if self.compare:
-                self.fingerprint = cmds.pyrCapture(finish=True)
-                self._end("checked")
-                return
-            manifest = Path(cmds.pyrCapture(finish=True))
-            if not self.directory.samefile(manifest.parent):
-                raise RuntimeError("Project changed during capture.")
-            self._launch(manifest)
+                    return
+                if perf_counter() >= deadline:
+                    return
         except Exception as exc:
             if self.layers:
                 self.layers.abort()
             self._end("failed", str(exc))
 
+    def _capture_sample(self):
+        """Take exactly one native sample. Return true on task or process transition."""
+        if self.layers:
+            verifying = self.layers.reading
+            done = self.layers.advance()
+            self.completed = self.layers.completed
+            if self.recorder and not verifying and self.layers.reading:
+                self.recorder.mark("capture")
+            if not done:
+                return False
+            if self.compare:
+                self._end("checked")
+            else:
+                self.total = self.layers.frames
+                self._launch(self.layers.submit())
+        elif self.completed < self.total:
+            self.completed = cmds.pyrCapture(sample=True)
+            return False
+        elif self.compare:
+            value = cmds.pyrCapture(finish=True)
+            self.fingerprint = (self.comparison.consume(self.info["clothId"], value)
+                                if self.comparison else value)
+            self._end("checked")
+        else:
+            manifest = Path(cmds.pyrCapture(finish=True))
+            if not self.directory.samefile(manifest.parent):
+                raise RuntimeError("Project changed during capture.")
+            self._launch(manifest)
+        return True
+
     def _launch(self, manifest):
         self.completed = 0
         self.phase = "starting"
         self.process = QtCore.QProcess(self)
+        if self.recorder:
+            self.recorder.mark("verify" if self.layers else "capture")
+            self.process.started.connect(self.recorder.started)
         self.process.finished.connect(self._finished)
         self.process.errorOccurred.connect(self._process_error)
         self.timer.start(125)
@@ -298,7 +336,10 @@ class Controller(QtCore.QObject):
         else:
             worker = str(worker_path())
         action = "layers" if self.layers else "run"
-        self.process.start(worker, [action, "--job", str(manifest)])
+        arguments = [action, "--job", str(manifest)]
+        if self.record_substeps:
+            arguments.append("--record-substeps")
+        self.process.start(worker, arguments)
         self.changed.emit()
 
     def _read_status(self):
@@ -325,14 +366,23 @@ class Controller(QtCore.QObject):
     def _finished(self, code, exit_status):
         if self.process is None:
             return
+        if self.recorder:
+            self.recorder.mark("process")
         self._read_status()
         normal = exit_status == QtCore.QProcess.NormalExit
         if normal and code == 0:
             try:
                 if self.layers:
                     self.layers.finish()
+                    doc = self.layers.result.doc
+                    digest = self.layers.result.mapping.get("combinedInputHash")
                 else:
-                    scene.result_summary(self.directory / "result.json", self.info["clothId"])
+                    doc = scene.result_summary(self.directory / "result.json", self.info["clothId"])
+                    digest = doc.get("inputHash")
+                if self.record_substeps != ("subframePositions" in doc):
+                    raise ValueError(tr("子步记录与请求不一致，请检查 Worker 版本。"))
+                if self.recorder:
+                    self.recorder.save(self.directory, digest)
                 self.completed = self.total
                 self._end("complete")
             except layer_result.ERRORS as exc:

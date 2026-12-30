@@ -118,14 +118,15 @@ public:
             MArgDatabase flags(syntax(), args, &status);
             check(status, "Read constraint options");
             MString kind;
-            check(flags.getFlagArgument("-k", 0, kind), "Choose pin, attach, grab, goal or surface");
+            check(flags.getFlagArgument("-k", 0, kind), "Choose pin, attach, grab, goal, surface or hold");
             short mode;
             if(kind == "pin") mode = Constraint::Pin;
             else if(kind == "attach") mode = Constraint::Attach;
             else if(kind == "grab") mode = Constraint::Grab;
             else if(kind == "goal") mode = Constraint::Goal;
             else if(kind == "surface") mode = Constraint::Surface;
-            else throw std::runtime_error("Choose pin, attach, grab, goal or surface.");
+            else if(kind == "hold") mode = Constraint::Hold;
+            else throw std::runtime_error("Choose pin, attach, grab, goal, surface or hold.");
             auto n = network(clothArgument(flags));
             auto ids = selectedVertices(n);
             std::uint32_t count = 0;
@@ -144,7 +145,7 @@ public:
             check(edit.newPlugValueDouble(MPlug(node, Constraint::bindFrame),
                  MAnimControl::currentTime().as(MTime::uiUnit())), "Set binding frame");
             check(edit.newPlugValueDouble(MPlug(node, Constraint::strength),
-                                          mode == Constraint::Grab ? 0.0 : 1.0), "Set strength");
+                                          (mode == Constraint::Grab || mode == Constraint::Hold) ? 0.0 : 1.0), "Set strength");
             if(mode != Constraint::Goal)
                 check(edit.newPlugValue(MPlug(node, Constraint::bindPositions),
                                         displayedPositions(n, count, triangles)), "Bind positions");
@@ -257,7 +258,9 @@ public:
             {
                 MDGContext context(MTime(time, MTime::uiUnit()));
                 MDGContextGuard guard(context);
-                inverse = worldMatrix(source).inverse();
+                const auto matrix = worldMatrix(source);
+                if(kind == Constraint::Hold) holdNormal(matrix);
+                inverse = matrix.inverse();
             }
             auto data = MFnMatrixData().create(inverse, &status);
             check(status, "Store target inverse");

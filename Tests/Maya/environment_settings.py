@@ -43,11 +43,13 @@ def test(project):
     assert cmds.getAttr(internal) and cmds.getAttr(contact)
     method = solver+".femPreconditioner"
     prediction = solver+".velocityPrediction"
+    limit = solver+".extendNewtonLimit"
+    assert not cmds.getAttr(limit)
     assert cmds.getAttr(prediction) == 2  # Auto, below the cloth vertex threshold
     startup = cloth+".initialization"
     assert cmds.getAttr(startup) == 0
     assert cmds.getAttr(method) == 0
-    for plug in (gravity, contact, friction, enabled, method, prediction, startup, internal):
+    for plug in (gravity, contact, friction, enabled, method, prediction, startup, internal, limit):
         name, attr = plug.split(".")
         assert not cmds.attributeQuery(attr, node=name, connectable=True)
         assert not cmds.getAttr(plug, keyable=True)
@@ -60,7 +62,18 @@ def test(project):
     assert props["colliders"][0]["friction"] == 0.35
     assert scene.colliders(active_only=True) == [node]
     original = initial["inputHash"]
-    assert original != empty
+    assert original != empty and "newtonLimit" not in props["solver"]
+    cmds.setAttr(limit, True)
+    extended = record("extended")
+    assert extended["schemaVersion"] == 5 and extended["inputHash"] != original
+    assert extended["physics"]["solver"] == dict(props["solver"], newtonLimit=320)
+    cmds.setAttr(solver+".strictConvergence", True)
+    strict = record("strict")
+    assert strict["schemaVersion"] == 10 and "newtonLimit" not in strict["physics"]["solver"]
+    cmds.setAttr(limit, False)
+    assert record() == strict["inputHash"]
+    cmds.setAttr(solver+".strictConvergence", False)
+    assert record() == original
     assert "selfContact" not in props["colliders"][0]
     cmds.setAttr(internal, False)
     alternate = record("independent")["physics"]
@@ -68,7 +81,7 @@ def test(project):
     cmds.setAttr(internal, True)
     assert record() == original
     for attr, new in ((friction, 0), (internal, False), (gravity, 0), (contact, False), (enabled, False),
-                      (method, 1), (prediction, 1), (startup, 2)):
+                      (method, 1), (prediction, 1), (startup, 2), (limit, True)):
         start()
         cmds.setAttr(attr, new)
         expect_error(lambda: cmds.pyrCapture(sample=True))
@@ -120,6 +133,8 @@ def test(project):
     assert balanced["physics"]["solver"]["velocityPrediction"] is True
     assert balanced["schemaVersion"] == 8 and balanced["inputHash"] != doc["inputHash"]
     assert balanced["physics"]["initialization"] == "sag-free-v2"
+    cmds.setAttr(limit, True)
+    assert record() == balanced["inputHash"]
     for ext, kind in (("ma","mayaAscii"), ("mb","mayaBinary")):
         path = (project/("settings." + ext)).as_posix()
         cmds.file(rename=path)
@@ -128,8 +143,9 @@ def test(project):
         cmds.file(path, open=True, force=True)
         assert cmds.getAttr(method) == 1 and cmds.getAttr(prediction) == 1
         assert scene.colliders(active_only=True) == [node]
-        assert cmds.getAttr(startup) == 2
+        assert cmds.getAttr(startup) == 2 and cmds.getAttr(limit)
         assert len(scene.colliders()) == 2 and record() == balanced["inputHash"]
+    cmds.setAttr(limit, False)
     cmds.setAttr(prediction, 0)
     cmds.setAttr(startup,0)
     assert record() == doc["inputHash"]
@@ -147,7 +163,7 @@ def test(project):
     assert second_doc["physics"]["selfContact"] is True
     assert second_doc["physics"]["gravityY"] == -4.905
     assert second_doc["physics"]["colliders"] == doc["physics"]["colliders"]
-    for plug, value in ((prediction, 1), (gravity, 0)):
+    for plug, value in ((prediction, 1), (gravity, 0), (limit, True)):
         cmds.setAttr(plug, value)
         assert record(cloth=cloth) != first and record(cloth=second) != second_doc["inputHash"]
         cmds.undo()
@@ -181,7 +197,28 @@ def gpu(project):
     version = scene.result_summary(controller.directory/"result.json", doc["clothId"])
     assert version["schemaVersion"] == 6 and version["inputHash"] != doc["inputHash"]
     assert version["physics"]["solver"]["femPreconditioner"] == "mas"
-    for job in (controller.directory,root,controller.directory):
+    normal = controller.directory
+    cmds.setAttr(only("pyrSolver")+".extendNewtonLimit", True)
+    controller.start(physics=True)
+    wait_for(controller, 240000)
+    assert controller.phase == "complete", controller.message
+    path = controller.directory/"result.json"
+    extended = scene.result_summary(path, doc["clothId"])
+    assert extended["schemaVersion"] == 6 and extended["inputHash"] != version["inputHash"]
+    assert extended["physics"]["solver"] == dict(version["physics"]["solver"], newtonLimit=320)
+    from timing_test import verify
+    assert verify(path, extended, host=True)["maximumIterations"] == 320
+    from copy import deepcopy
+    for value in (None, 100, True, 320., 321, "320"):
+        bad = deepcopy(extended)
+        bad["physics"]["solver"]["newtonLimit"] = value
+        try:
+            scene.validate_summary(path, bad, doc["clothId"], 6)
+        except ValueError:
+            continue
+        raise AssertionError("Invalid Newton limit accepted")
+    cmds.setAttr(only("pyrSolver")+".extendNewtonLimit", False)
+    for job in (normal,root,controller.directory):
         cmds.pyrAttachCache((job/"result.json").relative_to(project).as_posix())
         cmds.currentTime(4)
         assert cmds.getAttr(only("pyrCache")+".outStatus") == "cache"

@@ -9,7 +9,7 @@
 int wmain(int argc, wchar_t** argv)
 {
     using namespace pyrrha;
-    if(argc < 7 || argc > 9) return 1;
+    if(argc < 7 || argc > 10) return 1;
     try
     {
         const auto job = loadJob(fs::absolute(argv[2]));
@@ -23,13 +23,14 @@ int wmain(int argc, wchar_t** argv)
         if(method == L"mas") experiment.preconditioner = Preconditioner::mas;
         else if(method == L"diag") experiment.preconditioner = Preconditioner::diagonal;
         else throw std::invalid_argument("Use diag or mas");
-        if(argc == 9)
+        if(argc >= 9)
         {
             const std::wstring start = argv[8];
             if(start == L"predict") experiment.velocityPrediction = true;
             else if(start == L"cold") experiment.velocityPrediction = false;
             else throw std::invalid_argument("Use cold or predict");
         }
+        if(argc == 10) experiment.maximumIterations = std::stoi(argv[9]);
         std::ofstream poses(root / "poses.bin", std::ios::binary);
         poses.exceptions(std::ios::failbit | std::ios::badbit);
         std::uint64_t count = 0;

@@ -1,4 +1,5 @@
 #include <pyrrha/drives.h>
+#include <pyrrha/contact_failure.h>
 #include <pyrrha/layers.h>
 
 #include <algorithm>
@@ -77,9 +78,12 @@ fs::path write(const fs::path& root, const std::string& name, bool second, const
     if (change == "gravity") p.gravityY = -9;
     if (change == "precond") p.preconditioner = Preconditioner::mas;
     if (change == "prediction") p.velocityPrediction = true;
+    if (change == "strict") p.strictConvergence = true;
+    if (change == "extended") p.extendNewtonLimit = true;
     if (change == "self") p.selfContact = false;
     if (change == "density") p.arealDensity = .25;
-    if (change == "thickness") p.thickness = .002;
+    if (change == "thickness") p.thickness = .0006;
+    if (change == "plasticity") p.plasticity.rate = 2;
     if (change == "bend") p.bending = .00002;
     if (change == "stretch") p.stretch = 80000;
     if (change == "shear") p.shear = 150;
@@ -141,6 +145,18 @@ void startCheck(const LayerPair& pair)
     checkResult(good.clear() && good.layers.clear() && good.contacts.size() == 1, "good");
     const auto thickness = x.spec.physics->thickness;
     checkResult(good.layers.required == std::max(thickness, double(static_cast<float>(thickness))), "limit");
+    auto shifted = [&](float low, float high) {
+        auto left = points, right = points;
+        for(std::size_t i = 0; i < left.size(); i += 3)
+        {
+            right[i] = left[i] += 100.f;
+            left[i + 1] = low;
+            right[i + 1] = high;
+        }
+        return inspectLayerStart(x, left, y, right, {floorPoints}).layers;
+    };
+    checkResult(!shifted(.025f, .026f).clear(), "rounded equality at a nonzero height");
+    checkResult(shifted(.025f, .026001f).clear(), "lateral offset does not inflate thickness");
     auto hit = check(raised);
     checkResult(!hit.clear() && hit.layers.clear() && hit.contacts[0][0].clear(), "hit");
     checkResult(hit.contacts[0][1].closest.distance == 0 && !hit.contacts[0][1].clear(), "hit");
@@ -330,6 +346,81 @@ void sewing(const fs::path& root)
     expect(t.links().front().start == 5 && t.release() == 18);
 }
 
+void materials(const fs::path& root)
+{
+    const auto first = root / "first" / "job.json";
+    const auto uniform = verifyLayers({first, root / "second" / "job.json"}, root / "merged").simulation;
+    expect(!uniform.spec.physics->secondMaterial);
+    for(const std::string key : {"density", "thickness", "stretch", "shear", "bend", "friction"})
+    {
+        auto input = write(root, "change_" + key, true, key);
+        auto path = root / ("mixed_" + key);
+        auto pair = prepareLayers({input, first}, path);
+        const auto job = verifyLayers({first, input}, path).simulation;
+        auto again = prepareLayers({first, input}, root / ("other_" + key));
+        expect(job.inputHash != uniform.inputHash && job.inputHash == again.simulation.inputHash);
+        const auto& p = *job.spec.physics;
+        const auto& region = p.secondMaterial.value();
+        const auto& right = *pair.inputs[1].spec.physics;
+        expect(region.faceBase == 2 && region.vertexBase == 4 && region.thickness == right.thickness);
+        expect(region.stretch == right.stretch && region.shear == right.shear &&
+               region.bending == right.bending && region.arealDensity == right.arealDensity);
+        expect(p.thickness == .001 && p.layerGap() == .5 * (p.thickness + right.thickness));
+        expect(p.thicknessAt(3) == p.thickness && p.thicknessAt(4) == right.thickness);
+        auto bad = job.triangles;
+        bad[0] = 5;
+        reject("material boundary", [&] { p.validateBlocks(bad); });
+        auto invalid = p;
+        invalid.secondMaterial->vertexBase = 0;
+        reject("material layout", [&] { invalid.validate(job.spec.start, job.spec.vertices); });
+        invalid = p;
+        invalid.secondMaterial->arealDensity = 0;
+        reject("second material", [&] { invalid.validate(job.spec.start, job.spec.vertices); });
+        if(key == "friction")
+        {
+            expect(p.colliders[0].friction == defaultFriction && p.colliders[0].secondFriction == .28);
+            invalid = p;
+            invalid.colliders[0].secondFriction = -1;
+            reject("second contact friction", [&] { invalid.validate(job.spec.start, job.spec.vertices); });
+        }
+        if(key != "thickness") continue;
+
+        // The thin fabric is closer to the plane, but only the thick one
+        // violates the required clearance. A single nearest query misses it.
+        auto xyz = inputFrame(job, p.restFrame);
+        auto place = [&](float left, float rightY) {
+            for(std::size_t i = 1; i < xyz.size(); i += 3)
+                xyz[i] = i < 12 ? left : rightY;
+        };
+        place(.00095f, -.00085f);
+        IndexedSurface plane({points, faces});
+        ContactSurface cloth({xyz, job.triangles}, p);
+        auto target = cloth.minimumMargin(plane, .0005);
+        expect(!target.clear() && target.closest.firstFace < 2 && target.required == .001);
+        auto conflict = cloth.pinConflict(xyz, points, {points, faces}, .0005);
+        expect(conflict && conflict->vertex == 0);
+        place(.0012f, -.00085f);
+        cloth.refit(xyz);
+        auto proxy = cloth.minimumMargin(plane, .0005);
+        expect(proxy.clear() && proxy.closest.firstFace >= 2 && proxy.required == p.layerGap());
+        expect(!cloth.pinConflict(xyz, points, {points, faces}, .0005));
+        ContactMeasurement result{{}, target.closest, proxy.closest, target.required, proxy.required};
+        expect(result.failed() && contactError(job, 1, 0, result).find("cloth face " +
+               std::to_string(target.closest.firstFace)) != std::string::npos);
+        result.target.distance = .0011;
+        expect(!result.failed());
+        place(.0012f, -.0007f);
+        cloth.refit(xyz);
+        expect(!cloth.minimumMargin(plane, .0005).clear());
+        expect(cloth.pinConflict(xyz, points, {points, faces}, .0005)->vertex == 4);
+    }
+    for(auto distance : {.0005f, .0008f})
+    {
+        auto input = write(root, "thin_" + std::to_string(distance), true, "thickness", true, distance);
+        reject("mm between a face", [&] { prepareLayers({first, input}, root / ("unsafe_" + std::to_string(distance))); });
+    }
+}
+
 void invalid(const fs::path& root)
 {
     const auto a = root / "first" / "job.json", b = root / "second" / "job.json";
@@ -341,15 +432,12 @@ void invalid(const fs::path& root)
                                                          {"gravity", "gravity"},
                                                          {"precond", "preconditioner"},
                                                          {"prediction", "velocity prediction"},
+                                                         {"strict", "velocity tolerance"},
+                                                         {"extended", "Newton iteration limit"},
                                                          {"self", "self contact"},
-                                                         {"density", "areal density"},
-                                                         {"thickness", "thickness"},
-                                                         {"stretch", "stretch"},
-                                                         {"shear", "shear"},
-                                                         {"bend", "bending"},
+                                                         {"plasticity", "bending plasticity"},
                                                          {"count", "collider count"},
                                                          {"id", "collider identity"},
-                                                         {"friction", "friction"},
                                                          {"radius", "radius"},
                                                          {"strength", "strength"},
                                                          {"motion", "motion at sample 3"},
@@ -410,6 +498,7 @@ int wmain(int argc, wchar_t** argv)
         mapping(path);
         sliding(path);
         sewing(path);
+        materials(path);
         invalid(path);
         std::cout << "Layer mapping, both follow channels, controls and invalid pairs passed\n";
         return 0;

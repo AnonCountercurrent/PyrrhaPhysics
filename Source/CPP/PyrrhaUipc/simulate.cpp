@@ -7,6 +7,7 @@
 #include <uipc/core.h>
 #include <uipc/geometry.h>
 #include <uipc/geometry/utils/mesh_partition.h>
+#include <uipc/geometry/utils/compute_vertex_volume.h>
 #include <uipc/constitution/strain_limiting_baraff_witkin.h>
 #include <uipc/constitution/discrete_shell_bending.h>
 #include <uipc/common/logger.h>
@@ -30,6 +31,51 @@ std::string pathText(const fs::path& path)
 {
     const auto bytes = path.generic_u8string();
     return std::string(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+}
+
+// The two panels share one contact surface. The SDK builds an edge list in
+// topological order, so only the triangle and vertex blocks have known offsets.
+void applySecondMaterial(geometry::SimplicialComplex& mesh, const Sheet& sheet)
+{
+    using namespace geometry;
+    const auto& b = *sheet.secondMaterial;
+    Physics p;
+    p.secondMaterial = b;
+    p.stitches = sheet.stitches;
+    p.validateBlocks(sheet.triangles);
+    if(!b.vertexBase || b.vertexBase >= mesh.vertices().size() || !b.faceBase)
+        throw std::invalid_argument("Invalid material boundary");
+    for(auto value : {b.thickness, b.arealDensity, b.stretch, b.shear, b.bending, b.arealDensity / b.thickness})
+        if(!std::isfinite(value) || value <= 0)
+            throw std::invalid_argument("Invalid second material parameter");
+
+    auto radius = mesh.vertices().find<Float>(builtin::thickness);
+    auto stretch = mesh.triangles().find<Float>("lambda");
+    auto shear = mesh.triangles().find<Float>("mu");
+    auto bend = mesh.edges().find<Float>("bending_stiffness");
+    if(!radius || !stretch || !shear || !bend)
+        throw std::runtime_error("SDK lacks regional shell attributes");
+
+    auto offsets = view(*radius);
+    std::fill(offsets.begin() + b.vertexBase, offsets.end(), .5 * b.thickness);
+    compute_vertex_volume(mesh);
+    auto density = view(*mesh.vertices().create<Float>(builtin::mass_density, sheet.density));
+    std::fill(density.begin(), density.begin() + b.vertexBase, sheet.density);
+    std::fill(density.begin() + b.vertexBase, density.end(), b.arealDensity / b.thickness);
+
+    // Same full-thickness and effective shear convention as the uniform
+    // StrainLimitingBaraffWitkinShell constructor above the bending model.
+    const auto axial = constitution::ElasticModuli2D::youngs_poisson(b.stretch, .3);
+    const auto transverse = constitution::ElasticModuli2D::youngs_poisson(b.shear, .3);
+    auto normal = view(*stretch);
+    auto tangent = view(*shear);
+    std::fill(normal.begin() + b.faceBase, normal.end(), (axial.lambda() + 2 * axial.mu()) * b.thickness);
+    std::fill(tangent.begin() + b.faceBase, tangent.end(), transverse.mu());
+    const auto edges = mesh.edges().topo().view();
+    auto stiffness = view(*bend);
+    for(std::size_t i = 0; i < edges.size(); ++i)
+        if(static_cast<std::size_t>(edges[i][0]) >= b.vertexBase)
+            stiffness[i] = b.bending;
 }
 
 geometry::SimplicialComplex buildSheet(const Sheet& sheet, double strainRate = 100.0)
@@ -60,6 +106,7 @@ geometry::SimplicialComplex buildSheet(const Sheet& sheet, double strainRate = 1
                       ElasticModuli2D::youngs_poisson(sheet.shear, 0.3),
                       sheet.density, sheet.radius, strainRate);
     DiscreteShellBending().apply_to(mesh, sheet.bending);
+    if(sheet.secondMaterial) applySecondMaterial(mesh, sheet);
     auto fixed = mesh.vertices().find<IndexT>(builtin::is_fixed);
     if(!fixed) throw std::runtime_error("Missing fixed-vertex attribute");
     auto flags = view(*fixed);
@@ -111,7 +158,10 @@ void addStitches(core::Scene& scene, const S<geometry::SimplicialComplexSlot>& c
     auto times = geometry::view(*energy.instances().create<Vector4>("pyrrha/stitch", Vector4::Zero()));
     auto edges = geometry::view(*energy.instances().create<Vector2>("pyrrha/edge", Vector2::Zero()));
     const Float steps = sheet.stitchSubsteps;
-    const Float minimum = selfContact ? 2 * sheet.radius : 0;
+    auto radius = [&](std::uint32_t v) {
+        return sheet.secondMaterial && v >= sheet.secondMaterial->vertexBase
+                   ? .5 * sheet.secondMaterial->thickness : sheet.radius;
+    };
     auto point = [&](std::size_t v) {
         const auto p = &sheet.rest[3 * v];
         return Vector3{p[0], p[1], p[2]};
@@ -120,9 +170,10 @@ void addStitches(core::Scene& scene, const S<geometry::SimplicialComplexSlot>& c
     for(std::size_t j = 0; j < links.size(); ++j)
     {
         const auto& s = sheet.stitches[j];
-        const Float length = std::max<Float>(minimum, s.gap);
         for(const auto& link : links[j])
         {
+            const Float minimum = selfContact ? radius(link.point) + radius(link.edge0) : 0;
+            const Float length = std::max<Float>(minimum, s.gap);
             const Vector3 edge = (1 - link.mix) * point(link.edge0) + link.mix * point(link.edge1);
             const Float initial = (point(link.point) - edge).norm();
             weights[index] = s.stiffness;
@@ -169,10 +220,11 @@ void readPoints(const Slot& slot, Positions& xyz)
     }
 }
 
-void checkState(core::World& world, core::Engine& engine, int index)
+void checkState(core::World& world, core::Engine& engine, int index, int limit)
 {
     if(!world.is_valid() || engine.status().has_error() || world.frame() != index)
-        throw std::runtime_error("Invalid CUDA world at step " + std::to_string(index) + " " +
+        throw std::runtime_error("Invalid CUDA world at step " + std::to_string(index) +
+                                 " (Newton limit " + std::to_string(limit) + ") " +
                                  engine.status().to_json().dump() +
                                  (index == 0 ? " Check engine.log for initialization details." : ""));
 }
@@ -195,15 +247,19 @@ Runtime simulate(const fs::path& modules, const fs::path& workspace,
        || !(environment.linearTolerance > 0 && environment.linearTolerance < 1)
        || environment.minimumIterations < 0 || environment.maximumIterations <= 0
        || environment.minimumIterations > environment.maximumIterations
-       || environment.maximumIterations > contactStartNewtonLimit)
+       || environment.maximumIterations > extendedNewtonLimit)
         throw std::invalid_argument("Invalid convergence settings");
     if(environment.preconditioner != Preconditioner::diagonal && environment.preconditioner != Preconditioner::mas)
         throw std::invalid_argument("Unsupported FEM preconditioner");
     if(!std::isfinite(environment.gravityY)) throw std::invalid_argument("Invalid gravity");
+    if(sheet.secondMaterial && (!sheet.reference.empty() || environment.sagFree || !environment.selfContact))
+        throw std::invalid_argument("Joint materials require the ordinary rest state and self contact");
     if(!sheet.reference.empty() && (environment.sagFree || sheet.reference.size() != sheet.rest.size()))
         throw std::invalid_argument("Expected one compatible reference surface or a sag-free fit");
     for(const auto& body : bodies)
-        if(!std::isfinite(body.friction) || body.friction < 0)
+        if(!std::isfinite(body.friction) || body.friction < 0 ||
+           (body.secondFriction && (!sheet.secondMaterial || !std::isfinite(*body.secondFriction)
+                                    || *body.secondFriction < 0)))
             throw std::invalid_argument("Invalid contact friction");
     fs::create_directories(workspace);
     auto options = uipc::default_config();
@@ -263,13 +319,24 @@ Runtime simulate(const fs::path& modules, const fs::path& workspace,
     // Keep the all-default table for legacy settings. When a fabric pair
     // overrides friction, do not share its row with ordinary colliders.
     const bool customFriction = std::any_of(bodies.begin(), bodies.end(), [](const Body& b) {
-        return b.friction != defaultFriction;
+        return b.friction != defaultFriction || b.secondFriction.has_value();
     });
     auto fabric = environment.selfContact && !customFriction ? contacts.default_element()
                                                               : contacts.create("fabric");
     if(!environment.selfContact)
         contacts.insert(fabric, fabric, defaultFriction, resistance, false);
     fabric.apply_to(mesh);
+    // One geometry and one proxy per body. The CUDA FEM backend accepts
+    // per-vertex contact IDs. All vertices of an edge/face share one ID.
+    std::optional<core::ContactElement> second;
+    if(std::any_of(bodies.begin(), bodies.end(), [](const Body& b) { return b.secondFriction.has_value(); }))
+    {
+        second.emplace(contacts.create("second_fabric"));
+        auto ids = geometry::view(*mesh.vertices().create<IndexT>(builtin::contact_element_id, fabric.id()));
+        const auto split = ids.begin() + sheet.secondMaterial->vertexBase;
+        std::fill(ids.begin(), split, fabric.id());
+        std::fill(split, ids.end(), second->id());
+    }
     DriveField goals;
     int drivenStep = -1;
     if(drive)
@@ -285,6 +352,7 @@ Runtime simulate(const fs::path& modules, const fs::path& workspace,
             slides->create<IndexT>("vertex", 0);
             slides->create<Vector4>("center_strength", Vector4::Zero());
             slides->create<Vector4>("normal_radius", Vector4::Zero());
+            slides->create<IndexT>("one_sided", 0);
             goals.slides.reserve(sheet.slideCount);
         }
     }
@@ -343,10 +411,12 @@ Runtime simulate(const fs::path& modules, const fs::path& workspace,
                 auto ids = view(*slides->find<IndexT>("vertex"));
                 auto centers = view(*slides->find<Vector4>("center_strength"));
                 auto normals = view(*slides->find<Vector4>("normal_radius"));
+                auto holds = view(*slides->find<IndexT>("one_sided"));
                 for(std::size_t i = 0; i < goals.slides.size(); ++i)
                 {
                     const auto& disk = goals.slides[i];
                     ids[i] = static_cast<IndexT>(disk.vertex);
+                    holds[i] = disk.oneSided ? 1 : 0;
                     centers[i] = Vector4{disk.center[0], disk.center[1], disk.center[2], ratio * disk.influence};
                     normals[i] = Vector4{disk.normal[0], disk.normal[1], disk.normal[2], disk.radius};
                 }
@@ -373,12 +443,14 @@ Runtime simulate(const fs::path& modules, const fs::path& workspace,
         // Keep its inertia, membrane, bending, thickness and contacts.
         // Apply the versioned extension penalty only to this proxy.
         auto geometry = buildSheet(body.mesh, body.target ? environment.animatedColliderStrainRate : 100.);
-        if(body.friction == defaultFriction && body.selfContact)
+        if(body.friction == defaultFriction && !body.secondFriction && body.selfContact)
             contacts.default_element().apply_to(geometry);
         else
         {
             auto element = contacts.create("contact_" + std::to_string(index));
             contacts.insert(fabric, element, body.friction, resistance);
+            if(second)
+                contacts.insert(*second, element, body.secondFriction.value_or(body.friction), resistance);
             if(!body.selfContact)
                 contacts.insert(element, element, defaultFriction, resistance, false);
             element.apply_to(geometry);
@@ -406,15 +478,19 @@ Runtime simulate(const fs::path& modules, const fs::path& workspace,
             });
     }
     if(cancel) cancel();
+    const auto initializing = Clock::now();
     world.init(scene);
+    timing.initialize = std::chrono::duration<double>(Clock::now()-initializing).count();
     world.sync();
-    checkState(world, engine, 0);
+    checkState(world, engine, 0, environment.maximumIterations);
     if(environment.velocityPrediction && !engine.frame_stats().value("supports_velocity_prediction", false))
         throw std::runtime_error("Velocity prediction requires the Pyrrha CUDA backend. "
                                  "Rebuild the SDK or disable velocity prediction.");
     if(sheet.plasticity.enabled() && !engine.frame_stats().value("supports_bend_plasticity", false))
         throw std::runtime_error("Bending plasticity requires the Pyrrha CUDA backend. "
                                  "Rebuild the SDK or set the flow rate to zero.");
+    if(sheet.holdCount && !engine.frame_stats().value("supports_one_sided_hold", false))
+        throw std::runtime_error("One-sided Hold requires an updated Pyrrha CUDA backend. Rebuild the SDK.");
     if(sheet.slideCount && !engine.frame_stats().value("supports_surface_slide", false))
         throw std::runtime_error("Surface sliding requires the Pyrrha CUDA backend. "
                                  "Rebuild the SDK or set the slide radius to zero.");
@@ -461,33 +537,55 @@ Runtime simulate(const fs::path& modules, const fs::path& workspace,
                 throw std::invalid_argument("Drive changed the number of sheet points");
             if(goals.slides.size() != sheet.slideCount)
                 throw std::invalid_argument("Drive changed the number of sliding targets");
+            std::size_t holds = 0;
             for(const auto& disk : goals.slides)
             {
+                if(disk.oneSided) ++holds;
                 const auto& n = disk.normal;
                 const double length2 = n[0]*n[0] + n[1]*n[1] + n[2]*n[2];
                 if(disk.vertex >= goals.size() || !(std::abs(length2-1) < 1e-6) ||
-                   !(disk.radius > 0 && disk.radius <= 1000 && disk.influence >= 0 && disk.influence <= 1) ||
+                   !(disk.oneSided ? disk.radius == 0 : (disk.radius > 0 && disk.radius <= 1000)) ||
+                   !(disk.influence >= 0 && disk.influence <= 1) ||
                    !std::all_of(disk.center.begin(), disk.center.end(), [](double v) { return std::isfinite(v); }))
                     throw std::invalid_argument("Invalid sliding target");
             }
+            if(holds != sheet.holdCount) throw std::invalid_argument("Hold target count changed");
             goals.ignoreFixed(sheet.fixed);
         }
         auto start = Clock::now();
         world.advance();
+        const auto submitted = Clock::now();
         world.sync();
+        const auto synced = Clock::now();
         world.retrieve();
-        const double elapsed = std::chrono::duration<double>(Clock::now() - start).count();
+        const auto retrieved = Clock::now();
+        const double elapsed = std::chrono::duration<double>(retrieved - start).count();
         timing.advance += elapsed;
-        checkState(world, engine, i);
+        checkState(world, engine, i, environment.maximumIterations);
         auto stats = engine.frame_stats();
         if(stats.at("backend") != "cuda" || stats.at("frame") != i
             || !stats.at("completed").get<bool>() || !stats.at("converged").get<bool>()
             || stats.at("hit_newton_limit").get<bool>() || stats.at("hit_line_search_limit").get<bool>())
-            throw std::runtime_error("CUDA convergence failure: " + stats.dump());
-        timing.linearIterations += stats.at("linear_solver_iterations").get<std::uint64_t>();
-        timing.lineSearchTrials += stats.at("line_search_trials").get<std::uint64_t>();
+        {
+            std::string detail;
+            if(stats.at("hit_newton_limit").get<bool>())
+                detail = " Newton Iteration Exits with Max Iteration (Newton limit " +
+                         std::to_string(environment.maximumIterations) + ")";
+            else if(stats.at("hit_line_search_limit").get<bool>()) detail = " Line search limit";
+            throw std::runtime_error("CUDA convergence failure at step " + std::to_string(i) +
+                                     detail + " " + stats.dump());
+        }
+        IterationStats work;
+        work.linearIterations = stats.at("linear_solver_iterations").get<std::uint64_t>();
+        work.lineSearchTrials = stats.at("line_search_trials").get<std::uint64_t>();
+        work.advance = std::chrono::duration<double>(submitted-start).count();
+        work.sync = std::chrono::duration<double>(synced-submitted).count();
+        work.retrieve = std::chrono::duration<double>(retrieved-synced).count();
+        timing.linearIterations += work.linearIterations;
+        timing.lineSearchTrials += work.lineSearchTrials;
         if((drive || prestress) && drivenStep != i)
             throw std::runtime_error("Sheet targets were not applied on this step.");
+        const auto reading = Clock::now();
         readPoints(slot, xyz);
         if(startup && i <= environment.recordStartSteps)
         {
@@ -506,7 +604,8 @@ Runtime simulate(const fs::path& modules, const fs::path& workspace,
                 throw std::runtime_error("Animated contact target was not applied on this step.");
             readPoints(bodySlots[j], states[j].observed);
         }
-        onStep(Step{i, stats.at("newton_iterations").get<int>(), elapsed, states, goals}, xyz);
+        work.readback = std::chrono::duration<double>(Clock::now()-reading).count();
+        onStep(Step{i, stats.at("newton_iterations").get<int>(), elapsed, states, goals, work}, xyz);
     }
     return timing;
 }

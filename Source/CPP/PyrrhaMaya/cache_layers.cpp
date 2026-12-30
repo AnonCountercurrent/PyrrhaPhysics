@@ -1,4 +1,5 @@
 #include "input.h"
+#include "mounted.h"
 #include "nodes.h"
 #include "scene.h"
 
@@ -45,7 +46,8 @@ void writable(const MObject& node)
 {
     const MFnDependencyNode owner(node);
     require(!owner.isLocked() && !owner.isFromReferencedFile(), "Both cache nodes must be editable.");
-    for (auto attr : {Cache::path, Cache::enabled, Cache::identity, Cache::checksum, Cache::group})
+    for (auto attr : {Cache::path, Cache::enabled, Cache::identity, Cache::checksum,
+                      Cache::substepsHash, Cache::group, Cache::blendSubsteps})
     {
         MPlug plug(node, attr);
         require(!plug.isLocked() && !plug.isDestination(),
@@ -75,7 +77,9 @@ void plan(MDGModifier& edit, const MObject& cache, const Result* result)
     set(Cache::path, result ? "cache/pyrrha/" + result->spec.jobId + "/result.json" : "");
     set(Cache::identity, result ? result->spec.clothId : "");
     set(Cache::checksum, result ? result->outputHash : "");
+    set(Cache::substepsHash, result ? result->substepIndexHash : "");
     set(Cache::group, result ? result->layer->groupId : "");
+    check(edit.newPlugValueBool(MPlug(cache, Cache::blendSubsteps), false), "Reset substep playback");
     check(edit.newPlugValueBool(MPlug(cache, Cache::enabled), result != nullptr),
           "Update joint cache playback");
 }
@@ -108,12 +112,13 @@ class JointEdit : public MPxCommand
 struct Target
 {
     MObjectHandle cloth, cache;
-    std::string source, output, previousGroup;
+    std::string source, output, substeps, previousGroup;
 
     bool matches(const Target& other) const
     {
         return cloth.isValid() && cache.isValid() && cloth == other.cloth && cache == other.cache &&
-               source == other.source && output == other.output && previousGroup == other.previousGroup;
+               source == other.source && output == other.output && substeps == other.substeps &&
+               previousGroup == other.previousGroup;
     }
 };
 
@@ -150,7 +155,7 @@ class AttachLayers final : public JointEdit
             validateCacheTarget(result, spec.clothId, inputMesh(n));
             writable(n.cache);
             Target target{MObjectHandle(n.cloth), MObjectHandle(n.cache), result.inputHash,
-                          result.outputHash, groupOf(n.cache)};
+                          result.outputHash, result.substepIndexHash, groupOf(n.cache)};
             samePair(target.previousGroup);
             if (first)
                 targets[i] = target;
@@ -192,6 +197,90 @@ class AttachLayers final : public JointEdit
         {
             return error(e);
         }
+    }
+};
+
+// A joint version must change playback for both garments in one undo step.
+// Turning the option off stays possible after a missing or damaged file.
+class BlendSubsteps final : public JointEdit
+{
+    struct Entry
+    {
+        MObjectHandle node;
+        MString hash;
+    };
+    std::vector<Entry> targets;
+    std::string group;
+    bool enabled = false;
+
+    void change()
+    {
+        const auto pair = members(group);
+        if (!group.empty()) require(pair.size() == 2, "Both joint garments must be present.");
+        std::vector<Mounted> sources;
+        for (const auto& target : targets)
+        {
+            require(target.node.isValid(), "The cache node changed since undo.");
+            const auto node = target.node.object();
+            require(groupOf(node) == group &&
+                    (group.empty() || std::find(pair.begin(), pair.end(), node) != pair.end()) &&
+                    MPlug(node, Cache::substepsHash).asString() == target.hash,
+                    "The mounted version changed since undo.");
+            const MFnDependencyNode owner(node);
+            const MPlug plug(node, Cache::blendSubsteps);
+            require(!owner.isFromReferencedFile() && !owner.isLocked() && !plug.isLocked() &&
+                    !plug.isDestination(), "Unlock the playback settings of all garments first.");
+            if (!enabled) continue;
+            require(target.hash.length(), "Mount a version with recorded substeps first.");
+            const auto n = locate(MPlug(node, Cache::identity).asString().asUTF8());
+            require(n.cache == node, "The garment cache changed.");
+            sources.emplace_back();
+            sources.back().read(n, true);
+        }
+        if (sources.size() == 2)
+        {
+            const auto& a = sources[0].result;
+            const auto& b = sources[1].result;
+            require(a.layer && b.layer && a.layer->peerJob == b.spec.jobId &&
+                    b.layer->peerJob == a.spec.jobId && a.layer->mappingHash == b.layer->mappingHash &&
+                    a.spec.physics && b.spec.physics && a.spec.physics->substeps == b.spec.physics->substeps,
+                    "Attach both garments of the same substep version.");
+        }
+        apply();
+        setResult(static_cast<int>(targets.size()));
+    }
+
+  public:
+    MStatus doIt(const MArgList& args) override
+    {
+        try
+        {
+            MStatus status;
+            MArgDatabase flags(syntax(), args, &status);
+            check(status, "Choose a garment and a playback mode.");
+            check(flags.getCommandArgument(0, enabled), "Read substep blend option");
+            const auto node = network(clothArgument(flags)).cache;
+            group = groupOf(node);
+            const auto nodes = group.empty() ? std::vector<MObject>{node} : members(group);
+            for (const auto& c : nodes)
+            {
+                targets.push_back({MObjectHandle(c), MPlug(c, Cache::substepsHash).asString()});
+                check(edit.newPlugValueBool(MPlug(c, Cache::blendSubsteps), enabled), "Set substep playback");
+            }
+            change();
+            return MS::kSuccess;
+        }
+        catch (const std::exception& e) { return error(e); }
+    }
+
+    MStatus redoIt() override
+    {
+        try
+        {
+            change();
+            return MS::kSuccess;
+        }
+        catch (const std::exception& e) { return error(e); }
     }
 };
 
@@ -251,6 +340,16 @@ class DetachLayers final : public JointEdit
         }
     }
 };
+}
+MSyntax blendSubstepsSyntax()
+{
+    auto syntax = clothSyntax();
+    syntax.addArg(MSyntax::kBoolean);
+    return syntax;
+}
+void* blendSubstepsCommand()
+{
+    return new BlendSubsteps;
 }
 void* attachLayersCommand()
 {

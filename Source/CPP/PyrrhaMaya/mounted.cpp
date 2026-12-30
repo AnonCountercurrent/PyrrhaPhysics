@@ -24,6 +24,46 @@ static void require(bool ok, const char* message)
     if(!ok) throw std::runtime_error(message);
 }
 
+CacheSample cacheSample(const Result& result, double time, bool interpolate)
+{
+    // Maya stores MTime as discrete ticks. A sample such as 1 + 1/11 may
+    // round just below its mathematical boundary. Match the exact tick
+    // of the nearest grid point without advancing a request one tick early.
+    const double rate = result.substepIndexHash.empty() ? 1 : result.spec.physics->substeps;
+    if(std::isfinite(time))
+    {
+        const double nearest = std::round(time * rate) / rate;
+        if(MTime(nearest, MTime::uiUnit()).value() == time) time = nearest;
+    }
+    const double index = std::round(outputSampleTime(result, time) * rate);
+    const double first = index / rate;
+    if(!interpolate || rate == 1. || first >= result.spec.end || time == first)
+        return {first, first, 0.};
+
+    // Use Maya's own ticks on both sides, including at fractional frame rates.
+    const double second = (index + 1.) / rate;
+    const double a = MTime(first, MTime::uiUnit()).value();
+    const double b = MTime(second, MTime::uiUnit()).value();
+    require(time > a && time < b, "Ambiguous substep time. Check the frame rate.");
+    return {first, second, (time - a) / (b - a)};
+}
+
+Positions CacheSample::read(const Result& result) const
+{
+    auto points = outputSample(result, first);
+    if(weight > 0.)
+    {
+        const auto other = outputSample(result, second);
+        require(points.size() == other.size(), "Substep vertex counts differ.");
+        for(std::size_t i = 0; i < points.size(); ++i)
+        {
+            const double x = points[i];
+            points[i] = static_cast<float>(x + weight * (other[i] - x));
+        }
+    }
+    return points;
+}
+
 void Mounted::read(const Network& n, bool preview)
 {
     manifest = mountedResultPath(MPlug(n.cache,Cache::path).asString());
@@ -43,6 +83,7 @@ void Mounted::verify(const Network& n) const
     require(src.clothId==scene.clothId &&
             src.clothId==MPlug(n.cache,Cache::identity).asString().asUTF8() &&
             result.outputHash==MPlug(n.cache,Cache::checksum).asString().asUTF8() &&
+            result.substepIndexHash==MPlug(n.cache,Cache::substepsHash).asString().asUTF8() &&
             (result.layer ? result.layer->groupId : std::string())==MPlug(n.cache,Cache::group).asString().asUTF8(),
             "Mounted cache identity mismatch.");
     const auto file = manifest.parent_path()/"output/positions.bin";
@@ -51,17 +92,16 @@ void Mounted::verify(const Network& n) const
             fs::file_size(file)==src.bytes(),"Mounted result changed. Check the cache and retry.");
 }
 
-void Mounted::verifyFrame(const Network& n, double frame) const
+CacheSample Mounted::verifyFrame(const Network& n, double frame) const
 {
     const auto state = MPlug(n.cache,Cache::status).asString();
     if(state!="cache") throw std::runtime_error(std::string("Cache unavailable: ")+state.asUTF8());
-    auto time = MPlug(n.cache,Cache::time).asMTime().as(MTime::uiUnit());
-    require(std::abs(time-frame)<1e-7,"Unexpected cache time. Check the time input.");
+    const auto unit = MTime::uiUnit();
+    const auto time = MPlug(n.cache, Cache::time).asMTime().as(unit);
+    require(MTime(frame, unit).value() == time, "Unexpected cache time. Check the time input.");
     // A previously evaluated DG value alone cannot attest to the bytes on disk.
-    // Playback holds the preceding stored frame at fractional scene times.
-    const double sample = std::floor(frame + 1e-9);
-    require(sample >= result.spec.start && sample <= result.spec.end,"Outside cached range.");
-    const auto expected = outputFrame(result,static_cast<int>(sample));
+    const auto sample = cacheSample(result, time, MPlug(n.cache, Cache::blendSubsteps).asBool());
+    const auto expected = sample.read(result);
     const auto inverse = worldMatrix(MPlug(n.cache,Cache::inverse));
     const auto data = MPlug(n.cache,Cache::output).asMObject();
     std::uint32_t count = 0;
@@ -82,6 +122,7 @@ void Mounted::verifyFrame(const Network& n, double frame) const
                     "Cache output differs from the mounted frame.");
         }
     }
+    return sample;
 }
 
 void watchOutput(SequenceWatch& watch, const Network& driver,

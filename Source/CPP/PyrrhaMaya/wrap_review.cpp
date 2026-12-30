@@ -1,4 +1,5 @@
 #include "wrap_review.h"
+#include "display_mesh.h"
 #include "mesh_utils.h"
 #include "scene.h"
 
@@ -23,34 +24,7 @@ namespace
 using W = WrapNode;
 using Json = nlohmann::json;
 
-struct Geometry
-{
-    Positions xyz;
-    double rounding = 0;
-    Indices indices, polygons;
-
-    SurfaceView view() const { return {xyz,indices}; }
-};
-
-Geometry triangulate(const MObject& data, const MMatrix& matrix)
-{
-    MStatus status;
-    MFnMesh fn(data,&status);
-    check(status,"Read displayed mesh");
-    Geometry mesh;
-    mesh.xyz = worldPoints(data,matrix,&mesh.rounding);
-    MIntArray counts, ids;
-    check(fn.getTriangles(counts,ids),"Read actual display triangles");
-    for(unsigned i=0; i<counts.length(); ++i)
-    {
-        if(counts[i]<=0) throw std::runtime_error("Missing target tessellation.");
-        for(int j=0; j<counts[i]; ++j) mesh.polygons.push_back(i);
-    }
-    if(ids.length()!=mesh.polygons.size()*3)
-        throw std::runtime_error("Unexpected target tessellation.");
-    for(unsigned j=0; j<ids.length(); ++j) mesh.indices.push_back(ids[j]);
-    return mesh;
-}
+using Geometry = DisplayMesh;
 
 struct Body
 {

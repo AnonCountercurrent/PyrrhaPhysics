@@ -12,12 +12,15 @@ struct ContactMeasurement
     TrackingError tracking;
     Clearance target, proxy;
     double required;
+    double proxyRequired = 0; // Zero inherits the target requirement for older records and fixtures.
+
+    double forProxy() const { return proxyRequired > 0 ? proxyRequired : required; }
 
     bool missed() const { return tracking.distance > contactTrackingLimit; }
     bool failed() const
     {
         return missed() || target.distance < required - contactTolerance ||
-               proxy.distance < required - contactTolerance;
+               proxy.distance < forProxy() - contactTolerance;
     }
 };
 
@@ -42,6 +45,8 @@ struct ContactFailure
     // Taken only from the verified input job, outside the version 1 recording.
     double thickness = 0;
     bool selfContact = false;
+    std::size_t secondFaceBase = 0;
+    double secondThickness = 0;
 };
 
 // Loads and validates the original job and terminal status as well as the

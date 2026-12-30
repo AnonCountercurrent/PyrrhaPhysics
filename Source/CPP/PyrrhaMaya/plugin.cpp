@@ -6,6 +6,8 @@
 #include "pose.h"
 #include "clip_node.h"
 #include "wrap_node.h"
+#include "display_mesh.h"
+#include "shape_hold.h"
 #include "wrap_review.h"
 #include <pyrrha/version.h>
 #include <maya/MArgList.h>
@@ -37,6 +39,7 @@ const Node nodes[] = {
     {ColliderNode::name, ColliderNode::id, ColliderNode::create, ColliderNode::initialize},
     {WrapNode::name, WrapNode::id, WrapNode::create, WrapNode::initialize},
     {Cache::name, Cache::id, Cache::create, Cache::initialize},
+    {ShapeHold::name, ShapeHold::id, ShapeHold::create, ShapeHold::initialize},
     {ClipNode::name, ClipNode::id, ClipNode::create, ClipNode::initialize},
 };
 
@@ -74,9 +77,13 @@ const Command commands[] = {
     {"pyrAttachCache", attachCommand, attachSyntax},
     {"pyrAttachLayers", attachLayersCommand, attachSyntax},
     {"pyrDetachLayers", detachLayersCommand, clothSyntax},
+    {"pyrBlendSubsteps", blendSubstepsCommand, blendSubstepsSyntax},
     {"pyrSetMaterial", materialCommand, materialSyntax},
+    {"pyrCaptureShape", holdPlanCommand, nullptr},
+    {"pyrInspectDisplay", displayCommand, nullptr},
     {"pyrSetWrapContacts", wrapContactsCommand, wrapContactsSyntax},
     {"pyrBindWrap", bindWrapCommand, bindWrapSyntax},
+    {"pyrWrapAnchors", wrapAnchorsCommand, nullptr},
     {"pyrUnbindWrap", unbindWrapCommand, unbindWrapSyntax},
     {"pyrBindRest", bindRestCommand, bindRestSyntax},
     {"pyrSetFixedVertices", setFixedVerticesCommand, setFixedVerticesSyntax},
@@ -86,10 +93,14 @@ const Command commands[] = {
     {"pyrPickTarget", pickTargetCommand, pickTargetSyntax},
     {"pyrRebindConstraint", rebindConstraintCommand, rebindConstraintSyntax},
     {"pyrSetWeights", setWeightsCommand, setWeightsSyntax},
+    {"pyrGripStudy", gripCommand, nullptr},
+    {"pyrGoalPoseSource", goalPoseSourceCommand, nullptr},
     {"pyrClothForSelection", selectionCommand, nullptr},
     {"pyrValidate", validateCommand, validateSyntax},
     {"pyrCapture", captureCommand, captureSyntax},
     {"pyrInspectLayers", inspectLayersCommand, inspectLayersSyntax},
+    {"pyrProbeLayerFrames", probeFramesCommand, nullptr},
+    {"pyrProbeTargets", probeTargetsCommand, nullptr},
     {"pyrInspectSupport", inspectSupportCommand, inspectSupportSyntax},
     {"pyrExportSequence", sequenceCommand, sequenceSyntax},
     {"pyrBakePose", poseCommand, poseSyntax},

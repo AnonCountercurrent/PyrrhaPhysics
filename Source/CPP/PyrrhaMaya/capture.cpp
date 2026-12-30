@@ -1,4 +1,5 @@
 #include "input.h"
+#include "sample_grid.h"
 #include "constraints.h"
 #include "nodes.h"
 #include "scene.h"
@@ -87,8 +88,11 @@ class Session
         if(!(message & mask)) return;
         auto attr = edited.attribute();
         if(!self.advancing || attr == Solver::gravity || attr == Solver::substeps
-           || attr == Solver::preconditioner || attr == Solver::velocityPrediction
+           || attr == Solver::preconditioner || attr == Solver::velocityPrediction || attr == Solver::strictConvergence
+           || attr == Solver::extendNewtonLimit
+           || attr == Cloth::pairCollider || attr == Cloth::pairFriction || attr == Cloth::contactPairs
            || attr == Constraint::slideRadius || attr == Constraint::surfaceOffset
+           || attr == Constraint::grabStiffness
            || attr == Constraint::surfaceRecords || attr == Constraint::surfaceChecksum
            || attr == Material::bendPlasticity || attr == Material::bendYieldCurvature
            || attr == Material::bendMaxAngle || attr == Material::bendFlowSeconds
@@ -278,7 +282,7 @@ public:
         if(completed >= spec.frames()) throw std::runtime_error("All frames already sampled.");
         if(peer) peer->ensureCurrent();
         const int subdivisions = peer || spec.hasMotion() || spec.hasDrives() ? spec.physics->substeps : 1;
-        const double frame = spec.start + static_cast<double>(sampleIndex)/subdivisions;
+        const double frame = gridFrame(spec.start, sampleIndex, subdivisions);
         advancing = true;
         if(peer) peer->advancing=true;
         auto status = MAnimControl::setCurrentTime(MTime(frame, MTime::uiUnit()));
@@ -320,6 +324,16 @@ public:
         }
     }
 
+    void reference(const MString& text, bool second)
+    {
+        const std::string id = text.asUTF8();
+        Session* target = second ? peer.get() : this;
+        if(!target || !target->directory.empty() || id.size() != 32 ||
+           id.find_first_not_of("0123456789abcdef") != std::string::npos)
+            throw std::invalid_argument("Expected a reference job ID for a read-only comparison.");
+        target->writer->compareTo(root / "cache/pyrrha" / id / "job.json");
+    }
+
     MStringArray finish()
     {
         ensureCurrent();
@@ -333,7 +347,7 @@ public:
     MString seal()
     {
         auto job = writer->finish();
-        if(directory.empty()) return utf8(job.inputHash);
+        if(directory.empty()) return utf8(writer->comparison(job.inputHash));
         return utf8((directory / "job.json").generic_u8string());
     }
 };
@@ -351,6 +365,8 @@ public:
         if(flags.isFlagSet("-b") + flags.isFlagSet("-s") + flags.isFlagSet("-f")
            + flags.isFlagSet("-a") + flags.isFlagSet("-c") != 1)
             return error(std::runtime_error("Choose one capture operation."));
+        if((flags.isFlagSet("-rf") || flags.isFlagSet("-prf")) && !flags.isFlagSet("-c"))
+            return error(std::runtime_error("A reference requires a read-only comparison."));
         if(session && session->left) session.reset();
         if((flags.isFlagSet("-b") || flags.isFlagSet("-c")) && session)
             return error(std::runtime_error("A capture is already running."));
@@ -373,6 +389,13 @@ public:
                 session = std::make_unique<Session>();
                 session->begin(id.asUTF8(), flags.isFlagSet("-c"), flags.isFlagSet("-p"),
                                clothArgument(flags), other, otherId);
+                for(const auto* flag : {"-rf","-prf"})
+                    if(flags.isFlagSet(flag))
+                    {
+                        MString value;
+                        check(flags.getFlagArgument(flag,0,value),"Read reference ID");
+                        session->reference(value, flag[1] == 'p');
+                    }
             }
             else if(flags.isFlagSet("-a")) session.reset();
             else if(!session) throw std::runtime_error("No active capture.");
@@ -406,6 +429,8 @@ MSyntax captureSyntax()
     syntax.addFlag("-pj", "-peerJob", MSyntax::kString);
     syntax.addFlag("-p", "-physics");
     syntax.addFlag("-c", "-compare");
+    syntax.addFlag("-rf", "-referenceJob", MSyntax::kString);
+    syntax.addFlag("-prf", "-peerReferenceJob", MSyntax::kString);
     syntax.addFlag("-s", "-sample");
     syntax.addFlag("-f", "-finish");
     syntax.addFlag("-a", "-abort");

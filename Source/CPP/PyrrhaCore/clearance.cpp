@@ -1,5 +1,9 @@
 #include "surface_tree.h"
+#include <windows.h>
+#include <array>
 #include <exception>
+#include <numeric>
+#include <sstream>
 #include <execution>
 
 namespace pyrrha
@@ -65,30 +69,84 @@ void geometry::SurfaceTree::refit(SurfaceView mesh)
 
 Clearance geometry::SurfaceTree::partitionedDistance(const SurfaceTree& other) const
 {
-    if(faceCount() < 4096 || other.faceCount() < 1024)
+    if(faceCount() < 1024 || other.faceCount() < 512)
         return distanceTo(other);
 
-    // A truncated near-first traversal partitions the same search into
-    // disjoint products of subtrees. Reduce in traversal order so ties
-    // select the same witness as the serial implementation.
-    std::vector<Search> tasks;
-    tasks.reserve(1024);
+    const bool largePair = faceCount() >= 4096 && other.faceCount() >= 1024;
+    if(!largePair)
+    {
+        // A host may restrict this process to just one logical processor.
+        // Avoid splitting a formerly serial query when only one bit is set.
+        DWORD_PTR allowed = 0, systemMask = 0;
+        if(GetProcessAffinityMask(GetCurrentProcess(), &allowed, &systemMask)
+           && allowed && (allowed & (allowed - 1)) == 0)
+            return distanceTo(other);
+    }
     Clearance pair;
     double best2 = std::numeric_limits<double>::infinity();
-    nearest(other,0,0,best2,pair,&tasks,10);
-    const auto& initial = tasks.front();
-    nearest(other,initial.i,initial.j,best2,pair);
-    std::for_each(std::execution::par,tasks.begin()+1,tasks.end(),[&](Search& task) {
-        task.best2 = best2;
-        if(nodes[task.i].box.separation2(other.nodes[task.j].box) < best2)
-            nearest(other,task.i,task.j,task.best2,task.pair);
-    });
-    for(auto it = tasks.begin()+1; it != tasks.end(); ++it)
-        if(it->best2 < best2)
+
+    // For smaller products, start serially. A sparse or intersecting pair
+    // often finishes before the budget of leaf visits is exhausted.
+    Partition split;
+    split.serialLeaves = largePair ? 0U : 1280U;
+    auto& tasks = split.tasks;
+    if(largePair) tasks.reserve(1024);
+    nearest(other,0,0,best2,pair,&split,10);
+
+    if(tasks.empty())
+    {
+        pair.distance = std::sqrt(best2);
+        return pair;
+    }
+    auto next = tasks.begin();
+    if(largePair)
+    {
+        // Preserve the original partition and initial witness on large pairs.
+        nearest(other,next->i,next->j,best2,pair);
+        ++next;
+    }
+
+    const double initial = best2;
+    auto search = [&](const Search& part, double& bound, Clearance& closest) {
+        if(nodes[part.i].box.separation2(other.nodes[part.j].box) < bound)
+            nearest(other,part.i,part.j,bound,closest);
+    };
+    auto solve = [&](Search& task) {
+        task.best2 = initial;
+        search(task,task.best2,task.pair);
+    };
+    // The Worker can be advancing the next substep concurrently. Bound
+    // the parallel work of medium queries and spread nearby subtrees
+    // across lanes to keep one close patch from occupying a single lane.
+    constexpr std::size_t width = 6;
+    if(largePair || tasks.size() <= width)
+        std::for_each(std::execution::par,next,tasks.end(),solve);
+    else
+    {
+        std::array<std::size_t,width> lanes;
+        std::iota(lanes.begin(),lanes.end(),0);
+        std::for_each(std::execution::par,lanes.begin(),lanes.end(),[&](std::size_t lane) {
+            for(auto i = lane; i < tasks.size(); i += width)
+                solve(tasks[i]);
+        });
+    }
+
+    // Merge in near-first order. Equal distances keep the first witness.
+    for(; next != tasks.end(); ++next)
+    {
+        if(next->best2 >= best2) continue;
+        // A rounded triangle distance can be just below its box bound.
+        // A serial search with a tighter bound may have pruned that leaf.
+        // Recheck a possible improvement with the actual incoming bound
+        // on pairs which previously used serial traversal.
+        if(!largePair && best2 < initial)
+            search(*next,best2,pair);
+        else
         {
-            pair = it->pair;
-            best2 = it->best2;
+            best2 = next->best2;
+            pair = next->pair;
         }
+    }
     pair.distance = std::sqrt(best2);
     return pair;
 }
@@ -210,10 +268,84 @@ void SelfClearance::requireClear() const
         + ". Separate non-adjacent surfaces by more than the full thickness.");
 }
 
+ColliderSelfCheck colliderSelfCheck(const IndexedSurface& surface, const Collider& spec)
+{
+    if(!spec.selfContact || spec.radius == 0) return {};
+    const double diameter = 2*spec.radius;
+    const double tolerance = std::max(1.e-10, diameter*1.e-6);
+    return {surface.selfClearance(diameter, tolerance), tolerance};
+}
+
+void ColliderSelfCheck::requireClear(const std::string& context) const
+{
+    if(!blocked()) return;
+    std::ostringstream message;
+    message.precision(10);
+    message << context << "collider self gap on faces " << band.closest.firstFace << " and "
+            << band.closest.secondFace << " is " << band.closest.distance * 1000
+            << " mm, need more than " << band.thickness * 1000 << " mm";
+    throw std::invalid_argument(message.str());
+}
+
 InitialContact initialContact(const IndexedSurface& cloth, const IndexedSurface& body,
                               double clothRadius, double bodyRadius)
 {
     return {cloth.distanceTo(body), clothRadius + bodyRadius};
+}
+
+ContactSurface::ContactSurface(SurfaceView rest, const Physics& p)
+{
+    const auto& b = p.secondMaterial;
+    if(!b || b->thickness == p.thickness)
+    {
+        regions.push_back({IndexedSurface(rest), .5*p.thickness, 0, p.fixed});
+        return;
+    }
+    p.validateBlocks(rest.triangles);
+    const auto boundary = rest.triangles.begin() + 3ull*b->faceBase;
+    regions.push_back({IndexedSurface({rest.positions, Indices(rest.triangles.begin(), boundary)}),
+                       .5*p.thickness, 0, {}});
+    regions.push_back({IndexedSurface({rest.positions, Indices(boundary, rest.triangles.end())}),
+                       .5*b->thickness, b->faceBase, {}});
+    for(auto pin : p.fixed) regions[pin >= b->vertexBase ? 1 : 0].fixed.push_back(pin);
+}
+
+void ContactSurface::refit(const Positions& xyz)
+{
+    for(auto& region : regions) region.mesh.refit(xyz);
+}
+
+InitialContact ContactSurface::minimumMargin(const IndexedSurface& body, double bodyRadius) const
+{
+    InitialContact best{{}, 0};
+    for(const auto& region : regions)
+    {
+        auto sample = initialContact(region.mesh, body, region.radius, bodyRadius);
+        if(!std::isfinite(sample.closest.distance))
+            throw std::runtime_error("Unmeasurable garment region");
+        if(sample.closest.distance - sample.required < best.closest.distance - best.required)
+        {
+            sample.closest.firstFace += region.faceBase;
+            best = sample;
+        }
+    }
+    return best;
+}
+
+std::optional<PinClearance> ContactSurface::pinConflict(const Positions& rest, const Positions& previous,
+                                                        SurfaceView current, double bodyRadius) const
+{
+    for(const auto& region : regions)
+        if(auto hit = sweptPinConflict(rest, region.fixed, previous, current, region.radius + bodyRadius))
+            return hit;
+    return {};
+}
+
+void ContactSurface::requireSelfClear() const
+{
+    if(regions.size() != 1) throw std::logic_error("This initialization requires a uniform surface");
+    const auto& region = regions.front();
+    region.mesh.selfClearance(2 * region.radius, 0).requireClear();
 }
 
 Clearance surfaceDistance(SurfaceView first, SurfaceView second)

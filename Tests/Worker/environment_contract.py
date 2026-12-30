@@ -82,6 +82,15 @@ def validate_inputs(core, root):
         expected = b"checksum mismatch" if value == "absent" else b"velocityPrediction"
         assert expected.lower() in process.stderr.lower(), process.stderr
     path.write_bytes(saved)
+    for value in (None, False, 0, 100, 319, 320, 320., 321, "320"):
+        bad = deepcopy(docs["predicted_rough_mas"])
+        bad["physics"]["solver"]["newtonLimit"] = value
+        path.write_text(json.dumps(bad))
+        process = subprocess.run([core, "read", str(path)], capture_output=True)
+        assert process.returncode == 1
+        # Only the integer 320 should pass parsing and invalidate the fingerprint.
+        assert (b"checksum mismatch" in process.stderr.lower()) == (type(value) is int and value == 320), process.stderr
+    path.write_bytes(saved)
     path = root/"balanced"/"job.json"
     saved = path.read_bytes()
     for version, mode in ((8,"contact-only"), (8,"sag-free-v1"), (8,"other"), (8,None),

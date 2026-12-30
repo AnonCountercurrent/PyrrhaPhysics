@@ -90,6 +90,19 @@ def checks(root, log, shot):
             assert prediction.currentData() == 1 and cmds.getAttr(solver+".velocityPrediction") == 1
             assert tuple(prediction.itemText(i) for i in range(3)) == prediction_modes[code]
             assert "32,768" in prediction.toolTip()
+        for control, caption in ((panel.forces.strict, "严格收敛"), (panel.forces.preset, "长带预设"),
+                                 (panel.forces.extended, "最多 320 次迭代"),
+                                 (panel.collisions.pair, "本件单独设置摩擦"),
+                                 (panel.constraints.band, "长带分段释放…"), (panel.constraints.pull, "牵引与松手…"),
+                                 (panel.wraps.scan, "逐帧检查显示面…"), (panel.wraps.hold, "停姿修型…"),
+                                 (panel.wraps.audit, "显示资产核对…"), (panel.versions.timing, "任务耗时…")):
+            assert control.text() == i18n.tr(caption), (code, caption, control.text())
+        for control, prefix in ((panel.forces.strict, "把牛顿迭代的速度阈值"),
+                                (panel.forces.extended, "常规起步时，将整个求解组"),
+                                (panel.forces.preset, "为整个求解组开启"),
+                                (panel.collisions.pair_value, "只影响当前衣件与所选碰撞体")):
+            source, = [value for value in i18n.MESSAGES if value.startswith(prefix)]
+            assert control.toolTip() == i18n.tr(source), (code, source, control.toolTip())
         assert panel.constraints.stitch_mode.text() == {
             "en": "Stitch", "ja": "Stitch · 縫合", "zh": "Stitch · 缝合"}[code]
         assert panel.constraints.stitches.enabled.text() == {
@@ -98,7 +111,7 @@ def checks(root, log, shot):
             "en": "Stitch to B", "ja": "B 側と縫合", "zh": "缝到 B 侧"}[code]
         assert panel.constraints.stitches.by_length.text() == {
             "en": "Match by arc length", "ja": "弧長で対応 · 頂点数不問",
-            "zh": "按弧长匹配 · 允许点数不同"}[code]
+            "zh": "按弧长匹配 · 点数可不同"}[code]
         options = panel.constraints.kind
         assert options.itemText(options.findData("goal")) == {
             "en": "Goal · Shape", "ja": "Goal · 目標形状", "zh": "Goal · 目标形状"}[code]
@@ -109,6 +122,12 @@ def checks(root, log, shot):
         panel.setFixedSize(900, 695)
         yield 100
         assert panel.tabs.tabText(panel.SIMULATION) == simulation
+        bar = panel.tabs.tabBar()
+        assert bar.isVisible() and bar.tabToolTip(panel.SIMULATION) == simulation
+        for j in range(bar.count()):
+            rect = bar.tabRect(j)
+            assert 0 <= rect.left() <= rect.right() < bar.width(), (code, j, rect)
+            assert bar.fontMetrics().horizontalAdvance(bar.tabText(j)) <= rect.width(), (code, j, rect)
         if initial[0]:
             panel.tabs.currentWidget().ensureWidgetVisible(panel.forces.startup)
             shot(panel, "{}-startup".format(code))
@@ -122,6 +141,14 @@ def checks(root, log, shot):
             assert panel.page_picker.isVisible() or panel.tabs.tabBar().isVisible()
             if panel.page_picker.isVisible():
                 assert panel.page_picker.currentText() == simulation
+            if initial[0]:
+                area = panel.tabs.currentWidget()
+                option = panel.forces.extended
+                area.ensureWidgetVisible(option)
+                yield 100
+                assert not area.horizontalScrollBar().maximum(), (code, width, area.horizontalScrollBar().maximum())
+                assert option.isVisible() and option.width() >= option.minimumSizeHint().width(), (
+                    code, width, option.width(), option.minimumSizeHint().width())
             shot(panel, "{}-{}".format(code, width))
         panel.mode.setCurrentIndex(0)
         assert panel.validate(), panel.check_label.text()

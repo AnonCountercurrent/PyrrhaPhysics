@@ -76,6 +76,18 @@ def check(directory):
             unknown = deepcopy(result)
             unknown["gap"][mode].update(state=state,hits=[],selected=[],requiredMm=None,slackMm=None)
             validate(unknown)
+    mixed = deepcopy(parent)
+    mixed["failure"].update(secondFaceBase=1, secondThicknessMm=.6)
+    for body in mixed["failure"]["colliders"]:
+        body["radiusMm"] = .5
+    changed = dict(deepcopy(mixed), gap=deepcopy(data))
+    for side in gap.MODES:
+        changed["gap"][side].update(requiredMm=3.196, slackMm=.304)
+    gap.validate(changed, source, mixed, request)
+    for side in gap.MODES:
+        wrong = deepcopy(changed)
+        wrong["gap"][side].update(requiredMm=3.996, slackMm=-.496)
+        fail(lambda: gap.validate(wrong, source, mixed, request))
     source.doc["physics"]["selfContact"] = data["selfContact"] = False
     for side in gap.MODES:
         data[side].update(selected=[0],requiredMm=1.998,slackMm=1.502)

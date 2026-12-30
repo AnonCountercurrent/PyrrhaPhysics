@@ -311,13 +311,14 @@
  /*
   * NVIDIA contributions: frame statistics of active-set and
   * trajectory-candidate reuse.
-@@ -199,6 +200,10 @@
+@@ -199,6 +200,11 @@
      Json stats              = Json::object();
      stats["schema_version"] = 1;
      stats["backend"]        = "cuda";
 +    stats["supports_velocity_prediction"] = true;
 +    stats["supports_bend_plasticity"] = true;
 +    stats["supports_surface_slide"] = true;
++    stats["supports_one_sided_hold"] = true;
 +    stats["supports_timed_stitches"] = true;
      stats["frame"]          = m_current_frame;
      stats["pipeline"] = m_pipeline_type == PipelineType::Basic ? "ipc" : "al-ipc";

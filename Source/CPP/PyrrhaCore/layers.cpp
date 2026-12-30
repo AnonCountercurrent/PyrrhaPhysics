@@ -1,12 +1,14 @@
 #include <pyrrha/layers.h>
 #include <pyrrha/drives.h>
 #include <pyrrha/digest.h>
+#include <pyrrha/contact_section.h>
 
 #include "motion.h"
 
 #include <algorithm>
 #include <cmath>
 #include <iomanip>
+#include <limits>
 #include <sstream>
 #include <stdexcept>
 
@@ -71,12 +73,10 @@ void compatible(const Job& a, const Job& b)
     match(left.gravityY == right.gravityY, "gravity");
     match(left.preconditioner == right.preconditioner, "preconditioner");
     match(left.velocityPrediction == right.velocityPrediction, "velocity prediction");
+    match(left.strictConvergence == right.strictConvergence, "velocity tolerance");
+    match(left.maximumIterations() == right.maximumIterations(), "Newton iteration limit");
     check(left.selfContact && right.selfContact, prefix + "enable self contact on both garments");
-    match(left.arealDensity == right.arealDensity, "areal density");
-    match(left.thickness == right.thickness, "thickness");
-    match(left.stretch == right.stretch, "stretch");
-    match(left.shear == right.shear, "shear");
-    match(left.bending == right.bending, "bending");
+    check(!left.secondMaterial && !right.secondMaterial, prefix + "cannot nest joint simulations");
     const auto& p = left.plasticity;
     const auto& q = right.plasticity;
     match(p.rate == q.rate && (!p.enabled() ||
@@ -95,7 +95,6 @@ void compatible(const Job& a, const Job& b)
               "topology for collider " + c.id);
         match(c.radius == d.radius, "radius for collider " + c.id);
         match(c.strength == d.strength, "strength for collider " + c.id);
-        match(c.friction == d.friction, "friction for collider " + c.id);
         match(c.selfContact == d.selfContact, "self contact for collider " + c.id);
     }
     check(s.vertices + t.vertices <= 10000000 && a.triangles.size() + b.triangles.size() <= 90000000,
@@ -142,6 +141,17 @@ Job layout(LayerPair& pair, const fs::path& directory)
     options.fixed.clear();
     options.drives.clear();
     options.stitches.clear();
+    bool separateContacts = false;
+    for(std::size_t i = 0; i < options.colliders.size(); ++i)
+    {
+        auto& c = options.colliders[i];
+        const auto other = pair.inputs[1].spec.physics->colliders[i].friction;
+        if(c.friction != other)
+        {
+            c.secondFriction = other;
+            separateContacts = true;
+        }
+    }
     for (unsigned i = 0; i < 2; ++i)
     {
         const auto& source = pair.inputs[i];
@@ -149,6 +159,11 @@ Job layout(LayerPair& pair, const fs::path& directory)
         const auto v = spec.vertices;
         pair.offsets[i] = {v, static_cast<std::uint32_t>(result.triangles.size() / 3),
                            static_cast<std::uint32_t>(options.drives.size())};
+        if(i && (separateContacts || physics.arealDensity != options.arealDensity || physics.thickness != options.thickness ||
+                 physics.stretch != options.stretch || physics.shear != options.shear ||
+                 physics.bending != options.bending))
+            options.secondMaterial = LayerMaterial{v, pair.offsets[i].face, physics.arealDensity, physics.thickness,
+                                                   physics.stretch, physics.shear, physics.bending};
         extend(result.triangles, source.triangles, v);
         extend(options.fixed, physics.fixed, v);
         extend(result.driveMap.vertices, source.driveMap.vertices, v);
@@ -178,10 +193,33 @@ Job layout(LayerPair& pair, const fs::path& directory)
     return result;
 }
 
-InitialContact layerContact(const Clearance& gap, double thickness)
+InitialContact layerContact(const Clearance& gap, double thickness, SurfaceView a, SurfaceView b)
 {
-    // A nominally exact 1 mm gap serializes slightly above 0.001 in float.
-    return {gap, std::max(thickness, double(static_cast<float>(thickness)))};
+    // The two world coordinates are rounded separately during capture.
+    // Estimate half an ULP per input coordinate, then project that envelope
+    // onto the separation. Large translations parallel to the cloth must
+    // not require extra space along its normal.
+    InitialContact result{gap, std::max(thickness, double(static_cast<float>(thickness)))};
+    if(!result.clear()) return result;
+    auto uncertainty = [](SurfaceView mesh, std::size_t face, int axis) {
+        float magnitude = 0;
+        for(int k = 0; k < 3; ++k)
+        {
+            auto vertex = mesh.triangles[3 * face + k];
+            magnitude = std::max(magnitude, std::abs(mesh.positions[3ull * vertex + axis]));
+        }
+        return .5 * (std::nextafter(magnitude, std::numeric_limits<float>::infinity()) - magnitude);
+    };
+    Point3d error{};
+    for(int axis = 0; axis < 3; ++axis)
+        error[axis] = uncertainty(a, gap.firstFace, axis) + uncertainty(b, gap.secondFace, axis);
+    if(gap.distance - thickness > error[0] + error[1] + error[2]) return result;
+    const auto pair = closestPoints(a, gap.firstFace, b, gap.secondFace);
+    double projected = 0;
+    for(int axis = 0; axis < 3; ++axis)
+        projected += error[axis] * std::abs(pair.first[axis] - pair.second[axis]) / gap.distance;
+    result.required = std::max(result.required, thickness + projected);
+    return result;
 }
 
 void checkGap(LayerPair& pair, const std::array<Positions, 2>& points)
@@ -190,12 +228,13 @@ void checkGap(LayerPair& pair, const std::array<Positions, 2>& points)
     const auto& b = pair.inputs[1];
     pair.initial = surfaceDistance({points[0], a.triangles}, {points[1], b.triangles});
     const auto gap = pair.initial.distance;
-    const double thickness = a.spec.physics->thickness;
-    if (!layerContact(pair.initial, thickness).clear())
+    const double thickness = .5 * (a.spec.physics->thickness + b.spec.physics->thickness);
+    const auto placement = layerContact(pair.initial, thickness, {points[0], a.triangles}, {points[1], b.triangles});
+    if (!placement.clear())
     {
         std::ostringstream detail;
         detail << std::setprecision(10) << "Initial layer gap: " << gap * 1000 << " mm, need more than "
-               << thickness * 1000 << " mm between " << a.spec.clothId << " face " << pair.initial.firstFace
+               << placement.required * 1000 << " mm between " << a.spec.clothId << " face " << pair.initial.firstFace
                << " and " << b.spec.clothId << " face " << pair.initial.secondFace;
         throw std::runtime_error(detail.str());
     }
@@ -302,6 +341,8 @@ LayerPair assemble(const std::array<fs::path, 2>& manifests, const fs::path& dir
 bool LayerStart::clear() const
 {
     if (!layers.clear()) return false;
+    for (const auto& check : colliderSelf)
+        if (check.blocked()) return false;
     for (const auto& contact : contacts)
         if (!contact[0].clear() || !contact[1].clear()) return false;
     return true;
@@ -316,7 +357,9 @@ LayerStart inspectLayerStart(const Job& a, const Positions& first, const Job& b,
     auto gap = surfaceDistance({first, a.triangles}, {second, b.triangles});
     const auto& physics = *a.spec.physics;
     check(targets.size() == physics.colliders.size(), "Missing starting collider samples");
-    LayerStart report{layerContact(gap, physics.thickness), {}};
+    const auto other = b.spec.physics->thickness;
+    LayerStart report{layerContact(gap, .5 * (physics.thickness + other),
+                                   {first, a.triangles}, {second, b.triangles}), {}, {}};
     if (targets.empty()) return report;
 
     IndexedSurface left({first, a.triangles}), right({second, b.triangles});
@@ -326,8 +369,9 @@ LayerStart inspectLayerStart(const Job& a, const Positions& first, const Job& b,
         const auto& c = physics.colliders[i];
         check(targets[i].size() == 3ull * c.vertices, "Wrong point count for collider " + c.id);
         IndexedSurface body({targets[i], a.colliderTriangles.at(i)});
+        report.colliderSelf.push_back(colliderSelfCheck(body, c));
         report.contacts.push_back({initialContact(left, body, radius, c.radius),
-                                   initialContact(right, body, radius, c.radius)});
+                                   initialContact(right, body, .5 * other, c.radius)});
     }
     return report;
 }

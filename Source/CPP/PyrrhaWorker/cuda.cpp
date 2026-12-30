@@ -45,12 +45,7 @@ std::string check()
     return std::string("uipc.cuda ") + version() + " " + device.name;
 }
 
-void compute(const Job& job, const Append& append, const Checkpoint& cancel)
-{
-    compute(job, append, cancel, {});
-}
-
-void compute(const Job& job, const Append& append, const Checkpoint& cancel, const Intermediate& between)
+SolveTiming compute(const Job& job, const Append& append, const Checkpoint& cancel, const Intermediate& between)
 {
     auto environment = settings(job);
     if(environment.sagFree)
@@ -62,6 +57,6 @@ void compute(const Job& job, const Append& append, const Checkpoint& cancel, con
                 writeStatus(job.directory, stage == FitStage::support ? "support" :
                             stage == FitStage::factorize ? "factorize" : "equilibrium", current, total);
         };
-    solve(job, modules(), job.directory, environment, append, cancel, between);
+    return solve(job, modules(), job.directory, environment, append, cancel, between);
 }
 }

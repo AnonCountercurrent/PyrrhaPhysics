@@ -320,11 +320,13 @@ class FailureDialog(QtWidgets.QDialog):
         if self.report and current:
             return self.report["colliders"][current.data(0, QtCore.Qt.UserRole)]
 
-    def current_face(self):
+    def current_surface(self):
         row = self.table.currentItem()
         parent = row.parent()
-        key = "proxy" if parent and parent.indexOfChild(row) == 1 else "target"
-        return self.selected()[key]["clothFace"]
+        return "proxy" if parent and parent.indexOfChild(row) == 1 else "target"
+
+    def current_face(self):
+        return self.selected()[self.current_surface()]["clothFace"]
 
     def select_face(self):
         if self.check() and self.face.isEnabled():
@@ -352,8 +354,8 @@ class FailureDialog(QtWidgets.QDialog):
             enabled = bool(ready and self.targets.resolve(item["id"]))
             self.detail.setText("{} · 最大跟随偏差 {} mm（顶点 {}）\n布厚 {} mm · 碰撞半径 {} mm · 最低距离 {} mm".format(
                 self.name(item), digits(item["trackingMm"]), item["trackingVertex"],
-                diagnostics.short_number(self.report["thicknessMm"]),
-                diagnostics.short_number(item["radiusMm"]), digits(item["requiredMm"])))
+                diagnostics.short_number(failure.thickness(self.report, self.current_face())),
+                diagnostics.short_number(item["radiusMm"]), digits(failure.required(item, self.current_surface()))))
             hint = ("跳帧保留当前缓存，只查看动画时间。" if enabled else
                     "对象或帧率不匹配，或当前正在播放或执行任务，暂不可定位。")
             if self.feedback.isValid() and self.feedback.elapsed() < 4000:

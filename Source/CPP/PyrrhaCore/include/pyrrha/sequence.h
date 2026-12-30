@@ -22,6 +22,7 @@ struct SequenceSpec
     std::string wrapId, bindingHash;
     int start = 0, end = 0, bindFrame = 0;
     bool objectSpace = false, includeBindPose = false, allowUnchecked = false;
+    std::string shapeHold; // optional, reviewed preview provenance
 };
 
 struct SequenceFrame

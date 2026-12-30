@@ -101,6 +101,23 @@ Positions sampleCollider(const MObject& node, const Collider& spec, const Indice
 
 std::vector<ContactMesh> readColliders(Spec& spec, const Network& n)
 {
+    // Message links follow renames and references. A deleted collider leaves
+    // an unconnected array entry which cannot affect any other body.
+    std::map<std::string, double> overrides;
+    MPlug pairs(n.cloth, Cloth::contactPairs);
+    for(unsigned i = 0; i < pairs.numElements(); ++i)
+    {
+        auto item = pairs.elementByPhysicalIndex(i);
+        auto link = item.child(Cloth::pairCollider).source();
+        if(link.isNull()) continue;
+        MFnDependencyNode source(link.node());
+        if(source.typeId() != ColliderNode::id || link != plug(link.node(), "message") ||
+           MPlug(link.node(), ColliderNode::solver).source() != plug(n.solver, "message"))
+            throw std::runtime_error("Contact override requires a collider on this solver.");
+        auto id = source.uuid().asString();
+        if(!overrides.emplace(id.asUTF8(), item.child(Cloth::pairFriction).asDouble()).second)
+            throw std::runtime_error("Duplicate cloth contact override.");
+    }
     std::map<std::string, MObject> ordered;
     for(MItDependencyNodes it(MFn::kPluginDependNode); !it.isDone(); it.next())
     {
@@ -130,7 +147,8 @@ std::vector<ContactMesh> readColliders(Spec& spec, const Network& n)
             c.id = id;
             c.radius = MPlug(node, ColliderNode::radius).asDouble() * 0.001;
             c.strength = MPlug(node, ColliderNode::strength).asDouble();
-            c.friction = MPlug(node, ColliderNode::friction).asDouble();
+            const auto setting = overrides.find(id);
+            c.friction = setting == overrides.end() ? MPlug(node, ColliderNode::friction).asDouble() : setting->second;
             c.selfContact = MPlug(node, ColliderNode::selfContact).asBool();
             auto indices = meshIndices(mesh.asMObject(), c.vertices);
             c.faces = static_cast<std::uint32_t>(indices.size()/3);

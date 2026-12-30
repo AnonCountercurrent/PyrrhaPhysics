@@ -39,6 +39,22 @@ def checks(root,log):
             break
     assert "Left_Grab" in group.text(0)
     children = [group.child(i) for i in range(group.childCount())]
+    held = next(child for child in children if child.text(0)=="满强度单点峰值")
+    window.table.setCurrentItem(held)
+    initial = cmds.currentTime(q=True)
+    version = panel.current
+    assert 25 <= window.selected().frame <= 80
+    window.first.setValue(60)
+    window.last.setValue(80)
+    window.apply_range.click()
+    yield 430
+    assert window.values and all(60 <= v.frame <= 80 for v in window.values)
+    assert not any(v.label=="首次解除" and v.kind=="grab" for v in window.values)
+    assert cmds.currentTime(q=True)==initial and panel.current == version
+    window.whole.click()
+    yield 430
+    group = window.table.topLevelItem(row)
+    children = [group.child(i) for i in range(group.childCount())]
     window.table.setCurrentItem(next(child for child in children if child.text(0)=="首次解除"))
     window.jump.click()
     assert cmds.currentTime(query=True)==85

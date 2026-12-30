@@ -1,10 +1,54 @@
 #include "drives.h"
+#include <pyrrha/reach.h>
 
 #include <iomanip>
 
 namespace pyrrha::backend
 {
-DriveTracking::DriveTracking(const Job& source, const fs::path& diagnostics) : job(source)
+namespace
+{
+// Measure motion that a one-sided plane deliberately leaves unconstrained.
+// The target moves with the support. This is offset, not distance travelled.
+struct SupportMotion
+{
+    double tangentSum2 = 0, tangentPeak2 = 0, liftPeak = 0;
+    std::uint32_t tangentVertex = 0, liftVertex = 0;
+
+    void add(std::uint32_t vertex, double weight, const std::array<double, 3>& offset,
+             const std::array<double, 3>& normal)
+    {
+        double lift = 0;
+        for(unsigned k = 0; k < 3; ++k) lift += offset[k] * normal[k];
+        double tangent2 = 0;
+        for(unsigned k = 0; k < 3; ++k)
+        {
+            const double d = offset[k] - lift * normal[k];
+            tangent2 += d*d;
+        }
+        tangentSum2 += tangent2 * weight;
+        if(tangent2 > tangentPeak2)
+        {
+            tangentPeak2 = tangent2;
+            tangentVertex = vertex;
+        }
+        if(lift > liftPeak)
+        {
+            liftPeak = lift;
+            liftVertex = vertex;
+        }
+    }
+
+    void write(std::ostream& out, double weight) const
+    {
+        out << ',' << std::sqrt(tangentSum2 / weight) << ',' << std::sqrt(tangentPeak2) << ',';
+        if(tangentPeak2 > 0) out << tangentVertex;
+        out << ',' << liftPeak << ',';
+        if(liftPeak > 0) out << liftVertex;
+    }
+};
+}
+
+DriveTracking::DriveTracking(const Job& source, const Positions& rest, const fs::path& diagnostics) : job(source)
 {
     if(!job.spec.hasDrives()) return;
     reader.emplace(job);
@@ -12,10 +56,24 @@ DriveTracking::DriveTracking(const Job& source, const fs::path& diagnostics) : j
     reader->read(0, current);
     fixed.resize(job.spec.vertices);
     for(auto vertex : job.spec.physics->fixed) fixed[vertex] = true;
+    area = driveAreas({rest, job.triangles}, job.spec.physics->fixed);
+    // Painted coverage is static, even during a fade or a mute.
+    std::size_t index = 0;
+    for(const auto& drive : job.spec.physics->drives)
+    {
+        if(drive.kind == "hold") reportSupport = true;
+        double total = 0;
+        for(std::size_t j = 0; j < drive.points; ++j, ++index)
+            total += area.at(job.driveMap.vertices.at(index)) * job.driveMap.weights.at(index);
+        coverage.push_back(total);
+    }
     report.exceptions(std::ios::badbit | std::ios::failbit);
     report.open(diagnostics / "drives.csv");
-    report << "step,frame,id,kind,strength,active,influence,weighted_rms_m,max_error_m,vertex\n"
-           << std::setprecision(12);
+    report << "step,frame,id,kind,strength,active,influence,weighted_rms_m,max_error_m,vertex,"
+              "painted_area_m2,area_rms_m,peak_weight";
+    if(reportSupport)
+        report << ",hold_tangent_rms_m,hold_tangent_max_m,hold_tangent_vertex,hold_lift_max_m,hold_lift_vertex";
+    report << '\n' << std::setprecision(12);
 }
 
 Drive DriveTracking::driver()
@@ -38,12 +96,15 @@ void DriveTracking::measure(int step, const Positions& observed, const DriveSamp
     {
         const auto& drive = p.drives[c];
         const double strength = sample.strengths[c];
+        const bool hold = drive.kind == "hold";
+        SupportMotion motion;
         double max2 = -1, weight = 0, weighted = 0;
+        double peakWeight = 0, integrated = 0;
         std::uint32_t peak = 0, active = 0;
         for(std::size_t j = 0; j < drive.points; ++j, ++index)
         {
             const auto vertex = job.driveMap.vertices[index];
-            const auto disk = drive.slideRadius > 0 ? normal++ : 0;
+            const auto disk = drive.usesNormal() ? normal++ : 0;
             if(!strength || fixed[vertex]) continue;
             ++active;
             const auto influence = strength * job.driveMap.weights[index];
@@ -54,15 +115,21 @@ void DriveTracking::measure(int step, const Positions& observed, const DriveSamp
                 center[axis] = sample.targets[3*index+axis];
                 error[axis] = x[axis] - center[axis];
             }
-            if(drive.slideRadius > 0)
-                error = SlideGoal{vertex, influence, drive.slideRadius, center, slideNormal(sample, disk)}.correction(x);
+            if(drive.usesNormal())
+            {
+                const auto direction = slideNormal(sample, disk);
+                if(hold) motion.add(vertex, influence, error, direction);
+                error = SlideGoal{vertex, influence, drive.slideRadius, center, direction, hold}.correction(x);
+            }
             double error2 = 0;
             for(auto d : error) error2 += d*d;
             if(error2 > max2)
             {
                 max2 = error2;
                 peak = vertex;
+                peakWeight = job.driveMap.weights[index];
             }
+            integrated += area[vertex] * job.driveMap.weights[index] * error2;
             weighted += influence * error2;
             weight += influence;
         }
@@ -71,6 +138,15 @@ void DriveTracking::measure(int step, const Positions& observed, const DriveSamp
         if(active)
             report << std::sqrt(weighted / weight) << ',' << std::sqrt(max2) << ',' << peak;
         else report << ",,";
+        report << ',' << coverage[c] << ',';
+        if(active && coverage[c] > 0) report << std::sqrt(integrated / coverage[c]);
+        report << ',';
+        if(active) report << peakWeight;
+        if(reportSupport)
+        {
+            if(hold && active) motion.write(report, weight);
+            else report << ",,,,,";
+        }
         report << '\n';
     }
     if(step % p.substeps == 0) report.flush();

@@ -79,6 +79,13 @@ void span()
     a = s.scan();
     CHECK(a.hits.size() == 3 && a.selected.size() == 3 && a.hits[1].sign == -1);
     near(a.slackMm, .004);
+    // Faces in the order 2, 3, 1. The two thin sheets need their own radii
+    // at the left endpoint and at both of the internal contacts.
+    constexpr GapLimits mixed{.001, .001, .001, true, 2, .0006};
+    near(s.scan(ray, mixed).requiredMm, 3.196);
+    near(s.scan({ray.second, ray.first}, mixed).requiredMm, 3.196);
+    refuse([&] { s.scan(ray, {.001, .001, .001, true, 2, 0}); });
+    refuse([&] { s.scan(ray, {.001, .001, .001, true, 4, .0006}); });
     near(s.scan({ray.first, {0, 0, .0035}}).slackMm, -.496);
     auto reversed = s.scan({ray.second, ray.first});
     CHECK(reversed.hits[0].face == a.hits[2].face && reversed.hits[0].sign == -1);

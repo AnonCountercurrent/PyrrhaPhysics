@@ -1,9 +1,11 @@
 #include "nodes.h"
 #include <pyrrha/job.h>
+#include <pyrrha/drive.h>
 
 #include <maya/MDataBlock.h>
 #include <maya/MDataHandle.h>
 #include <maya/MFnEnumAttribute.h>
+#include <maya/MFnCompoundAttribute.h>
 #include <maya/MFnMatrixAttribute.h>
 #include <maya/MFnMessageAttribute.h>
 #include <maya/MFnNumericAttribute.h>
@@ -36,7 +38,12 @@ MStatus Solver::initialize()
     method.addField("Diagonal", 0);
     method.addField("MAS", 1);
     method.setConnectable(false);
-    for(auto attr : {start, end, substeps, gravity, preconditioner, velocityPrediction})
+    strictConvergence = number.create("strictConvergence", "scv", MFnNumericData::kBoolean, false);
+    number.setConnectable(false);
+    extendNewtonLimit = number.create("extendNewtonLimit", "enl", MFnNumericData::kBoolean, false);
+    number.setConnectable(false);
+    for(auto attr : {start, end, substeps, gravity, preconditioner, velocityPrediction, strictConvergence,
+                     extendNewtonLimit})
     {
         MStatus result = addAttribute(attr);
         if(!result) return result;
@@ -88,6 +95,7 @@ MStatus Constraint::initialize()
     mode.addField("Grab", Grab);
     mode.addField("Goal", Goal);
     mode.addField("Surface", Surface);
+    mode.addField("Hold", Hold);
     mode.setConnectable(false);
     MFnNumericAttribute number;
     bindFrame = number.create("bindFrame", "bf", MFnNumericData::kDouble, 0.0);
@@ -101,6 +109,10 @@ MStatus Constraint::initialize()
     targetId = storedData("boundTargetId", "bti", MFnData::kString);
     surfaceRecords = storedData("surfaceRecords", "sfr", MFnData::kIntArray);
     surfaceChecksum = storedData("surfaceChecksum", "sch", MFnData::kString);
+    grabStiffness = number.create("grabStiffness", "gstf", MFnNumericData::kDouble, 1.0);
+    number.setMin(1.0);
+    number.setMax(maxGrabStiffness);
+    number.setConnectable(false);
     slideRadius = number.create("slideRadiusMm", "slr", MFnNumericData::kDouble, 0.0);
     number.setMin(0.0);
     number.setMax(1e6);
@@ -121,7 +133,7 @@ MStatus Constraint::initialize()
     matrix.setConnectable(false);
     for(auto attr : {cloth, ownerId, kind, bindFrame, topology, weights, strength, muteStrength,
                      target, targetId, targetMesh, bindInverse, bindPositions, surfaceRecords,
-                     surfaceChecksum, slideRadius, surfaceOffset})
+                     surfaceChecksum, slideRadius, surfaceOffset, grabStiffness})
     {
         auto result = addAttribute(attr);
         if(!result) return result;
@@ -235,6 +247,16 @@ MStatus Cloth::initialize()
     mode.setConnectable(false);
     thickness = parameter("thicknessMm", "tmm", defaults.thickness * 1000);
     material = link.create("material", "mat");
+    pairCollider = link.create("pairCollider", "pco");
+    pairFriction = number.create("pairFriction", "pfr", MFnNumericData::kDouble, defaultFriction);
+    number.setMin(0.);
+    number.setConnectable(false);
+    MFnCompoundAttribute pairs;
+    contactPairs = pairs.create("contactPairs", "cps");
+    pairs.setArray(true);
+    pairs.setHidden(true);
+    pairs.addChild(pairCollider);
+    pairs.addChild(pairFriction);
     requiresMaterial = number.create("requiresMaterial", "rmat", MFnNumericData::kBoolean, false);
     number.setHidden(true);
     number.setConnectable(false);
@@ -247,7 +269,7 @@ MStatus Cloth::initialize()
     shear = parameter("shear", "shr", defaults.shear, true);
     bending = parameter("bending", "bnd", defaults.bending, true);
     for(auto attr : {solver, input, matrix, restFrame, restTopology, fixed, noFixed, material, requiresMaterial,
-                     followStrength, followWeights, followTopology, selfContact, initialization,
+                     followStrength, followWeights, followTopology, selfContact, initialization, contactPairs,
                      density, thickness, stretch, shear, bending})
     {
         MStatus result = addAttribute(attr);
@@ -308,23 +330,41 @@ MStatus Cache::initialize()
     typed.setHidden(true);
     checksum = typed.create("boundOutputHash", "boh", MFnData::kString);
     typed.setHidden(true);
+    substepsHash = typed.create("boundSubstepHash", "bsh", MFnData::kString);
+    typed.setHidden(true);
     group = typed.create("layerGroup", "lyg", MFnData::kString);
     typed.setHidden(true);
     enabled = number.create("enabled", "en", MFnNumericData::kBoolean, false);
     number.setChannelBox(true);
+    blendSubsteps = number.create("blendSubsteps", "bsu", MFnNumericData::kBoolean, false);
+    number.setHidden(true);
+    number.setConnectable(false);
     output = typed.create("outMesh", "out", MFnData::kMesh);
     typed.setWritable(false);
     typed.setStorable(false);
     status = typed.create("outStatus", "ost", MFnData::kString);
     typed.setWritable(false);
     typed.setStorable(false);
-    for(auto attr : {cloth, resultShape, input, time, inverse, path, identity, checksum, group, enabled, output, status})
+    sampleFrame = number.create("outSampleFrame", "osf", MFnNumericData::kDouble, 0.);
+    number.setWritable(false);
+    number.setStorable(false);
+    sampleRate = number.create("outSamplesPerFrame", "ospf", MFnNumericData::kInt, 0);
+    number.setWritable(false);
+    number.setStorable(false);
+    nextFrame = number.create("outNextSampleFrame", "onsf", MFnNumericData::kDouble, 0.);
+    number.setWritable(false);
+    number.setStorable(false);
+    sampleWeight = number.create("outSampleWeight", "osw", MFnNumericData::kDouble, 0.);
+    number.setWritable(false);
+    number.setStorable(false);
+    for(auto attr : {cloth, resultShape, input, time, inverse, path, identity, checksum, substepsHash, group,
+                     enabled, blendSubsteps, output, status, sampleFrame, sampleRate, nextFrame, sampleWeight})
     {
         MStatus result = addAttribute(attr);
         if(!result) return result;
     }
-    for(auto src : {input, time, inverse, path, identity, checksum, group, enabled})
-        for(auto dst : {output, status})
+    for(auto src : {input, time, inverse, path, identity, checksum, substepsHash, group, enabled, blendSubsteps})
+        for(auto dst : {output, status, sampleFrame, sampleRate, nextFrame, sampleWeight})
         {
             MStatus result = attributeAffects(src, dst);
             if(!result) return result;

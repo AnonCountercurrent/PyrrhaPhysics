@@ -26,21 +26,6 @@ struct Island
     std::vector<Reaction> columns;
 };
 
-V closest(const Face& face, const V& v)
-{
-    if(face.projectsInside(v))
-        return v - (face.side(v) / face.norm2) * face.normal;
-    V result = face.p[0];
-    for(int i = 0; i < 3; ++i)
-    {
-        const auto& a = face.p[i];
-        auto e = face.p[(i+1)%3] - a;
-        auto q = a + std::clamp(dot(e, v - a) / squared(e), 0.0, 1.0) * e;
-        if(squared(q - v) < squared(result - v)) result = q;
-    }
-    return result;
-}
-
 Wrench wrench(const V& v, const V& center, double radius, const V& force)
 {
     auto moment = cross(v-center,force);
@@ -264,7 +249,7 @@ SupportCheck inspectSupport(const SupportSheet& sheet, const std::vector<Support
             double best = cutoff * cutoff;
             V delta{};
             tree.visitClosest(Box(v),best,[&](std::size_t, const Face& f, double& limit) {
-                V d = v - closest(f,v);
+                V d = v - f.closestPoint(v);
                 if(squared(d) < limit)
                 {
                     limit = squared(d);

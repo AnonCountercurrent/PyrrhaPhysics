@@ -129,12 +129,16 @@ class Constraints(QtWidgets.QWidget):
         outer.addWidget(self.fixed)
         layout = group()
         layout.addWidget(section("新建约束 · 先选顶点"))
-        self.kind = combo(minimum=5)
+        self.kind = combo(minimum=6)
         for label, key in (("Grab · 抓取", "grab"), ("Attach · 附着", "attach"), ("Pin · 弹性固定", "pin"),
-                           ("Goal · 目标形状", "goal"), ("Surface · 表面附着", "surface")):
+                           ("Goal · 目标形状", "goal"), ("Surface · 表面附着", "surface"),
+                           ("Hold · 单向托举", "hold")):
             self.kind.addItem(label, key)
         self.create = role(button("创建", self.create_constraint), "primary")
         layout.addLayout(row(self.kind, self.create))
+        self.band_dialog = None
+        self.band = button("长带分段释放…", self.open_band)
+        layout.addWidget(self.band)
         layout = outer
         layout.addWidget(section("当前编辑通道"))
         self.channels = combo()
@@ -148,6 +152,9 @@ class Constraints(QtWidgets.QWidget):
         self.pick = button("使用当前选择", self.pick_target)
         self.locate = button("定位目标", self.locate_target)
         layout.addLayout(ButtonRow(self.pick, self.locate))
+        self.goal_dialog = None
+        self.goal_pose = button("从模拟姿态取形…", self.open_goal_pose)
+        layout.addWidget(self.goal_pose)
         self.surface = QtWidgets.QWidget()
         self.radius = environment.field()
         self.radius.setToolTip("0 固定到锚点。正值允许在绑定三角面的切平面内滑动，越界时柔性拉回。")
@@ -158,12 +165,24 @@ class Constraints(QtWidgets.QWidget):
         self.surface.setLayout(form)
         self.surface.hide()
         layout.addWidget(self.surface)
-        self.radius.editingFinished.connect(lambda: self.edit_surface(self.radius, "slideRadiusMm", 0))
-        self.offset.editingFinished.connect(lambda: self.edit_surface(self.offset, "surfaceOffsetMm", -1e6))
+        self.grab_settings = QtWidgets.QWidget()
+        self.stiffness = environment.field()
+        self.stiffness.setToolTip("只改变本次抓取的刚度，范围 1 到 4。过高会增加伸长和松手回弹。")
+        form = fields(self.grab_settings, ("抓取刚度倍率", self.stiffness))
+        form.setContentsMargins(0, 0, 0, 0)
+        self.grab_settings.setLayout(form)
+        self.grab_settings.hide()
+        layout.addWidget(self.grab_settings)
+        self.radius.editingFinished.connect(lambda: self.edit_setting(self.radius, "slideRadiusMm", 0))
+        self.offset.editingFinished.connect(lambda: self.edit_setting(self.offset, "surfaceOffsetMm", -1e6))
+        self.stiffness.editingFinished.connect(lambda: self.edit_setting(self.stiffness, "grabStiffness", 1, 4))
         self.go_bind = button("到绑定帧", lambda: self.binding_action(rebind.locate))
         self.inspect_bind = button("检查绑定", lambda: self.binding_action(rebind.inspect))
         self.inspect_bind.setToolTip("比较当前布面与约束保存的位置。确认后才更新布点。")
         layout.addLayout(row(self.go_bind, self.inspect_bind))
+        self.pull_dialog = None
+        self.pull = button("牵引与松手…", self.open_pull)
+        layout.addWidget(self.pull)
         self.editor = button("编辑属性", self.open_editor)
         layout.addWidget(self.editor)
         self.mute = QtWidgets.QCheckBox("暂停施力")
@@ -265,8 +284,11 @@ class Constraints(QtWidgets.QWidget):
             self.notice.hide()
             self.go_bind.hide()
             self.inspect_bind.hide()
+            self.pull.hide()
+            self.goal_pose.hide()
             self.pick.hide()
             self.surface.hide()
+            self.grab_settings.hide()
             self.locate.hide()
             self.mute.hide()
             self.reset.hide()
@@ -285,13 +307,17 @@ class Constraints(QtWidgets.QWidget):
         needs_target = not follow and kind != "Pin"
         goal = kind == "Goal"
         self.pick.setVisible(needs_target)
+        self.goal_pose.setVisible(goal)
+        self.goal_pose.setEnabled(goal and not cmds.getAttr(node+".boundTargetId"))
         self.locate.setVisible(needs_target)
         self.mute.setVisible(not follow)
         self.go_bind.setVisible(not follow and not goal)
         self.inspect_bind.setVisible(not follow and kind not in ("Goal", "Surface"))
+        self.pull.setVisible(kind in ("Grab", "Attach", "Goal", "Hold"))
         self.surface.setVisible(kind == "Surface")
-        if kind == "Surface":
-            self.read_surface(True)
+        self.grab_settings.setVisible(kind == "Grab")
+        if kind in ("Surface", "Grab"):
+            self.read_settings(True)
         self.reset.hide()
         label = tr("上游动画 · 按子步跟随")
         if not follow:
@@ -301,6 +327,9 @@ class Constraints(QtWidgets.QWidget):
                 self.locate.setEnabled(bool(target))
                 if kind == "Surface":
                     label += target or tr("请选择独立三角网格，允许不同拓扑。")
+                elif kind == "Hold":
+                    label += (target or tr("拾取独立的刚性控制器")) + "\n"
+                    label += tr("沿局部 +Y 托举，允许侧滑和向上离开。初始强度为 0。")
                 elif goal:
                     label = tr("按相同顶点编号跟随 · ") + (target or tr("请选择独立的同拓扑网格。"))
                 else:
@@ -308,6 +337,8 @@ class Constraints(QtWidgets.QWidget):
             else:
                 label += tr("世界位置软约束")
         self.binding.setText(label)
+        self.binding.setToolTip(tr("仅托住高度。若衣摆侧滑过远，可给同一区域另加低强度 Attach，按轮廓调整。")
+                                if kind == "Hold" else "")
         self.map_label.setText("{} / {} / {}".format(self.cloth, tr("动画输入") if follow else node,
                                                     tr("跟随权重") if follow else
                                                     (tr("抓取权重") if cmds.getAttr(node + ".constraintType") == 2
@@ -328,6 +359,39 @@ class Constraints(QtWidgets.QWidget):
         try:
             create_constraint(self.kind.currentData())
         except RuntimeError as exc:
+            self.error(exc)
+
+    def open_band(self):
+        import shiboken2
+        from .ribbon_dialog import RibbonDialog
+        try:
+            if self.band_dialog and shiboken2.isValid(self.band_dialog):
+                self.band_dialog.close()
+            self.band_dialog = RibbonDialog(self)
+            self.band_dialog.show()
+        except (RuntimeError, ValueError) as exc:
+            self.error(exc)
+
+    def open_goal_pose(self):
+        import shiboken2
+        from .goal_pose import GoalPoseDialog
+        try:
+            if self.goal_dialog and shiboken2.isValid(self.goal_dialog):
+                self.goal_dialog.close()
+            self.goal_dialog = GoalPoseDialog(self)
+            self.goal_dialog.show()
+        except (RuntimeError, ValueError) as exc:
+            self.error(exc)
+
+    def open_pull(self):
+        import shiboken2
+        from .grip import GripDialog
+        try:
+            if self.pull_dialog and shiboken2.isValid(self.pull_dialog):
+                self.pull_dialog.close()
+            self.pull_dialog = GripDialog(self)
+            self.pull_dialog.show()
+        except (RuntimeError, ValueError) as exc:
             self.error(exc)
 
     def binding_action(self, action):
@@ -356,6 +420,8 @@ class Constraints(QtWidgets.QWidget):
             self.refresh_manager(force=True)
             if kind == "Surface":
                 self.message(tr("表面已绑定。半径为 0 时保持原来的附着位置。"))
+            elif kind == "Hold":
+                self.message(tr("已按绑定帧记录各点高度。请核对局部 +Y 方向并设置强度曲线。"))
             else:
                 self.message(tr("已连接目标形状。请检查权重和强度。") if kind == "Goal" else tr("已按绑定帧记录目标偏移。"))
         except RuntimeError as exc:
@@ -385,34 +451,42 @@ class Constraints(QtWidgets.QWidget):
             self.error(exc)
         self.read_strength()
 
-    def read_surface(self, force=False):
-        for attr, edit in (("slideRadiusMm", self.radius), ("surfaceOffsetMm", self.offset)):
+    def read_settings(self, force=False):
+        if not self.grab_settings.isHidden():
+            items = (("grabStiffness", self.stiffness),)
+        elif not self.surface.isHidden():
+            items = (("slideRadiusMm", self.radius), ("surfaceOffsetMm", self.offset))
+        else:
+            return
+        for attr, edit in items:
             plug = self.node + "." + attr
             edit.setEnabled(cmds.getAttr(plug, settable=True))
             environment.populate(edit, cmds.getAttr(plug), force)
 
-    def edit_surface(self, edit, attr, minimum):
-        if not edit.isModified() or not edit.isEnabled() or self.surface.isHidden():
+    def edit_setting(self, edit, attr, minimum, maximum=1e6):
+        group = self.grab_settings if edit == self.stiffness else self.surface
+        if not edit.isModified() or not edit.isEnabled() or group.isHidden():
             return
         edit.setModified(False)
         try:
             value = float(edit.text())
-            if not minimum <= value <= 1e6:
+            if not minimum <= value <= maximum:
                 raise ValueError()
+            if edit == self.stiffness and not cmds.undoInfo(q=True, state=True):
+                raise RuntimeError(tr("Maya 撤销已关闭。请开启撤销再更新。"))
             environment.write(self.node, self.channel_id, attr, value)
             self.message(tr("已更改施力设置，请核对旧缓存。"))
         except ValueError:
-            self.message(tr("请填写 {:g} 到 {:g} 之间的数值。").format(minimum, 1e6))
+            self.message(tr("请填写 {:g} 到 {:g} 之间的数值。").format(minimum, maximum))
         except RuntimeError as exc:
             self.error(exc)
         if self.node and environment.identity(self.node) == self.channel_id:
-            self.read_surface(True)
+            self.read_settings(True)
 
     def read_strength(self):
         if not self.attribute or not cmds.objExists(self.attribute):
             return
-        if not self.surface.isHidden():
-            self.read_surface()
+        self.read_settings()
         muted = self.node != self.cloth and cmds.getAttr(self.node + ".muteStrength")
         self.mute.setChecked(muted)
         self.strength.setEnabled(not muted)

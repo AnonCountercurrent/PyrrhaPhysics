@@ -103,7 +103,7 @@ class Stitches(QtWidgets.QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(section("新建缝线"))
         layout.addWidget(description("选一段边或一个点，记录 A 后再选 B。"))
-        self.by_length = QtWidgets.QCheckBox("按弧长匹配 · 允许点数不同")
+        self.by_length = QtWidgets.QCheckBox("按弧长匹配 · 点数可不同")
         self.by_length.setToolTip("按创建时的边长比例缝到对侧线段。两侧都需要至少两个点。")
         layout.addWidget(self.by_length)
         self.remember = button("记录 A 侧", self.record)

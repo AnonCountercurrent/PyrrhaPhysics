@@ -18,12 +18,7 @@ def inspect(first, second):
     except RuntimeError as exc:
         reason = str(exc)
         for key, hint in (("enable self contact", tr("两件布料都要启用自接触。")),
-                          ("different thickness", tr("先将两件布料的厚度设为相同值。")),
-                          ("different areal density", tr("两件布料的面密度不同，请先统一材质。")),
-                          ("different stretch", tr("请统一两件布料的拉伸参数。")),
-                          ("different shear", tr("请统一两件布料的剪切参数。")),
-                          ("different bending plasticity", tr("请统一两件布料的弯曲塑性设置。")),
-                          ("different bending", tr("请统一两件布料的弯曲参数。"))):
+                          ("different bending plasticity", tr("请统一两件布料的弯曲塑性设置。"))):
             if key in reason:
                 raise ValueError(hint) from exc
         raise ValueError(scene.guidance(reason)) from exc
@@ -31,8 +26,9 @@ def inspect(first, second):
 
 
 class Capture:
-    def __init__(self, first, second, compare):
+    def __init__(self, first, second, compare, probe=None, comparison=None):
         self.compare = compare
+        self.comparison = comparison if compare else None
         if not first or not second or first == second:
             raise ValueError(tr("请选择两件不同的布料。"))
         # A changed material or self-contact setting must still be comparable.
@@ -44,6 +40,12 @@ class Capture:
                             for name in (first, second)]
         else:
             self.members = self.report["members"]
+        self.probe = None
+        if probe is not None:
+            from .layer_probe import for_capture
+            if compare:
+                raise ValueError(tr("核对输入时不能录制截面。"))
+            self.probe = for_capture(self.report, probe)
         self.refs = [handle(info["cloth"]) for info in self.members]
         self.ids = [item["clothId"] for item in self.members]
         if len(set(self.ids)) != 2:
@@ -58,6 +60,7 @@ class Capture:
         self.sampled = 0
         self.fingerprints = {}
         self.captured = []
+        self.materials = []
         self.result = None
         self.active = False
 
@@ -75,6 +78,8 @@ class Capture:
     def begin(self):
         first, second = self.names()
         flags = dict(compare=True) if self.reading else dict(begin=self.jobs[0], peerJob=self.jobs[1])
+        if self.comparison:
+            flags.update(self.comparison.flags(self.ids))
         cmds.pyrCapture(physics=True, cloth=first, peer=second, **flags)
         self.active = True
 
@@ -102,12 +107,16 @@ class Capture:
                 if (doc["clothId"] != self.ids[i] or doc["jobId"] != self.jobs[i]
                         or doc["topologyHash"] != self.members[i]["topologyHash"]):
                     raise ValueError(tr("布料拓扑或身份已变化，请重新采集。"))
+                params = doc["physics"]
+                self.materials.append((layer_result.material(params), layer_result.friction(params)))
                 self.captured.append({name: doc[name] for name in
                                       ("jobId", "clothId", "inputHash", "topologyHash")})
             self.sampled = 0
             self.reading = True
             self.begin()
             return False
+        if self.comparison:
+            data = [self.comparison.consume(uid, value) for uid, value in zip(self.ids, data)]
         if not all(layer_result.digest(value) for value in data):
             raise ValueError(tr("联合输入摘要无效。"))
         self.fingerprints = dict(zip(self.ids, data))
@@ -122,6 +131,10 @@ class Capture:
         if self.compare or len(self.captured) != 2 or len(self.fingerprints) != 2:
             raise ValueError(tr("请先完成两件输入的采集与核对。"))
         doc = dict(schemaVersion=1, groupId=self.directory.name, members=self.captured)
+        if self.probe is not None:
+            doc.update(schemaVersion=2, probe=self.probe)
+        if self.materials[0] != self.materials[1]:
+            doc["schemaVersion"] = 3
         self.directory.mkdir()
         path = self.directory / "pair.json"
         with path.open("x", encoding="utf-8") as stream:
@@ -134,4 +147,6 @@ class Capture:
         if (result.group != self.directory or result.peer["jobId"] != self.jobs[1]
                 or not result.matches(self.fingerprints) or "stepHash" not in result.mapping):
             raise ValueError(tr("完成记录与本次联合任务不一致。"))
+        if result.mapping.get("probe", {}).get("settings") != self.probe:
+            raise ValueError(tr("截面记录已变化。"))
         self.result = result

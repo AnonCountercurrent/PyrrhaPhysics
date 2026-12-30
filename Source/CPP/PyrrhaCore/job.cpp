@@ -5,7 +5,9 @@
 #include "motion.h"
 #include "drive_io.h"
 #include "contact_io.h"
+#include "substep_io.h"
 #include "layer_io.h"
+#include "input_change.h"
 
 #include <nlohmann/json.hpp>
 #include <windows.h>
@@ -135,6 +137,13 @@ Json physicsInfo(const Physics& p)
             {"fixedWorldVertices", p.fixed}, {"substeps", p.substeps}, {"gravityY", p.gravityY},
             {"material", {{"arealDensity", p.arealDensity}, {"thickness", p.thickness},
                           {"stretch", p.stretch}, {"shear", p.shear}, {"bending", p.bending}}}};
+    if(p.secondMaterial)
+    {
+        const auto& b = *p.secondMaterial;
+        settings["secondMaterial"] = {{"vertexBase", b.vertexBase}, {"faceBase", b.faceBase},
+            {"arealDensity", b.arealDensity}, {"thickness", b.thickness},
+            {"stretch", b.stretch}, {"shear", b.shear}, {"bending", b.bending}};
+    }
     for(const auto& c : p.colliders)
         settings["colliders"].push_back({{"id", c.id}, {"vertexCount", c.vertices},
                                           {"faceCount", c.faces}, {"radius", c.radius},
@@ -144,7 +153,7 @@ Json physicsInfo(const Physics& p)
         settings["selfContact"] = p.selfContact;
         settings["solver"] = {{"integrator","bdf1"},
                               {"linearRelativeTolerance",linearTolerance},
-                              {"velocityTolerance",velocityTolerance}};
+                              {"velocityTolerance",p.convergence()}};
         // Omit optional settings when disabled to preserve existing fingerprints.
         if(p.plasticity.enabled())
         {
@@ -167,10 +176,13 @@ Json physicsInfo(const Physics& p)
             settings["solver"]["animatedColliderStrainRate"] = p.animatedColliderStrainRate();
             settings["solver"]["newtonLimit"] = contactStartNewtonLimit;
         }
+        else if(p.extendNewtonLimit)
+            settings["solver"]["newtonLimit"] = extendedNewtonLimit;
         for(std::size_t i = 0; i < p.colliders.size(); ++i)
         {
             auto& item = settings["colliders"][i];
             item["friction"] = p.colliders[i].friction;
+            if(p.colliders[i].secondFriction) item["secondFriction"] = *p.colliders[i].secondFriction;
             // Keep the canonical JSON and hashes of existing jobs unchanged.
             if(!p.colliders[i].selfContact) item["selfContact"] = false;
         }
@@ -183,6 +195,7 @@ Json physicsInfo(const Physics& p)
             Json channel = {{"id", d.id}, {"kind", d.kind},
                             {"bindFrame", d.bindFrame}, {"pointCount", d.points}};
             if(d.slideRadius > 0) channel["slideRadiusMetres"] = d.slideRadius;
+            if(d.grabStiffness != 1) channel["grabStiffness"] = d.grabStiffness;
             settings["drives"].push_back(std::move(channel));
         }
     }
@@ -211,7 +224,8 @@ Physics parsePhysics(const Json& block, int version)
                 "Expected gravityY and a boolean selfContact");
         p.gravityY = block.at("gravityY").get<double>();
         p.selfContact = block.at("selfContact").get<bool>();
-        if(version == 8)
+        p.strictConvergence = version == 10;
+        if(version == 8 || (version == 10 && block.contains("initialization")))
         {
             const auto& mode = block.at("initialization");
             if(mode == "sag-free-v2") p.initialization = Initialization::sagFree;
@@ -220,6 +234,12 @@ Physics parsePhysics(const Json& block, int version)
             else throw std::runtime_error("Unknown cloth initialization");
         }
         const auto& solver = block.at("solver");
+        if(p.initialization == Initialization::rest && solver.contains("newtonLimit"))
+        {
+            require(!p.strictConvergence && integer(solver.at("newtonLimit")) == extendedNewtonLimit,
+                    "Unsupported Newton limit for regular startup");
+            p.extendNewtonLimit = true;
+        }
         if(solver.contains("velocityPrediction"))
         {
             const auto& prediction = solver.at("velocityPrediction");
@@ -227,7 +247,7 @@ Physics parsePhysics(const Json& block, int version)
                     "Expected velocityPrediction to be true or absent");
             p.velocityPrediction = true;
         }
-        if(version == 6 || (version == 8 && solver.contains("femPreconditioner")))
+        if(version == 6 || (version >= 8 && solver.contains("femPreconditioner")))
         {
             require(solver.at("femPreconditioner") == "mas",
                     "Unsupported FEM preconditioner for this schema");
@@ -242,6 +262,15 @@ Physics parsePhysics(const Json& block, int version)
     p.stretch = material.at("stretch").get<double>();
     p.shear = material.at("shear").get<double>();
     p.bending = material.at("bending").get<double>();
+    if(version == 9 || (version == 10 && block.contains("secondMaterial")))
+    {
+        const auto& b = block.at("secondMaterial");
+        const int vertex = integer(b.at("vertexBase")), face = integer(b.at("faceBase"));
+        require(vertex >= 3 && face > 0, "Invalid material boundary");
+        p.secondMaterial = LayerMaterial{static_cast<std::uint32_t>(vertex), static_cast<std::uint32_t>(face),
+            b.at("arealDensity").get<double>(), b.at("thickness").get<double>(), b.at("stretch").get<double>(),
+            b.at("shear").get<double>(), b.at("bending").get<double>()};
+    }
     if(material.contains("bendPlasticity"))
     {
         const auto& flow = material.at("bendPlasticity");
@@ -284,6 +313,11 @@ Physics parsePhysics(const Json& block, int version)
             {
                 require(item.at("friction").is_number(), "Expected numeric collider friction");
                 c.friction = item.at("friction").get<double>();
+                if(item.contains("secondFriction"))
+                {
+                    require(item.at("secondFriction").is_number(), "Expected numeric second contact friction");
+                    c.secondFriction = item.at("secondFriction").get<double>();
+                }
                 if(item.contains("selfContact"))
                 {
                     require(item.at("selfContact").is_boolean(), "Expected boolean collider selfContact");
@@ -304,6 +338,12 @@ Physics parsePhysics(const Json& block, int version)
             d.kind = item.at("kind").get<std::string>();
             d.bindFrame = item.at("bindFrame").get<double>();
             d.points = static_cast<std::uint32_t>(integer(item.at("pointCount")));
+            if(item.contains("grabStiffness"))
+            {
+                const auto& scale = item.at("grabStiffness");
+                require(scale.is_number(), "Expected numeric grab stiffness");
+                d.grabStiffness = scale.get<double>();
+            }
             if(item.contains("slideRadiusMetres"))
             {
                 const auto& r = item.at("slideRadiusMetres");
@@ -355,6 +395,8 @@ Physics parsePhysics(const Json& block, int version)
 
 int schema(const Spec& s)
 {
+    if(s.physics && s.physics->strictConvergence) return 10;
+    if(s.physics && s.physics->secondMaterial) return 9;
     if(s.physics && s.physics->initialization != Initialization::rest) return 8;
     if(s.physics && !s.physics->legacy)
         return s.physics->preconditioner == Preconditioner::mas ? 6 : 5;
@@ -376,7 +418,7 @@ Json common(const Spec& s, const std::string& topology, const std::string& input
 
 Spec parseSpec(const Json& doc, int version)
 {
-    require((version >= 1 && version <= 6) || version == 8, "Unsupported schemaVersion");
+    require((version >= 1 && version <= 6) || (version >= 8 && version <= 10), "Unsupported schemaVersion");
     require(doc.contains("physics") == (version >= 2), "Wrong schema for physics input");
     require(doc.at("space") == "world" && doc.at("units") == "m" && doc.at("upAxis") == "Y"
             && doc.at("byteOrder") == "little", "Unsupported coordinate or byte convention");
@@ -528,8 +570,39 @@ void BendPlasticity::validate() const
             "Invalid bending plasticity settings");
 }
 
+int Physics::minimumIterations() const
+{
+    // A small first step can leave a stiff support. Re-evaluate the active
+    // side before accepting convergence, including in a joint solve.
+    for(const auto& drive : drives)
+        if(drive.kind == "hold") return 2;
+    return 0;
+}
+
+void Physics::validateBlocks(const Indices& triangles) const
+{
+    if(!secondMaterial) return;
+    const auto& b = *secondMaterial;
+    const auto boundary = 3ull*b.faceBase;
+    require(boundary < triangles.size(), "Missing second layer triangles");
+    for(std::size_t i = 0; i < triangles.size(); ++i)
+        require((i < boundary) == (triangles[i] < b.vertexBase), "Triangle crosses a material boundary");
+    for(const auto& s : stitches)
+    {
+        auto single = [&](const Indices& edge) {
+            return !edge.empty() && std::all_of(edge.begin(),edge.end(),[&](auto v) {
+                return (v < b.vertexBase) == (edge.front() < b.vertexBase);
+            });
+        };
+        require(s.peer.empty() && single(s.a) && single(s.b), "Stitch edge crosses a material boundary");
+    }
+}
+
 void Physics::validate(int start, std::uint32_t vertices) const
 {
+    require(!legacy || !strictConvergence, "Legacy captures require standard convergence");
+    require(!extendNewtonLimit || (!legacy && !strictConvergence && initialization == Initialization::rest),
+            "An optional Newton limit requires standard convergence and regular startup");
     require(preconditioner == Preconditioner::diagonal || (!legacy && preconditioner == Preconditioner::mas),
             "Unsupported FEM preconditioner for this schema");
     require(!legacy || !velocityPrediction, "Legacy settings do not support velocity prediction.");
@@ -575,7 +648,9 @@ void Physics::validate(int start, std::uint32_t vertices) const
                 d.id.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")
                     == std::string::npos, "Order drives by valid unique identity");
         require(d.kind == "follow" || d.kind == "pin" || d.kind == "attach" || d.kind == "grab"
-                || d.kind == "goal" || (d.kind == "surface" && !legacy), "Unknown drive kind");
+                || d.kind == "goal" || ((d.kind == "surface" || d.kind == "hold") && !legacy), "Unknown drive kind");
+        require(d.grabStiffness == 1 || (!legacy && d.kind == "grab" &&
+                d.grabStiffness > 1 && d.grabStiffness <= maxGrabStiffness), "Invalid grab stiffness");
         require(d.slideRadius >= 0 && d.slideRadius <= 1e3 &&
                 (d.slideRadius == 0 || d.kind == "surface"), "Invalid surface slide radius");
         if(d.kind == "follow")
@@ -590,6 +665,21 @@ void Physics::validate(int start, std::uint32_t vertices) const
     for(auto param : {arealDensity, thickness, stretch, shear, bending})
         require(std::isfinite(param) && param > 0, "Material values must be positive and finite");
     require(std::isfinite(arealDensity / thickness), "Invalid material density");
+    if(secondMaterial)
+    {
+        const auto& b = *secondMaterial;
+        require(!legacy && selfContact && initialization == Initialization::rest &&
+                b.vertexBase >= 3 && b.vertexBase + 3ull <= vertices && b.faceBase > 0 && b.faceBase < 30000000,
+                "Invalid joint material layout");
+        for(auto param : {b.arealDensity, b.thickness, b.stretch, b.shear, b.bending})
+            require(std::isfinite(param) && param > 0, "Invalid second material");
+        require(std::isfinite(b.arealDensity / b.thickness) && std::isfinite(layerGap()), "Invalid second density or gap");
+        require(b.arealDensity != arealDensity || b.thickness != thickness || b.stretch != stretch ||
+                b.shear != shear || b.bending != bending ||
+                std::any_of(colliders.begin(), colliders.end(), [](const Collider& c) {
+                    return c.secondFriction.has_value();
+                }), "Use the uniform layer format for identical materials and contacts");
+    }
     require(colliders.size() <= 128, "Too many colliders");
     std::string previous;
     for(const auto& c : colliders)
@@ -604,6 +694,9 @@ void Physics::validate(int start, std::uint32_t vertices) const
                 "Collider radius and drive strength must be positive and finite");
         require(std::isfinite(c.friction) && c.friction >= 0,
                 "Collider friction must be finite and non-negative.");
+        if(c.secondFriction)
+            require(secondMaterial && std::isfinite(*c.secondFriction) && *c.secondFriction >= 0 &&
+                        *c.secondFriction != c.friction, "Invalid second contact friction");
         require(!legacy || c.friction == defaultFriction, "Legacy settings require default friction.");
         require(!legacy || c.selfContact, "Legacy settings require collider self contact.");
         previous = c.id;
@@ -658,8 +751,11 @@ std::string topologyHash(std::uint32_t vertices, const Indices& triangles)
     return digest.finish();
 }
 
+nlohmann::json capturedPhysics(const Physics& physics) { return physicsInfo(physics); }
+
 struct Capture::State
 {
+    std::unique_ptr<InputComparison> reference;
     Job job;
     std::ofstream samples;
     std::unique_ptr<MotionWriter> motion;
@@ -675,6 +771,7 @@ Capture::Capture(Spec spec, const Indices& triangles, const std::vector<Indices>
     spec.validate();
     auto& job = state->job;
     job.spec = std::move(spec);
+    if(job.spec.physics) job.spec.physics->validateBlocks(triangles);
     job.topologyHash = topologyHash(job.spec.vertices, triangles);
     job.triangles = triangles;
     job.colliderTriangles = colliders;
@@ -704,16 +801,29 @@ Capture::Capture(fs::path directory, Spec spec, const Indices& triangles,
 
 Capture::~Capture() = default;
 
+void Capture::compareTo(const fs::path& manifest)
+{
+    require(state->job.directory.empty() && !state->count && !state->reference,
+            "Only a new read-only capture can compare inputs");
+    state->reference = std::make_unique<InputComparison>(state->job, manifest);
+}
+
+std::string Capture::comparison(const std::string& hash) const
+{
+    return state->reference ? state->reference->result(hash) : hash;
+}
+
 void Capture::append(const Positions& points)
 {
     const auto& s = state->job.spec;
     require(state->count < s.frames(), "Too many input frames");
     validatePoints(points, s);
     if(s.physics && state->count == 0)
-        validateRest(points, state->job.triangles, s.physics->thickness, s.physics->selfContact);
+        validateRest(points, state->job.triangles, *s.physics);
     if(state->samples.is_open())
         state->samples.write(reinterpret_cast<const char*>(points.data()), s.frameBytes());
     state->hash.update(points.data(), s.frameBytes());
+    if(state->reference) state->reference->input(points, state->count);
     ++state->count;
 }
 
@@ -721,12 +831,14 @@ void Capture::appendMotion(const Positions& points)
 {
     require(bool(state->motion), "Job does not use moving geometry");
     state->motion->append(state->job, points);
+    if(state->reference) state->reference->motion(points);
 }
 
 void Capture::appendDrives(const DriveSample& sample)
 {
     require(bool(state->drives), "Job does not use soft targets");
     state->drives->append(state->job.spec, sample);
+    if(state->reference) state->reference->drive(sample);
 }
 
 Job Capture::finish()
@@ -788,6 +900,7 @@ Job loadJob(const fs::path& manifest, const Checkpoint& check)
     job.triangles.resize(3ull * count);
     readBytes(file, job.triangles.data(), product(count, 12));
     require(topologyHash(job.spec.vertices, job.triangles) == job.topologyHash, "Topology checksum mismatch");
+    if(job.spec.physics) job.spec.physics->validateBlocks(job.triangles);
     Digest digest;
     hashSpec(digest, job.spec, job.topologyHash);
     auto hash = verifyStream(job.directory / samplesFile, job.spec, digest, nullptr, check);
@@ -806,11 +919,12 @@ struct Output::State
 {
     Result result;
     std::unique_ptr<ContactWriter> contacts;
+    std::unique_ptr<SubstepWriter> substeps;
     std::ofstream file;
     Digest hash;
 };
 
-Output::Output(const Job& job) : state(std::make_unique<State>())
+Output::Output(const Job& job, bool recordSubsteps) : state(std::make_unique<State>())
 {
     job.spec.validate();
     auto& result = state->result;
@@ -822,14 +936,23 @@ Output::Output(const Job& job) : state(std::make_unique<State>())
     require(fs::create_directory(job.directory / "output"), "Output already exists");
     state->file = openBinary(job.directory / "output/positions.tmp");
     if(job.spec.hasMotion()) state->contacts = std::make_unique<ContactWriter>(job);
+    if(recordSubsteps) state->substeps = std::make_unique<SubstepWriter>(job);
 }
 
 Output::~Output() = default;
+
+void Output::intermediate(std::uint64_t step, const Positions& points)
+{
+    require(state->substeps != nullptr, "Unexpected intermediate sample.");
+    validatePoints(points, state->result.spec);
+    state->substeps->append(state->result, step, points);
+}
 
 void Output::append(const Positions& points, const std::vector<ContactFrame>& bodies)
 {
     auto& result = state->result;
     require(result.frameHashes.size() < result.spec.frames(), "Too many output frames");
+    if(state->substeps) state->substeps->expectFrame(result.frameHashes.size());
     validatePoints(points, result.spec);
     if(state->contacts) state->contacts->append(bodies);
     else require(bodies.empty(), "Unexpected contact surfaces");
@@ -859,6 +982,14 @@ std::string Output::seal(const std::string& backendVersion, const Checkpoint& ch
     doc["positions"] = positionsInfo(result.spec, outputFile);
     doc["outputHash"] = result.outputHash;
     doc["frameHashes"] = result.frameHashes;
+    if(state->substeps)
+    {
+        state->substeps->finish(result, check);
+        doc["subframePositions"] = {{"schemaVersion", 1}, {"path", substepFile},
+            {"bytes", substepSize(result.spec)}, {"indexHash", result.substepIndexHash}};
+        checkpoint(check);
+        publish(result.directory / substepTemp, result.directory / substepFile);
+    }
     if(state->contacts)
     {
         state->contacts->finish(result,check);
@@ -896,6 +1027,8 @@ static Result readResult(const fs::path& manifest, bool verifyAll, const Checkpo
         auto peer = layer_io::verify(manifest, doc, rawHash);
         auto other = layer_io::decode(peer.path, peer.doc, verifyAll, check);
         auto result = layer_io::decode(manifest, doc, verifyAll, check);
+        require(result.substepIndexHash.empty() == other.substepIndexHash.empty(),
+                "Inconsistent substep playback between layer members.");
         require(result.spec.clothId != other.spec.clothId && result.spec.start == other.spec.start &&
                 result.spec.end == other.spec.end && result.spec.fps == other.spec.fps,
                 "Incompatible layer results");
@@ -933,7 +1066,7 @@ Result layer_io::decode(const fs::path& manifest, const Json& doc, bool verifyAl
     if(integer(doc.at("schemaVersion")) == 7)
     {
         const int embedded = integer(doc.at("layers").at("memberSchema"));
-        require(embedded == 5 || embedded == 6, "Invalid member schema");
+        require(embedded == 5 || embedded == 6 || embedded == 10, "Invalid member schema");
         r.spec = parseSpec(doc, embedded);
     }
     else r.spec = parseSpec(doc, integer(doc.at("schemaVersion")));
@@ -947,6 +1080,17 @@ Result layer_io::decode(const fs::path& manifest, const Json& doc, bool verifyAl
     const auto& hashes = doc.at("frameHashes");
     require(hashes.is_array() && hashes.size() == r.spec.frames(), "Wrong frame count");
     r.frameHashes = hashes.get<std::vector<std::string>>();
+    if(doc.contains("subframePositions"))
+    {
+        const auto& extra = doc.at("subframePositions");
+        r.substepIndexHash = hashField(extra, "indexHash");
+        require(extra.is_object() && extra.size() == 4 && extra.at("schemaVersion").is_number_integer()
+                && extra.at("schemaVersion") == 1 && extra.at("path") == substepFile
+                && extra.at("bytes").is_number_unsigned() && extra.at("bytes") == substepSize(r.spec),
+                "Invalid substep cache declaration.");
+        checkFile(r.directory / substepFile, substepSize(r.spec));
+        if(verifyAll) verifySubsteps(r, check);
+    }
     // Contact recordings are optional and checked on explicit inspection.
     // A bad recording cannot prevent access to an intact cloth result.
     if(r.spec.hasMotion() && doc.contains("contactSurfaces"))

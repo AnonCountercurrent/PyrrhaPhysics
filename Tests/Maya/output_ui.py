@@ -85,6 +85,14 @@ def checks(root,log,trigger):
     yield from wait()
     assert controller.phase=="exported",controller.message
     assert Sequence(delivery.sequence).info["allowUnchecked"] and not delivery.package
+    assert page.audit.isEnabled() and page.audit.isVisible()
+    page.audit.click()
+    yield 300
+    check = page.audit_dialog
+    assert "RMS" in check.result.toPlainText(), check.result.toPlainText()
+    assert check.grab().save(str(root/"43-readback.png"))
+    check.close()
+    yield 150
     page.cache.click()
     assert view.tabs.currentIndex()==view.CACHE
     view.output_link.click()

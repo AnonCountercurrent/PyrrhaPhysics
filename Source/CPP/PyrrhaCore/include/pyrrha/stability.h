@@ -23,7 +23,7 @@ struct Movement
 // the input vector in place. Callers may reuse its storage on the next step.
 double percentile95(std::vector<double>& values);
 
-// Pointwise displacement at the same integer frame in two published versions.
+// Pointwise displacement at the same time. maximum.frame is the containing integer frame.
 struct PositionDifference
 {
     Movement maximum;
@@ -44,6 +44,25 @@ using DifferenceVisitor = std::function<void(const PositionDifference&)>;
 // entry. Each frame read here is also checked against its individual hash.
 DifferenceSummary comparePositions(const Result& a, const Result& b, double thresholdMm,
                                    const DifferenceVisitor& visit, const Checkpoint& cancel = {});
+
+// For measured substeps use a zero-based index relative to start, including
+// both endpoints. Never multiply absolute frame numbers by the sample rate.
+struct SampleComparison
+{
+    int start = 0, end = 0, samplesOver = 0, worstIndex = 0;
+    std::optional<int> firstOverIndex;
+    Movement worst;
+};
+
+using SampleVisitor = std::function<void(int index, const PositionDifference&)>;
+
+// Input streams must be verified and stable during traversal. Use 1 for
+// integer frames or the greatest common divisor of both recording rates.
+// Empty selects all vertices. A subset must be strictly increasing.
+// Peak vertex IDs always refer to the original simulation output.
+SampleComparison compareSamples(const Result& a, const Result& b, double thresholdMm, int rate,
+                                const SampleVisitor& visit, const Checkpoint& cancel = {},
+                                const Indices& selection = {});
 
 struct HoldWindow
 {

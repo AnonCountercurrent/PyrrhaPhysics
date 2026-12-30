@@ -1,4 +1,5 @@
 #include "wrap_node.h"
+#include <pyrrha/digest.h>
 #include "wrap_review.h"
 #include <maya/MFnEnumAttribute.h>
 #include "mesh_utils.h"
@@ -132,12 +133,17 @@ MStatus WrapNode::initialize()
     contactState = typed("outContact","oct",MFnData::kString,false,true);
     contactReport = typed("outContactReport","ocr",MFnData::kString,false,true);
     output = typed("outMesh","out",MFnData::kMesh,false,true);
+    revision = typed("outBindingKey","obk",MFnData::kString,false,true);
+    rawOutput = typed("outRawMesh","orm",MFnData::kMesh,false,true);
+    MFnTypedAttribute raw(rawOutput);
+    raw.setHidden(true);
+    raw.setConnectable(false);
     status = typed("outStatus","ost",MFnData::kString,false,true);
     const std::initializer_list<MObject> inputs = {
         driver,driverMatrix,driverStatus,driverId,input,matrix,ownerId,targetId,resultId,cacheId,
         sourceParent,targetParent,sourceTopology,targetTopology,records,checksum,weights,enabled,envelope,
         contactMode,bodyList,bodyMesh,bodyMatrix,clearance,limit};
-    for(auto attr : {cloth,resultShape,bindFrame,distance,ambiguity,direction,method,output,status,contactState,contactReport})
+    for(auto attr : {cloth,resultShape,bindFrame,distance,ambiguity,direction,method,output,rawOutput,revision,status,contactState,contactReport})
     {
         auto result = addAttribute(attr);
         if(!result) return result;
@@ -146,7 +152,7 @@ MStatus WrapNode::initialize()
     {
         auto result = addAttribute(attr);
         if(!result) return result;
-        for(auto dst : {output,status,contactState,contactReport})
+        for(auto dst : {output,rawOutput,revision,status,contactState,contactReport})
         {
             result = attributeAffects(attr,dst);
             if(!result) return result;
@@ -188,7 +194,7 @@ void checkInputs(const MObject& node, MDataBlock& data)
         throw std::runtime_error("Repair the original wrap connections.");
 }
 
-MObject evaluate(const MObject& node, MDataBlock& data, const MObject& mesh, WrapReview& review)
+MObject evaluate(const MObject& node, MDataBlock& data, const MObject& mesh, WrapReview& review, MObject& raw, MString& version)
 {
     if(data.inputValue(W::driverStatus).asString()!="cache")
         throw std::runtime_error("No active driver cache on this frame.");
@@ -213,20 +219,34 @@ MObject evaluate(const MObject& node, MDataBlock& data, const MObject& mesh, Wra
     if(values.length()!=binding.points.size()) throw std::runtime_error("Wrong wrap weight count.");
     std::vector<double> weights(values.length());
     check(values.get(weights.data()),"Copy wrap weights");
+    // Static transport settings, separate from the animated input and envelope.
+    Digest key;
+    for(auto field : {W::checksum,W::bodyList})
+    {
+        const std::string text = data.inputValue(field).asString().asUTF8();
+        key.update(text.data(),text.size());
+    }
+    const double settings[] = {double(data.inputValue(W::contactMode).asShort()),
+                               data.inputValue(W::clearance).asDouble(),data.inputValue(W::limit).asDouble()};
+    key.update(settings,sizeof(settings));
+    key.update(weights.data(),weights.size()*sizeof(double));
+    version = utf8(key.finish());
     const auto strength = data.inputValue(W::envelope).asDouble();
     auto result = evaluateWrap(binding,{source,triangles},target.view(),weights,strength);
-    auto raw = strength==0 ? mesh : positionedMesh(mesh,result,transform.inverse(),weights);
+    raw = strength==0 ? mesh : positionedMesh(mesh,result,transform.inverse(),weights);
     return reviewWrap(node,data,raw,transform,weights,strength,review);
 }
 }
 
 MStatus WrapNode::compute(const MPlug& plug, MDataBlock& data)
 {
-    if(plug!=output && plug!=status && plug!=contactState && plug!=contactReport)
+    if(plug!=output && plug!=rawOutput && plug!=revision && plug!=status && plug!=contactState && plug!=contactReport)
         return MS::kUnknownParameter;
     WrapReview review;
     MStatus read;
     auto mesh = data.inputValue(input,&read).asMesh();
+    MObject raw;
+    MString version;
     MString state("input");
     if(!read || mesh.isNull())
     {
@@ -238,7 +258,7 @@ MStatus WrapNode::compute(const MPlug& plug, MDataBlock& data)
     {
         try
         {
-            mesh = evaluate(thisMObject(),data,mesh,review);
+            mesh = evaluate(thisMObject(),data,mesh,review,raw,version);
             state = review.state=="adjusted" ? "adjusted" : "wrap";
         }
         catch(const std::exception& e)
@@ -246,6 +266,13 @@ MStatus WrapNode::compute(const MPlug& plug, MDataBlock& data)
             state = MString("input: ") + utf8(e.what());
         }
     }
+    auto key = data.outputValue(revision);
+    key.setString(version);
+    key.setClean();
+    auto original = data.outputValue(rawOutput);
+    read = original.setMObject(raw.isNull() ? mesh : raw);
+    if(!read) return read;
+    original.setClean();
     auto geometry = data.outputValue(output);
     auto message = data.outputValue(status);
     read = geometry.setMObject(mesh);

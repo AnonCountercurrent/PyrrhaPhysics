@@ -3,6 +3,7 @@ from PySide2 import QtCore, QtWidgets
 
 from . import diagnostics, failure, section
 from .section_plot import SectionPlot
+from .i18n import tr
 from .widgets import button, combo, description, row
 
 HELP = "悬停查看来源三角面 · 滚轮缩放 · 拖动平移 · 双击复位"
@@ -209,8 +210,8 @@ class SectionDialog(QtWidgets.QDialog):
         else:
             measure = body[mode]
             low = measure["marginMm"] < -self.owner.report["toleranceMm"]
-            header = "最短距离 {:.6f} mm · 要求 {:.6f} mm · 余量 {:+.6f} mm · {}".format(
-                d, body["requiredMm"], measure["marginMm"], "不足" if low else "满足要求")
+            header = tr("表面距离 {:.6f} mm · 要求 {:.6f} mm · 余量 {:+.6f} mm · {}").format(
+                d, failure.required(body, mode), measure["marginMm"], tr("不足") if low else tr("满足要求"))
             pair = "{} 到{}三角 {}".format(
                 self.owner.faces.describe(measure["clothFace"]), "目标" if mode == "target" else "代理",
                 measure["colliderFace"])

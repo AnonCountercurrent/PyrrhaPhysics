@@ -22,7 +22,10 @@ inline constexpr double defaultGravityY = -9.81;
 inline constexpr double legacyLinearTolerance = 1e-3;
 inline constexpr double linearTolerance = 1e-7;
 inline constexpr double velocityTolerance = 0.005;
-inline constexpr int contactStartNewtonLimit = 320;
+inline constexpr double strictVelocityTolerance = 0.00025;
+inline constexpr int defaultNewtonLimit = 100;
+inline constexpr int extendedNewtonLimit = 320;
+inline constexpr int contactStartNewtonLimit = extendedNewtonLimit;
 
 struct Collider
 {
@@ -34,14 +37,17 @@ struct Collider
     double strength = 1000;      // soft goal strength relative to vertex mass
     double friction = defaultFriction;
     bool selfContact = true;      // only this collider against itself
+    std::optional<double> secondFriction; // only in a split joint capture, when different
 };
 
 struct DriveChannel
 {
-    std::string id, kind; // stable constraint identity, follow/pin/attach/grab/goal/surface
+    std::string id, kind; // stable constraint identity, follow/pin/attach/grab/goal/surface/hold
     double bindFrame = 0;
     std::uint32_t points = 0;
-    double slideRadius = 0; // metres, surface only. Zero drives the anchor directly.
+    double slideRadius = 0; // metres, surface only. Zero drives a surface anchor directly.
+    double grabStiffness = 1; // static multiplier on this Grab's point energy
+    bool usesNormal() const { return slideRadius > 0 || kind == "hold"; }
 };
 
 // Concatenated in DriveChannel order, with sorted indices within each channel.
@@ -55,7 +61,7 @@ struct DriveSample
 {
     std::vector<float> strengths;
     Positions targets;
-    Positions normals; // unit normals, only for positive slide radii, in channel order
+    Positions normals; // unit normals for sliding surfaces and holds, in channel order
 };
 
 enum class Preconditioner { diagonal, mas };
@@ -98,6 +104,14 @@ struct Stitch
     int release() const; // last active frame since rest, zero holds indefinitely
 };
 
+// A second contiguous block is only present in a heterogeneous joint solve.
+// Faces and vertices keep the order of the two original captures.
+struct LayerMaterial
+{
+    std::uint32_t vertexBase = 0, faceBase = 0;
+    double arealDensity, thickness, stretch, shear, bending;
+};
+
 struct Physics
 {
     int restFrame = 1, substeps = 4;
@@ -116,7 +130,31 @@ struct Physics
     bool legacy = false;         // read or reproduce schema 2..4 only
     Initialization initialization = Initialization::rest;
     bool velocityPrediction = false;
+    bool strictConvergence = false;
+    bool extendNewtonLimit = false; // Optional extra iterations at standard tolerance and rest startup.
+    double convergence() const { return strictConvergence ? strictVelocityTolerance : velocityTolerance; }
+    int minimumIterations() const;
+    int maximumIterations() const
+    {
+        return (strictConvergence || extendNewtonLimit || initialization != Initialization::rest)
+            ? extendedNewtonLimit : defaultNewtonLimit;
+    }
     BendPlasticity plasticity;
+    // Empty for a standalone garment and for the original uniform pair format.
+    std::optional<LayerMaterial> secondMaterial;
+
+    double layerGap() const
+    {
+        return secondMaterial ? 0.5 * (thickness + secondMaterial->thickness) : thickness;
+    }
+
+    double thicknessAt(std::uint32_t vertex) const
+    {
+        return secondMaterial && vertex >= secondMaterial->vertexBase ? secondMaterial->thickness : thickness;
+    }
+
+    void validateBlocks(const Indices& triangles) const;
+
 
     bool hasPrestress() const
     {
@@ -179,6 +217,7 @@ struct Result
     fs::path directory;
     std::vector<std::string> frameHashes;
     std::optional<LayerVersion> layer;
+    std::string substepIndexHash; // empty for whole-frame playback
     std::string contactIndexHash; // empty for legacy results and jobs without contact data
 };
 
@@ -194,6 +233,9 @@ Result loadResult(const fs::path& manifest, bool verifyAll = true, const Checkpo
 Positions inputFrame(const Job& job, int frame);
 Positions motionSample(const Job& job, std::uint64_t index);
 Positions outputFrame(const Result& result, int frame);
+// Hold the last recorded pose at or before time, without interpolating.
+double outputSampleTime(const Result& result, double time);
+Positions outputSample(const Result& result, double time);
 
 // The writer owns a new directory. Only finish() publishes a manifest.
 class Capture
@@ -206,6 +248,10 @@ public:
             const std::vector<Indices>& colliderTriangles = {}, DriveMap drives = {});
     ~Capture();
     void append(const Positions& points);
+    // Optional reference for read-only input comparisons. The regular hash
+    // is authoritative even when the old input files are no longer present.
+    void compareTo(const fs::path& manifest);
+    std::string comparison(const std::string& hash) const;
     void appendMotion(const Positions& points);
     void appendDrives(const DriveSample& sample);
     Job finish();
@@ -218,7 +264,8 @@ private:
 class Output
 {
 public:
-    explicit Output(const Job& job);
+    explicit Output(const Job& job, bool recordSubsteps = false);
+    void intermediate(std::uint64_t step, const Positions& points);
     ~Output();
     void append(const Positions& points, const std::vector<ContactFrame>& bodies = {});
     void finish(const std::string& backendVersion, const Checkpoint& check = {});

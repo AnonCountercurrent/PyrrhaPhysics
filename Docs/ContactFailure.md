@@ -90,7 +90,7 @@ With self contact disabled only one crossing contributes.
 
 The lower bound assumes these faces continue to cover the same segment
 and retain their thickness. It includes the two required outer clearances
-plus one cloth thickness per internal interval between selected faces.
+plus half the sum of adjacent face thicknesses for each internal interval.
 For a conservative test each term is reduced by 0.001 mm and clamped to
 zero. A deficit suggests increasing the gap or letting a fold move aside
 first. Extra width can coexist with insufficient clearance on one side.
@@ -128,8 +128,12 @@ their own closest triangle pair to the simulated fabric. Their two
 triangulation. A polygonal Maya source can have more than one triangle per
 polygon.
 
-The full cloth thickness is `thicknessMm`. Add half that thickness to
-`radiusMm` to obtain `requiredMm` for the pair. Subtract that from
+For a uniform cloth the full thickness is `thicknessMm`. Add half that
+thickness to `radiusMm` to obtain `requiredMm`. A mixed report (failure
+schema 2) uses `secondThicknessMm` for combined cloth faces at and beyond
+`secondFaceBase`. The target and proxy can have different limiting faces.
+Use `requiredMm` for the target and `proxyRequiredMm` for the proxy.
+Subtract the applicable requirement from
 `distanceMm` to get the signed margin `marginMm`. The surface distance is
 unsigned, so a negative margin alone cannot establish crossing. Each body
 is checked for tracking first, then clearance. Tracking must stay at or
@@ -238,8 +242,8 @@ creates a mapping or a playback result.
 The returned `failure` still describes the combined job. The top-level
 `layers` object adds the group identity, the request digest and the same
 member ranges that a successful solve would have used. Its `target` and
-`proxy` addresses identify the first rejected collider's nearest fabric
-faces. Each address has a zero-based `member` index and local `face`.
+`proxy` addresses identify the first rejected collider's limiting fabric
+faces by minimum margin. Each address has a zero-based `member` index and local `face`.
 `gap.mm` is the minimum distance between the two complete garments at
 the rejected sample. `gap.firstFace` and `gap.secondFace` are local to
 members zero and one respectively. The inherited `initialGap` and

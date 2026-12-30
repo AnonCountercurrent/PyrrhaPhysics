@@ -82,6 +82,21 @@ struct Face
         return true;
     }
 
+    V closestPoint(const V& v) const
+    {
+        if(projectsInside(v))
+            return v - (side(v) / norm2) * normal;
+        V result = p[0];
+        for(int i = 0; i < 3; ++i)
+        {
+            const auto& a = p[i];
+            auto e = p[(i+1)%3] - a;
+            auto q = a + std::clamp(dot(e, v - a) / squared(e), 0.0, 1.0) * e;
+            if(squared(q - v) < squared(result - v)) result = q;
+        }
+        return result;
+    }
+
     double pointDistance2(const V& v) const
     {
         if(projectsInside(v))
@@ -169,6 +184,13 @@ struct Box
     }
 };
 
+inline std::size_t checkedFaceCount(SurfaceView mesh)
+{
+    if(mesh.positions.size() % 3 || mesh.triangles.size() % 3 || mesh.triangles.empty())
+        throw std::invalid_argument("Expected xyz and triangle triplets");
+    return mesh.triangles.size()/3;
+}
+
 // Median splits at construction. One triangle per leaf allows both point
 // and surface queries to prune before running the triangle distance kernel.
 class SurfaceTree
@@ -207,6 +229,29 @@ class SurfaceTree
         return index;
     }
 
+    // The parent evaluated both child bounds to order the search. Recheck
+    // the saved distance against the current limit after visiting a sibling.
+    template<class Visitor>
+    void visitBranch(const Box& box, double& bound2, const Visitor& visit, std::size_t index) const
+    {
+        const auto& node = nodes[index];
+        if(!node.left)
+        {
+            const auto id = order[node.begin];
+            visit(id, faces[id], bound2);
+            return;
+        }
+        auto a = node.left, b = node.right;
+        auto first = box.separation2(nodes[a].box), second = box.separation2(nodes[b].box);
+        if(first > second)
+        {
+            std::swap(a,b);
+            std::swap(first,second);
+        }
+        if(first <= bound2) visitBranch(box,bound2,visit,a);
+        if(second <= bound2) visitBranch(box,bound2,visit,b);
+    }
+
     struct Search
     {
         std::size_t i, j;
@@ -214,19 +259,28 @@ class SurfaceTree
         Clearance pair;
     };
 
+    struct Partition
+    {
+        std::vector<Search> tasks;
+        // Visit this many leaves before emitting disjoint subtree pairs.
+        // Continue in traversal order even when the split depth was reached.
+        unsigned serialLeaves = 0;
+    };
+
     void nearest(const SurfaceTree& other, std::size_t i, std::size_t j,
                  double& best2, Clearance& pair,
-                 std::vector<Search>* tasks = nullptr, int depth = 0) const
+                 Partition* split = nullptr, int depth = 0) const
     {
         const auto& a = nodes[i];
         const auto& b = other.nodes[j];
-        if(tasks && depth == 0)
+        if(split && depth <= 0 && !split->serialLeaves)
         {
-            tasks->push_back({i,j,best2,pair});
+            split->tasks.push_back({i,j,best2,pair});
             return;
         }
         if(!a.left && !b.left)
         {
+            if(split && split->serialLeaves) --split->serialLeaves;
             const auto first = order[a.begin], second = other.order[b.begin];
             const auto value = distance2(faces[first], other.faces[second]);
             if(value < best2)
@@ -253,9 +307,9 @@ class SurfaceTree
             std::swap(near2, far2);
         }
         if(near2 < best2)
-            nearest(other, splitFirst ? left : i, splitFirst ? j : left, best2, pair,tasks,depth-1);
+            nearest(other, splitFirst ? left : i, splitFirst ? j : left, best2, pair, split, depth-1);
         if(far2 < best2)
-            nearest(other, splitFirst ? right : i, splitFirst ? j : right, best2, pair,tasks,depth-1);
+            nearest(other, splitFirst ? right : i, splitFirst ? j : right, best2, pair, split, depth-1);
     }
 
 public:
@@ -264,9 +318,7 @@ public:
 
     explicit SurfaceTree(SurfaceView mesh)
     {
-        if(mesh.positions.size() % 3 || mesh.triangles.size() % 3 || mesh.triangles.empty())
-            throw std::invalid_argument("Expected xyz and triangle triplets");
-        order.resize(mesh.triangles.size()/3);
+        order.resize(checkedFaceCount(mesh));
         std::iota(order.begin(), order.end(), 0);
         faces.reserve(order.size());
         for(auto id : order) faces.emplace_back(mesh, id);
@@ -302,21 +354,43 @@ public:
     // Callers may reject candidates and tighten their bound. Keep equal
     // distances so the choice of face at a shared edge is deterministic.
     template<class Visitor>
-    void visitClosest(const Box& box, double& bound2, const Visitor& visit,
-                      std::size_t index = 0) const
+    void visitClosest(const Box& box, double& bound2, const Visitor& visit) const
     {
-        const auto& node = nodes[index];
-        if(box.separation2(node.box) > bound2) return;
-        if(!node.left)
+        if(box.separation2(nodes.front().box) <= bound2) visitBranch(box,bound2,visit,0);
+    }
+
+    // Walk the upper triangle of the leaf product once. The two subtrees
+    // of a diagonal node are disjoint, so their cross product is unique.
+    template<class Visitor>
+    void visitOverlaps(const Visitor& visit, std::size_t i = 0, std::size_t j = 0) const
+    {
+        const auto& a = nodes[i];
+        const auto& b = nodes[j];
+        if(i == j)
         {
-            const auto id = order[node.begin];
-            visit(id, faces[id], bound2);
+            if(!a.left) return;
+            visitOverlaps(visit,a.left,a.left);
+            visitOverlaps(visit,a.left,a.right);
+            visitOverlaps(visit,a.right,a.right);
             return;
         }
-        auto a = node.left, b = node.right;
-        if(box.separation2(nodes[a].box) > box.separation2(nodes[b].box)) std::swap(a, b);
-        visitClosest(box, bound2, visit, a);
-        visitClosest(box, bound2, visit, b);
+        if(a.box.separation2(b.box)>0) return;
+        if(!a.left && !b.left)
+        {
+            auto first=order[a.begin], second=order[b.begin];
+            if(first>second) std::swap(first,second);
+            visit(first,second);
+        }
+        else if(a.end-a.begin >= b.end-b.begin)
+        {
+            visitOverlaps(visit,a.left,j);
+            visitOverlaps(visit,a.right,j);
+        }
+        else
+        {
+            visitOverlaps(visit,i,b.left);
+            visitOverlaps(visit,i,b.right);
+        }
     }
 
     template<class Feature>

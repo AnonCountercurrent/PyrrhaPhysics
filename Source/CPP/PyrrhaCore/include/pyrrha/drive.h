@@ -12,6 +12,7 @@ namespace pyrrha
 {
 // Four substeps per frame at 24 fps give a full-strength ratio of 100.
 inline constexpr double defaultDriveFrequency = 960.0;
+inline constexpr double maxGrabStiffness = 4.0;
 
 // The sum of mass-scaled quadratic point energies equals one energy at
 // the weighted centre plus a constant independent of the unknown position.
@@ -20,13 +21,16 @@ struct Goal
     double influence = 0;
     std::array<double, 3> position{};
 
-    void add(double weight, double strength, const std::array<double, 3>& target)
+    void add(double weight, double strength, const std::array<double, 3>& target,
+             double stiffnessScale = 1)
     {
         if(!(weight >= 0 && weight <= 1 && strength >= 0 && strength <= 1))
             throw std::invalid_argument("Drive weight and strength must be in [0, 1]");
         for(double value : target)
             if(!std::isfinite(value)) throw std::invalid_argument("Non-finite drive target");
-        const double contribution = weight * strength;
+        if(!(stiffnessScale >= 1 && stiffnessScale <= maxGrabStiffness))
+            throw std::invalid_argument("Invalid grab stiffness scale");
+        const double contribution = weight * strength * stiffnessScale;
         if(!contribution) return;
         influence += contribution;
         const double ratio = contribution / influence;
@@ -40,6 +44,7 @@ struct SlideGoal
     std::size_t vertex;
     double influence, radius;
     std::array<double, 3> center, normal;
+    bool oneSided = false; // half-space above center along normal, instead of a disk
 
     // Signed vector to the closest allowed point. Free tangential travel
     // must not appear in the reported error or the initial force estimate.
@@ -51,6 +56,12 @@ struct SlideGoal
         {
             d[k] = center[k] - x[k];
             height += d[k] * normal[k];
+        }
+        if(oneSided)
+        {
+            if(height <= 0) return {};
+            for(int k = 0; k < 3; ++k) d[k] = height * normal[k];
+            return d;
         }
         for(int k = 0; k < 3; ++k)
         {

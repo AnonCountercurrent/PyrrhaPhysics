@@ -91,9 +91,19 @@ extend soft position constraints. Each active disk contributes one gradient
 and one diagonal block. The Hessian inside the disk is the normal projector.
 Outside, the radial direction has full stiffness and the circumferential
 stiffness scales by one minus the radius divided by the tangential distance.
-Only [sliding captures](PhysicalJobs.md#surface-attachment-and-sliding)
-require `supports_surface_slide`. Run `ctest --preset maya2022 -R maya.surface`
-for binding and force-balance checks, with CUDA integration tests enabled.
+[Sliding disks](PhysicalJobs.md#surface-attachment-and-sliding) require
+`supports_surface_slide`. [One-sided supports](PhysicalJobs.md#one-sided-support)
+also require `supports_one_sided_hold`. Each support contributes a normal
+projector below its plane and zero stiffness at and above the boundary.
+Both kinds keep independent slots, including on the same vertex. A missing
+`one_sided` attribute on legacy disk data selects the disk path.
+
+After changing the CUDA extension headers, rebuild the SDK target `cuda`
+and the worker. The CMake patch step puts the digest of each local kernel
+header into its generated source to invalidate stale Visual Studio objects.
+With CUDA tests enabled, run `ctest --preset maya2022 -R "maya.(surface|one_sided)"`
+and the physics suite's `physics.drive_worker` test. They cover binding,
+force balance, overlap, departure from the plane and two-layer output.
 
 ### Timed stitches
 

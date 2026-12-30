@@ -4,7 +4,8 @@ The standalone worker consumes an immutable `job.json` and its binary inputs.
 A completed independent job publishes a matching `result.json` last. The Maya cache
 reads the published positions without initializing a solver. Preserve the
 whole job directory to retain the inputs, optional diagnostics and
-[recorded contact surfaces](ContactRecording.md).
+[recorded contact surfaces](ContactRecording.md). A CUDA solve can also
+store [cloth positions at intermediate substeps](SubstepPlayback.md).
 
 ## Version selection
 
@@ -16,15 +17,17 @@ whole job directory to retain the inputs, optional diagnostics and
 | 4 | Physical with drives and optional colliders | Legacy |
 | 5 | Physical with any supported combination of streams | Explicit, diagonal FEM preconditioning |
 | 6 | Same supported physical streams | Explicit, MAS FEM preconditioning |
-| 7 | [Joint result](Layers.md) only | Two captures with matching schema 5 or 6 settings |
+| 7 | [Joint result](Layers.md) only | Two compatible standard captures in 5, 6 or 10 |
 | 8 | [Single-cloth startup](SagFree.md) | Explicit initialization, diagonal or MAS |
+| 9 | Internal two-block simulation | Separate materials or effective friction, standard tolerance |
+| 10 | Tighter convergence | Explicit velocity tolerance of 0.00025 m/s, diagonal or MAS |
 
 Schemas 5 and 6 keep the previous binary layouts. A collider array requires
 `motion` and `colliderTriangles`. A drive array requires `driveStreams`.
 Only participating colliders are sampled. Missing and extra stream
 descriptors are rejected. Every physical input needs a rest frame.
 Schemas 2 through 4 require fixed vertices or soft targets. Standard
-captures in schemas 5 and 6 also accept active [stitches](#stitching).
+captures in schemas 5, 6 and 10 also accept active [stitches](#stitching).
 
 ## Bending plasticity
 
@@ -47,7 +50,7 @@ the nearest substep with a minimum of one. After this interval the
 natural angles stay fixed while motion and elastic bending continue.
 All values are static. They affect all users of a material, so use **Make
 Unique** to isolate a garment. Both members of a joint solve must agree.
-Use schema 5, 6 or 8 and the [patched CUDA backend](CudaDevelopment.md#bending-plasticity).
+Use schema 5, 6, 8 or 10 and the [patched CUDA backend](CudaDevelopment.md#bending-plasticity).
 
 For an edge of length L between triangles of initial areas A and B, the
 perpendicular distance between unfolded centroids is 2(A+B)/(3L). Multiply
@@ -58,6 +61,72 @@ fraction `1 - exp(-rate * dt)` of this excess, clamped relative to its
 initial value. This is a limit on the stored angle change per hinge. The
 instantaneous pose can bend further. Like any mesh-based fold, the visible
 result depends on the resolution and orientation of the edges.
+
+## Grab stiffness and release
+
+**Constraints → Grip stiffness multiplier** sets the static, undoable
+`pyrConstraint.grabStiffness` on a Grab. Its range is 1 to 4. Default 1
+preserves the original response and input. Change one channel at a time,
+check stretch and solve a new version. The same motion at higher stiffness
+can displace a contacting layer and increase recoil after the grip ends.
+
+The channel contributes `weight * strength * grabStiffness` to the
+mass-scaled point energy. A value of 2 produces the same energy as two
+identical pulls on the same vertices. Opposing targets blend in proportion
+to those contributions. Only the multiplier on the selected Grab changes.
+Weights, coverage, offsets, animated strength and the base 960 rad/s drive
+frequency stay unchanged. The influence column of `drives.csv` continues
+to report the sum of painted weights times strength. For a scaled Grab,
+the metrics window also lists its recorded multiplier. In the grip study
+the combined target and combined influence include the multiplier.
+
+Current physical jobs store a non-unit value in the `grabStiffness` field
+of the applicable drive. The canonical settings and the input hash include
+this field. It is absent for 1 and invalid for legacy jobs or other drive
+types. A worker that reads only the previous canonical settings rejects
+a job containing this field. Keep the plugin and Worker together.
+
+In **Pull and Release…**, leave **Release mode** at **Linear fade** for
+the original ramp. For **Quadratic fade** or **Cubic fade**, keys sample
+`peak * (1 - t)^p` with p equal to 2 or 3, where t runs from 0 at the
+end of the hold to 1 at release. These shapes unload earlier and add
+three to seven interior keys.
+
+**Symmetric fade (S-curve)** samples `peak * (1 - t)^2 * (1 + 2*t)`.
+Strength changes slowly at both ends and fastest in the middle. The keys
+mirror each other in time and paired strengths add up to the peak. This
+preserves the area under a linear fade of the same length and peak, up to
+Maya time and value precision. It does not preserve the force or guarantee
+less recoil. A ten-frame fade adds nine interior keys. Longer fades use
+at most fifteen interior keys.
+
+All three curved modes use linear segments between keys. Intervals shorter
+than four frames include subframe keys. Use the Graph Editor to tune them.
+With a stepped release, strength stays at the peak until the release frame.
+Holding through the last frame disables the release options.
+
+For a second pull, keep the default edit range. The dialog shows the
+first key after release. Even a key beyond the solve end can raise
+strength before that end through interpolation. For a final release,
+select **Stay at zero through F…**. This option adds a zero key at
+the solve end and keeps the segment from release flat. It works with
+all four release modes. It is unavailable when holding the peak or
+releasing on the last frame.
+
+Changing the range clears the replacement checkbox. If there are
+existing keys anywhere from the start of the ramp through the new end,
+review the range and enable replacement to rewrite it. This removes
+intervening strength keys, including subframes. Keys outside the range
+and controller animation are preserved. Undo restores the previous
+curve in one operation. Reopen the dialog if the solve range changes.
+Solve again to see the change in the cloth. A mounted result still
+contains the previous motion.
+
+To compare changes, keep the same binding, painted footprint and controller
+path. Review full-strength errors separately from the weak last pull. Check
+the largest movement per frame after release and the subsequent motion of
+both layers. A small residual at the release frame can precede a larger
+rebound several frames later.
 
 ## Surface attachment and sliding
 
@@ -89,15 +158,91 @@ the cloth must stay outside the target. For a moving collider the anchor
 tracks the artist's mesh, independently of any deflection of the contact
 proxy. Check both the gap and the measured target error.
 
-Schemas 5, 6 and 8 store centres in the usual drive stream. Only sliding
-channels include positive `slideRadiusMetres`. With any sliding points,
-`driveStreams.slideNormals` is required. It references float32 world unit
-normals in `input/slideNormals.bin` with shape [samples, sliding points, 3],
+Current schemas store centres in the usual drive stream. Only sliding
+disks include positive `slideRadiusMetres`. Both disks and one-sided holds
+require `driveStreams.slideNormals`. It references float32 world unit
+normals in `input/slideNormals.bin` with shape [samples, normal-bearing points, 3],
 in drive order, including muted samples. The stream participates in the
 input fingerprint. A joint job concatenates both sets in garment order.
 For sliding channels, `drives.csv` reports the distance to the disk so
 permitted tangential motion incurs no error. Positive radii require the
 [patched CUDA backend](CudaDevelopment.md#surface-sliding).
+
+## One-sided support
+
+For a `hold` channel each bound position is the origin of its own moving
+plane. Bind and sample the rigid control in world space. Its local +Y is
+the normal, so rotating the control changes both the direction and the
+heights. Scaling, shearing or reflecting the control or its parents can
+invalidate the frame. The radius field is absent. Legacy jobs reject Hold.
+
+For signed height `h = dot(position - target, normal)`, the energy per
+point is `0.5 * mass * stiffness * min(h, 0)^2`. As with other drives,
+the painted weight and sampled strength scale the stiffness. The
+`drives.csv` residual is `max(-h, 0)` in metres. The active count is
+coverage at nonzero strength after fixed points have been removed, so
+a point above the plane can be active with zero error.
+
+A job containing Hold runs at least two Newton iterations per substep.
+A small first step can cross to the free side with substantial upward
+velocity still unresolved. This setting is derived from the channels of
+the assembled job and applies to the whole pair in a joint solve. It
+also applies to captured channels at zero strength. The worker records
+`minimumIterations` in its timing summary. Compare trajectories after
+adding or removing a Hold channel, even if it starts muted.
+
+### Free motion of a Hold
+
+Jobs with one or more Hold channels append five columns to `drives.csv`.
+For each active point, subtract its moving target from the observed
+position, giving `d`. Use the unit normal at that instant. The
+tangential offset is `length(d - h * normal)`. Lift-off is `max(h, 0)`.
+Both are allowed by the plane. They describe position at a sample.
+They do not measure accumulated travel or distance from a collider.
+
+| Field | Meaning at the current substep |
+|---|---|
+| `hold_tangent_rms_m` | RMS tangential offset in metres, weighted by each point's contribution to influence. |
+| `hold_tangent_max_m` | Largest tangential offset in metres. |
+| `hold_tangent_vertex` | Vertex of that maximum, blank at zero. |
+| `hold_lift_max_m` | Largest distance to the free side in metres. |
+| `hold_lift_vertex` | Vertex of that maximum, blank at zero. |
+
+All five fields are blank on inactive rows and other channel types.
+Earlier reports can omit all five. Fixed points are excluded. A vertex
+with a nonzero paint weight can contribute to a peak even at very low
+strength. When comparing shots, isolate the same interval. The shortfall,
+offset and lift maxima each retain their own first occurrence and vertex.
+Joint reports map the combined vertex IDs back to the selected garment.
+These diagnostics do not change the energy or require substep playback.
+
+## Drive coverage
+
+The worker includes three coverage columns in each channel's row in
+`drives.csv`. Reports accept older tables without all three fields.
+
+| Field | Meaning |
+|---|---|
+| `painted_area_m2` | Sum of each vertex's share of rest area times its painted weight, in m². Split each triangle equally among the three corners and omit fixed vertices. |
+| `area_rms_m` | Square root of the weighted mean squared residual, using those same shares and weights. Blank while inactive or when the area is zero. |
+| `peak_weight` | Static paint weight of the vertex in the `vertex` column at this step. Blank while inactive. |
+
+A channel's area stays constant during a fade or a mute. Overlapping
+channels count their own areas independently. The value describes a
+painted region and does not measure physical contact or pressure.
+The existing `weighted_rms_m` uses influence alone. Both metrics use
+the channel's residual, including disk distance or height shortfall
+where applicable. The single-garment report pairs the peak vertex error
+with its own step and weight, keeping the first tied maximum. The RMS
+maximum can occur on another step.
+
+To check density changes, run `Tests/Maya/grip_density.py` with Maya
+2022's mayapy and the staged module on `MAYA_MODULE_PATH`. The geometry
+test checks five refinements of a procedural hem including UV seams,
+skin and Follow. Add `--gpu` for a settling and a lift solve at each
+density. It prints JSON with times, grip area, contact gaps and distances
+to matched material points on the fully refined version. The temporary
+project is removed after the run.
 
 ## Stitching
 
@@ -164,7 +309,7 @@ part of the simulation. The seam adds no mass and does not weld the mesh.
 Material forces and contact can leave a visible gap. Fixed points stay
 fixed. A seam alone allows a free garment to fall under gravity.
 
-The optional `physics.stitches` array in schemas 5, 6 and 8 uses stable
+The optional `physics.stitches` array in current physical captures uses stable
 `id` order. Each entry carries `peer`, `a`, `b`, `stiffnessNPerMetre`,
 `gapMetres` and the four frame settings above. For length matching,
 `arcA` and `arcB` store strictly increasing normalized distances in
@@ -189,7 +334,7 @@ both captures. Colliders and other garments are excluded. **Always off**
 (`0`) and **Always on** (`1`) override the count. Scenes without a saved
 value use Auto when opened with this plugin.
 
-Schemas 5, 6 and 8 store only the resolved setting. With prediction on,
+Current physical captures store only the resolved setting. With prediction on,
 `physics.solver.velocityPrediction` must be the boolean `true`. With
 prediction off the key must be absent. The worker never infers the
 setting from job size. Existing jobs still replay with their recorded
@@ -204,6 +349,53 @@ use the same effective value.
 Use the [patched CUDA build](CudaDevelopment.md#cuda-linear-solver-build)
 for a job with prediction. Older workers reject the new field. The current
 worker checks backend support and fails explicitly if it is missing. Playback of published positions does not need CUDA.
+
+## Tighter convergence and two-block simulations
+
+In Maya, **Tighter convergence** on the shared solver lowers the Newton
+velocity tolerance from 0.005 to 0.00025 m/s. It selects schema 10.
+Each strict substep allows up to 320 Newton iterations.
+
+With **Standard** initialization, the default limit is 100. When a substep
+reaches that limit, inspect the contact gap, target motion and competing
+drives. To give the same convergence test more time, select **Max 320
+iterations** in **Simulation** and run a new solve. This applies to
+the whole solver, including a joint solve. It keeps the velocity tolerance
+at 0.005 m/s and the substep count unchanged. Difficult steps may take
+longer. Reaching the new limit still fails the task. Check the peak count
+and substep in [Task timing](Timing.md) for a completed job.
+
+The option defaults to off. On standard rest captures with standard
+convergence, enabling it writes the integer `physics.solver.newtonLimit`
+with value `320` in schemas 5 and 6, and in schema 9 for a combined pair.
+An absent field keeps the original 100 limit and input fingerprint.
+Older workers reject the additional setting. Keep the plugin and Worker
+together. Tighter convergence and the other initialization modes already
+allow 320. They disable this control, keep the user's preference for later
+and retain their existing settings and fingerprints.
+
+**Ribbon preset** turns on tighter convergence along with MAS and velocity prediction
+in one undoable edit. It leaves the substeps, materials, contacts and
+linear tolerance alone. The preset can reduce variation between repeated
+solves on long free ends. It can also change the trajectory and increase
+runtime. Preserve an earlier version and [compare the motion](Timing.md)
+after release. No bitwise reproducibility is promised.
+
+Schema 10 follows the current capture layout with
+`physics.solver.velocityTolerance` set to 0.00025. Optional
+`femPreconditioner` and `initialization` retain their existing meanings.
+Joint captures require standard initialization. Published joint members
+remain in schema 7 with `layers.memberSchema` identifying the capture.
+
+For a [mixed pair](Layers.md), the internal combined specification uses
+schema 9, or 10 when tighter convergence is enabled. The first material
+applies up to `physics.secondMaterial.vertexBase` and `faceBase`, both
+zero-based. The second block contains its own `arealDensity`, `thickness`,
+`stretch`, `shear` and `bending`. Faces must reference vertices in their
+own block. The blocks share gravity, startup mode, plasticity and solver
+settings. A distinct `secondFriction` on a combined collider applies only
+to the second block. Even a friction-only difference requires the block
+boundary. Equal materials and coefficients retain the uniform route.
 
 ## Schema 8
 
@@ -242,8 +434,8 @@ them together with the version to inspect the fit and first substeps.
   coefficient for contact between this collider and the active cloth.
   The default is 0.35. The same default applies to fabric self-contact
   and to contact between colliders.
-- An individual collider may opt out of internal contact. In schemas 5,
-  6 and 8 the only nondefault representation is
+- An individual collider may opt out of internal contact. In current
+  physical captures the only nondefault representation is
   `physics.colliders[i].selfContact: false`. Omit the field for true to
   preserve existing input hashes. This static setting is part of the
   fingerprint. Both garments in a joint solve must agree. Legacy jobs
@@ -308,8 +500,13 @@ For example, `0.005,1e-7,0,mas` sets velocity tolerance, linear tolerance,
 minimum Newton iterations and FEM preconditioner. The replay tool defaults
 to diag if the fourth field is omitted. The optional fifth field `cold`
 or `predict` overrides the captured prediction mode for this experiment.
-With four fields the probe keeps the captured mode. Each run uses a new
-process. The test writes raw poses
+With four fields the probe keeps the captured mode. An optional sixth
+field after the prediction mode sets the Newton limit for that trial
+(1 to 320, at least the requested minimum). Without it the captured
+job's standard limit remains in effect even if the trial overrides the
+velocity tolerance. To isolate the limit, compare
+`0.00025,1e-7,0,diag,cold,100` with `0.00025,1e-7,0,diag,cold,320`.
+Each run uses a new process. The test writes raw poses
 and measurements only. It cannot mount or replace a published version.
 Use `Tests/Physics/reproducibility.py` to compare matching runs from two
 such experiments. With a separate NumPy installation,

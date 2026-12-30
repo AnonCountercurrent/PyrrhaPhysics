@@ -169,6 +169,37 @@ MString describe(const WrapIssue& issue)
     return utf8(text.str());
 }
 
+class WrapAnchors final : public MPxCommand
+{
+public:
+    MStatus doIt(const MArgList& args) override
+    {
+        try
+        {
+            if(args.length()!=1) throw std::invalid_argument("Specify one display wrap.");
+            const auto node = named(args.asString(0));
+            if(MFnDependencyNode(node).typeId()!=W::id)
+                throw std::invalid_argument("Choose a pyrWrap node.");
+            const auto binding = readWrapBinding(MPlug(node,W::records).asMObject(),
+                MPlug(node,W::checksum).asString(),MPlug(node,W::sourceTopology).asString(),
+                MPlug(node,W::targetTopology).asString());
+            MDoubleArray result;
+            check(result.setLength(static_cast<unsigned>(6*binding.points.size())), "Prepare wrap correspondence");
+            unsigned cursor = 0;
+            for(const auto& p : binding.points)
+            {
+                result[cursor++] = p.support.face;
+                for(double b : p.support.barycentric) result[cursor++] = b;
+                result[cursor++] = 1000*p.distance;
+                result[cursor++] = p.gap < 0 ? -1. : 1000*p.gap;
+            }
+            setResult(result);
+            return MS::kSuccess;
+        }
+        catch(const std::exception& e) { return error(e); }
+    }
+};
+
 class BindWrap final : public MPxCommand
 {
     MDagModifier nodes;
@@ -331,6 +362,7 @@ public:
 }
 
 void* bindWrapCommand() { return new BindWrap; }
+void* wrapAnchorsCommand() { return new WrapAnchors; }
 
 MSyntax bindWrapSyntax()
 {

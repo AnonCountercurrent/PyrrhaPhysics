@@ -60,6 +60,9 @@ def test(project):
     assert check_surfaces(moving) > 0
     doc = scene.result_summary(moving / "result.json", scene.validate()["clothId"])
     assert doc["schemaVersion"] == 5 and len(doc["physics"]["colliders"]) == 1
+    import timing_test
+    profile = timing_test.verify(moving/"result.json", doc, host=True)
+    assert profile["overlapSteps"] == 48 and not profile["velocityPrediction"]
     assert not cmds.getAttr(cache + ".enabled")
     assert scene.read_json(moving / "job.json")["motion"]["shape"] == [65,121,3]
     with (moving / "contact.csv").open() as stream:
@@ -92,6 +95,7 @@ def test(project):
         controller.changed.disconnect(cancel_after_contact)
         cmds.setAttr(solver + ".endFrame", 17)
     assert not (cancelled/"result.json").exists()
+    assert not (cancelled/"maya-timing.json").exists()
     with (cancelled/"contact.csv").open() as stream:
         assert next(csv.DictReader(stream))["step"] == "1"
     assert cmds.getAttr(cache + ".manifestPath") == relative
@@ -99,6 +103,7 @@ def test(project):
     cmds.setAttr(driver + ".driveStrength", 1.0)
     weak = solve("failed")
     assert "tracking error" in controller.message, controller.message
+    assert not (weak/"maya-timing.json").exists()
     report["weak"] = controller.message
     reader = worker_path().with_name("PyrrhaReviewWorker.exe")
     result = subprocess.run([str(reader),"contact-failure","--input",str(weak/"job.json")],

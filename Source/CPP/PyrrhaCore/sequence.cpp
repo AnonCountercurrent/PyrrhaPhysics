@@ -123,7 +123,7 @@ Json description(const Result& result, const SequenceSpec& spec, const SequenceM
             !spec.parentId.empty(),"Missing sequence identity");
     const Size total = static_cast<Size>(spec.end-spec.start)+1+spec.includeBindPose;
     auto unassigned = std::count(mesh.uvIds.begin(),mesh.uvIds.end(),UINT32_MAX);
-    return {{"format","pyrrha.sequence"},{"version",1},{"toolVersion",version()},{"id",spec.id},
+    Json data{{"format","pyrrha.sequence"},{"version",1},{"toolVersion",version()},{"id",spec.id},
             {"byteOrder","little"},{"units","m"},{"upAxis","Y"},{"positionType","float64"},
             {"space",spec.objectSpace?"object":"world"},{"matrixConvention","row-vector"},
             {"fps",src.fps},{"startFrame",spec.start},{"endFrame",spec.end},
@@ -142,6 +142,17 @@ Json description(const Result& result, const SequenceSpec& spec, const SequenceM
                      {"uvSet",mesh.uvSet},{"uvCount",mesh.uv.size()/2},{"missingUvCorners",unassigned},
                      {"bytes",layoutBytes(mesh)}}},
             {"sampleBytes",stride(mesh)}};
+    if(!spec.shapeHold.empty())
+    {
+        const auto hold = Json::parse(spec.shapeHold);
+        require(hold.at("sourceResultId")==spec.resultId && hold.at("sourceParentId")==spec.parentId &&
+                hex(hold.at("shapeHash"),64) && hex(hold.at("reviewHash"),64),
+                "Invalid confirmed pose provenance");
+        data["target"]["shapeHold"] = hold;
+        data["target"]["resultId"] = hold.at("resultId");
+        data["target"]["parentId"] = hold.at("parentId");
+    }
+    return data;
 }
 
 class File

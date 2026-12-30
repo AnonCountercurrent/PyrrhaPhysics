@@ -191,6 +191,123 @@ void compareWithExhaustiveSearch()
     }
 }
 
+void colliderStart()
+{
+    const Indices faces{0,1,2,3,4,5};
+    Positions points{0,0,0, 1,0,0, 0,1,0, 0,0,.125f, 1,0,.125f, 0,1,.125f};
+    IndexedSurface mesh({points,faces});
+    Collider spec;
+    spec.radius = .0625;
+    auto tie = colliderSelfCheck(mesh,spec);
+    if(!tie.borderline() || tie.blocked() || tie.band.conflicts != 1)
+        throw std::runtime_error("Exact self-contact boundary should warn");
+    spec.radius = .1;
+    auto hit = colliderSelfCheck(mesh,spec);
+    if(!hit.blocked() || hit.band.closest.firstFace != 0 || hit.band.closest.secondFace != 1)
+        throw std::runtime_error("Missed proxy self-contact");
+    bool refused = false;
+    try { hit.requireClear("Body: "); } catch(const std::invalid_argument& e)
+    {
+        refused = std::string(e.what()).find("Body: collider self gap on faces 0 and 1") == 0;
+    }
+    if(!refused) throw std::runtime_error("Missing proxy failure location");
+    spec.selfContact = false;
+    if(colliderSelfCheck(mesh,spec).checked()) throw std::runtime_error("Disabled self contact");
+    spec.selfContact = true;
+    spec.radius = 0;
+    if(colliderSelfCheck(mesh,spec).checked()) throw std::runtime_error("Zero radius");
+    spec.radius = .01;
+    auto free = colliderSelfCheck(mesh,spec);
+    if(!free.checked() || free.blocked() || free.borderline() || free.band.pairs)
+        throw std::runtime_error("False positive on separated faces");
+}
+
+void smallerCollider()
+{
+    // Reverse face numbering so the first near-first witness is not the lowest ID.
+    // All coordinates are exact binary fractions. A serial query in the opposite
+    // direction also has a unique first witness at the left end of this strip.
+    auto strip = [](unsigned count, unsigned stride, float y, Positions& points, Indices& faces) {
+        for(unsigned i = 0; i < count; ++i)
+        {
+            float x = float((count - i - 1) * stride);
+            faces.insert(faces.end(), {3*i,3*i+1,3*i+2});
+            points.insert(points.end(), {x,y,0, x+.25f,y,0, x,y,.5f});
+        }
+    };
+    constexpr unsigned count = 4096;
+    Positions a;
+    Indices ta;
+    strip(count,1,0,a,ta);
+    IndexedSurface cloth({a,ta});
+    for(unsigned size : {511U,512U,913U})
+    {
+        const unsigned stride = count / size;
+        Positions b;
+        Indices tb;
+        strip(size,stride,.0625f,b,tb);
+        IndexedSurface body({b,tb});
+        auto checkPair = [&](unsigned id, double expected) {
+            const auto nearest = cloth.distanceTo(body);
+            const auto reverse = body.distanceTo(cloth);
+            if(nearest.distance != expected || reverse.distance != expected ||
+               nearest.firstFace != count-1-(size-1-id)*stride || nearest.secondFace != id ||
+               reverse.firstFace != id || reverse.secondFace != nearest.firstFace)
+                throw std::runtime_error("Wrong clearance or witness on an asymmetric pair");
+        };
+        checkPair(size-1,.0625);
+        for(unsigned id : {0U,size/2,size-1})
+        {
+            auto moved = b;
+            for(unsigned k : {1U,4U,7U}) moved[9*id+k] = .03125f;
+            body.refit(moved);
+            checkPair(id,.03125);
+            body.refit(b);
+            checkPair(size-1,.0625);
+        }
+    }
+}
+
+void roundedWitness()
+{
+    // Equal gaps on separate branches, below the old parallel threshold.
+    // The later face can round just below its box bound. The first witness
+    // has already pruned that branch in a serial query.
+    constexpr unsigned count = 4095;
+    constexpr unsigned first = 2730, later = 3185;
+    constexpr float dz = 0.003f;
+    Positions a,b;
+    Indices triangles;
+    for(unsigned i = 0; i < count; ++i)
+    {
+        const float x = float(i);
+        const float h = i == later ? .339f : .25f;
+        const float gap = i == first || i == later ? dz : float(.31 - .15*i/(count-1));
+        const float z = i%2 ? gap : -gap;
+        triangles.insert(triangles.end(), {3*i,3*i+1,3*i+2});
+        a.insert(a.end(), {x,0,0, x+.5f,0,0, x,h,0});
+        b.insert(b.end(), {x,0,z, x+.5f,0,z, x,h,z});
+    }
+    IndexedSurface cloth({a,triangles});
+    IndexedSurface body({b,triangles});
+    auto checkWitness = [&](unsigned id, double gap) {
+        const auto contact = initialContact(cloth,body,.5*dz,.25*dz);
+        if(contact.clear() != (id == first) || initialContact(cloth,body,.5*dz,.5*dz).clear())
+            throw std::runtime_error("Wrong margin at a rounded box bound");
+        const auto& nearest = contact.closest;
+        if(nearest.firstFace != id || nearest.secondFace != id
+           || !std::isfinite(nearest.distance) || std::abs(nearest.distance - gap) > 1e-15)
+            throw std::runtime_error("Clearance changed at a rounded box bound");
+    };
+    checkWitness(first,dz);
+    auto moved = b;
+    for(unsigned k : {2U,5U,8U}) moved[9*later+k] *= .5f;
+    body.refit(moved);
+    checkWitness(later,.5*dz);
+    body.refit(b);
+    checkWitness(first,dz);
+}
+
 void partitioned()
 {
     // The closest patch migrates across several independent search tasks.
@@ -244,7 +361,17 @@ void partitioned()
 
 int main()
 {
-    try { analytic(); selfContact(); repositioned(); compareWithExhaustiveSearch(); partitioned(); }
+    try
+    {
+        analytic();
+        colliderStart();
+        selfContact();
+        repositioned();
+        compareWithExhaustiveSearch();
+        partitioned();
+        smallerCollider();
+        roundedWitness();
+    }
     catch(const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
     return 0;
 }

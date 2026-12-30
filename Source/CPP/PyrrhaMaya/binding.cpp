@@ -204,6 +204,7 @@ void readPhysics(Spec& spec, const Network& n, const Indices& topology,
     spec.backend = "uipc.cuda";
     auto& p = spec.physics.emplace();
     p.gravityY = MPlug(n.solver, Solver::gravity).asDouble();
+    p.strictConvergence = MPlug(n.solver, Solver::strictConvergence).asBool();
     switch(MPlug(n.solver, Solver::preconditioner).asShort())
     {
     case 0: p.preconditioner = Preconditioner::diagonal; break;
@@ -228,6 +229,10 @@ void readPhysics(Spec& spec, const Network& n, const Indices& topology,
     case 2: p.initialization = Initialization::sagFree; break;
     default: throw std::invalid_argument("Select a supported cloth initialization.");
     }
+    // The other startup modes and tighter convergence already allow 320.
+    // Ignore a dormant switch so it cannot invalidate an unchanged capture.
+    if(!p.strictConvergence && p.initialization == Initialization::rest)
+        p.extendNewtonLimit = MPlug(n.solver, Solver::extendNewtonLimit).asBool();
     p.substeps = MPlug(n.solver, Solver::substeps).asInt();
     p.restFrame = MPlug(n.cloth, Cloth::restFrame).asInt();
     readMaterial(p, n.cloth);

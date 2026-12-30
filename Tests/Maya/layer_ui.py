@@ -196,6 +196,18 @@ def checks(root, log, shot):
     def label():
         return panel.items.currentItem().text()
     assert "两件已核对" in label(), label()
+    assert panel.advice.isVisible() and "输入一致" in panel.advice.text()
+    panel.timing.click()
+    yield 290
+    metrics = panel.timing_dialog
+    assert metrics and metrics.isVisible() and metrics.data["layerSamples"] > 1, panel.info.text()
+    shot(metrics, "joint-timing")
+    old_time = cmds.currentTime(q=True)
+    assert metrics.peak and metrics.peak.isVisible()
+    metrics.peak.click()
+    assert abs(cmds.currentTime(q=True)-metrics.peak_time) < .001
+    metrics.close()
+    cmds.currentTime(old_time)
     narrow("joint-cache")
     cmds.pyrSetWeights(node=b, allVertices=True, value=.8)
     yield 690
@@ -203,6 +215,7 @@ def checks(root, log, shot):
     panel.check.click()
     yield from wait_for(task, "checked", log)
     assert "已过期" in label(), label()
+    assert panel.advice.isVisible() and "首个差异" in panel.advice.text(), panel.advice.text()
     cmds.select("outer")
     yield 770
     assert scene.current() == b and "已过期" in label(), label()
@@ -249,6 +262,28 @@ def checks(root, log, shot):
     assert abs(report.selected.gap*1000-result.closest()["gapMm"]) < 1.e-9
     assert report.selected.faces == result.closest()["faces"]
     shot(report, "joint-curve")
+    from pyrrha_physics.locate import selected_vertices
+    report.drives.click()
+    yield 370
+    drives = report.drive_dialog
+    assert drives and drives.table.topLevelItemCount() == 2, report.notice.text()
+    assert {v.owner for v in drives.values} == {0,1} and all(v.kind == "follow" for v in drives.values)
+    assert installed == snapshot(parts) and cmds.currentTime(q=True) == 22
+    for i in range(2):
+        group_item = drives.table.topLevelItem(i)
+        items = [group_item.child(j) for j in range(group_item.childCount())]
+        drives.table.setCurrentItem(next(item for item in items if item.text(0)=="最大单点偏差"))
+        metric = drives.selected()
+        garment = parts[metric.owner]["cloth"]
+        assert garment in group_item.text(0) and "已挂载" in drives.hint.text()
+        drives.pick.click()
+        yield 150
+        check = scene.validation_info(cmds.pyrValidate(cloth=garment))
+        vertex, = selected_vertices(check["result"],check["vertices"],drives.hint.text())
+        assert metric.component == "vtx[{}]".format(vertex)
+    shot(drives, "joint-follow")
+    drives.close()
+    yield 190
     report.zoom.click()
     yield 260
     assert report.plot.near and report.scrub.value() == report.selected.step

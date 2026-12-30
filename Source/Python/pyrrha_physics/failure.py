@@ -165,6 +165,18 @@ def number(value, expected=None):
         require(value >= 0)
 
 
+def thickness(sample, face):
+    if "secondFaceBase" in sample and face >= sample["secondFaceBase"]:
+        return sample["secondThicknessMm"]
+    return sample["thicknessMm"]
+
+
+def required(item, which):
+    if which == "proxy" and "proxyRequiredMm" in item:
+        return item["proxyRequiredMm"]
+    return item["requiredMm"]
+
+
 def _body(item, original, sample):
     for key in ("id", "topologyHash"):
         require(item[key] == original[key])
@@ -172,7 +184,7 @@ def _body(item, original, sample):
     require(integer(item["trackingVertex"], 0, item["vertices"]))
     number(item["trackingMm"])
     number(item["radiusMm"], original["radius"] * 1000)
-    number(item["requiredMm"], item["radiusMm"] + sample["thicknessMm"] / 2)
+    require(("proxyRequiredMm" in item) == (sample["schemaVersion"] == 2))
     tracking = item["trackingMm"] > sample["trackingLimitMm"]
     failed = tracking
     for which in ("target", "proxy"):
@@ -180,7 +192,9 @@ def _body(item, original, sample):
         require(integer(pair["clothFace"], 0, sample["triangles"]))
         require(integer(pair["colliderFace"], 0, item["triangles"]))
         number(pair["distanceMm"])
-        number(pair["marginMm"], pair["distanceMm"] - item["requiredMm"])
+        limit = required(item, which)
+        number(limit, item["radiusMm"] + thickness(sample, pair["clothFace"]) / 2)
+        number(pair["marginMm"], pair["distanceMm"] - limit)
         failed |= pair["marginMm"] < -sample["toleranceMm"]
     require(item["failed"] is failed)
     return ("tracking" if tracking else "clearance") if failed else None
@@ -190,11 +204,20 @@ def verify_report(source, event):
     try:
         require(event["phase"] == "complete" and integer(event["schemaVersion"], 1, 2))
         doc, state, data = source.doc, source.state, event["failure"]
-        require(data["schemaVersion"] == 1 and state["phase"] == "failed" and data["message"] == state["message"])
+        require(state["phase"] == "failed" and data["message"] == state["message"])
         for field in ("jobId", "clothId", "inputHash", "topologyHash", "startFrame", "endFrame", "fps"):
             require(data[field] == doc[field])
         require(data["vertices"] == doc["vertexCount"] and data["triangles"] == doc["triangles"]["shape"][0])
         params = doc["physics"]
+        version = data["schemaVersion"]
+        require(integer(version, 1, 3) and version == (2 if "secondMaterial" in params else 1))
+        if version == 2:
+            other = params["secondMaterial"]
+            require(source.pair and integer(data["secondFaceBase"], 1, data["triangles"]))
+            require(data["secondFaceBase"] == other["faceBase"])
+            number(data["secondThicknessMm"], other["thickness"] * 1000)
+        else:
+            require("secondFaceBase" not in data and "secondThicknessMm" not in data)
         count = data["endFrame"] - data["startFrame"]
         sub, step = data["substeps"], data["step"]
         require(integer(sub, 1, 129) and sub == params["substeps"] and integer(step, 1, count * sub + 1))

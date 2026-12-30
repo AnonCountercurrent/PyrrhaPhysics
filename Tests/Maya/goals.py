@@ -100,6 +100,103 @@ def samples(project):
     expect_error(lambda: cmds.pyrValidate(physics=True))
 
 
+def pose_target(project, cloth, shape, directory):
+    from pyrrha_physics import goal_pose, scene
+
+    def rejected(fn):
+        try:
+            fn()
+        except (ValueError, RuntimeError):
+            return
+        raise AssertionError("Accepted invalid Goal source")
+
+    cmds.currentTime(11)
+    cache = scene.cache_for(cloth)
+    positions = directory / "output" / "positions.bin"
+    saved = positions.read_bytes()
+    original = [cmds.pointPosition(shape+".vtx[{}]".format(v), world=True) for v in range(16)]
+    node = create(shape, "5:6")
+    ref = cmds.spaceLocator(name="Reference")[0]
+    key(ref+".translateY", [(1, 1), (11, 1), (17, 4)])
+    key(ref+".rotateY", [(1, 15), (11, 15), (17, 25)])
+    stamp = goal_pose.source(node)
+    assert stamp["count"] == 2 and stamp["frame"] == 11 and stamp["job"] == directory.name
+    cmds.currentTime(11.5)
+    rejected(lambda: goal_pose.source(node))
+    cmds.currentTime(12)
+    rejected(lambda: goal_pose.create(node, ref, 15, expected=stamp))
+    cmds.currentTime(11)
+    cmds.setAttr(ref+".scaleX", 2)
+    rejected(lambda: goal_pose.create(node, ref))
+    cmds.setAttr(ref+".scaleX", 1)
+    rejected(lambda: goal_pose.create(node, ref, 11))
+    rejected(lambda: goal_pose.create(node, ref, 21))
+    cmds.setAttr(node+".targetMatrix", lock=True)
+    rejected(lambda: goal_pose.create(node, ref))
+    cmds.setAttr(node+".targetMatrix", lock=False)
+    cmds.setAttr(cache+".enabled", False)
+    rejected(lambda: goal_pose.create(node, ref))
+    cmds.setAttr(cache+".enabled", True)
+    assert not cmds.ls("PyrrhaGoalPose*") and not scene.target_for(node)
+    key(node+".strength", [(1,0), (11,.4)])
+    rejected(lambda: goal_pose.create(node, ref, 15))
+    # A world-space target can use an existing animation unchanged.
+    world = goal_pose.create(node)
+    assert cmds.keyframe(node+".strength", q=True, valueChange=True) == [0., .4]
+    assert world.count("|") == 1 and not cmds.getAttr(world+".visibility")
+    close(cmds.pointPosition(world+".vtx[5]", world=True), original[5])
+    cmds.undo()
+    assert not cmds.objExists(world) and not scene.target_for(node)
+    cmds.undo()
+    cmds.undo()
+    assert not cmds.connectionInfo(node+".strength", isDestination=True)
+    target = goal_pose.create(node, ref, 15, .75, stamp)
+    assert target.startswith("|Reference|") and scene.target_for(node) == target
+    assert cmds.keyframe(node+".strength", q=True, timeChange=True) == [11., 15.]
+    rejected(lambda: goal_pose.create(node, ref))
+    cmds.undo()
+    assert not cmds.objExists(target) and not scene.target_for(node)
+    assert not cmds.connectionInfo(node+".strength", isDestination=True)
+    cmds.redo()
+    assert scene.target_for(node) == target and cmds.getAttr(cache+".outStatus") == "cache"
+    for v, point in enumerate(original):
+        close(cmds.pointPosition(target+".vtx[{}]".format(v), world=True), point)
+    mesh, = cmds.listRelatives(target, shapes=True, fullPath=True)
+    assert not cmds.connectionInfo(mesh+".inMesh", isDestination=True)
+    cmds.move(0., .1, 0., mesh+".vtx[5]", relative=True, worldSpace=True)
+    close(cmds.pointPosition(shape+".vtx[5]", world=True), original[5])
+    revised = cmds.pointPosition(target+".vtx[5]", world=True)
+    assert abs(revised[1]-original[5][1]-.1) < .0001, (revised, original[5])
+    cmds.select(cloth)
+    cmds.pyrCapture(begin="pose", physics=True, cloth=cloth)
+    for _ in range(77):
+        cmds.pyrCapture(sample=True)
+    job, streams = read(Path(cmds.pyrCapture(finish=True)))
+    channels = job["physics"]["drives"]
+    index, = (k for k,c in enumerate(channels) if c["id"]==uid(node))
+    offset = sum(c["pointCount"] for c in channels[:index])
+    assert streams["indices"][offset:offset+2] == [5,6]
+    for step in range(77):
+        frame = 1+step/4.
+        cmds.currentTime(frame)
+        begin = 3*(len(streams["indices"])*step + offset)
+        expected = [.01*x for v in (5,6) for x in cmds.pointPosition(
+            target+".vtx[{}]".format(v), world=True)]
+        close(streams["targets"][begin:begin+6], expected, 1e-6)
+        value = min(1., max(0., (frame-11)/4.))*.75
+        close([streams["strengths"][len(channels)*step+index]], [value])
+    path = (project / "CapturedGoal.mb").as_posix()
+    cmds.file(rename=path)
+    cmds.file(save=True, type="mayaBinary", force=True)
+    cmds.file(path, open=True, force=True)
+    assert scene.target_for(node) == target and cmds.getAttr(cache+".outStatus") == "cache"
+    cmds.pyrCapture(physics=True, compare=True, cloth=cloth)
+    for _ in range(77):
+        cmds.pyrCapture(sample=True)
+    assert cmds.pyrCapture(finish=True) == job["inputHash"]
+    assert saved == positions.read_bytes()
+
+
 def solve(project):
     from pyrrha_physics import tasks
     driver, cloth, shape = panel(20)
@@ -125,6 +222,7 @@ def solve(project):
     released = height(shape, 20, 0)
     assert released < 10, released
     print("Goal heights (cm)", min(held), max(held), released)
+    pose_target(project, cloth, shape, task.directory)
 
 
 if __name__ == "__main__":

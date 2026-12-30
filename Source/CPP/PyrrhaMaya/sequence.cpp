@@ -1,4 +1,5 @@
 #include "sequence_mesh.h"
+#include "held_output.h"
 #include "mounted.h"
 #include "incremental_export.h"
 #include "sequence_watch.h"
@@ -24,6 +25,7 @@ void require(bool ok, const char* message)
 class Session
 {
     Network target;
+    HeldOutput pose;
     MObject node, wrap;
     MString uvSet;
     SequenceSpec spec;
@@ -67,7 +69,17 @@ class Session
             }
             else sample.status = "cache";
         }
-        return sampleSequenceMesh(target,wrap,uvSet,spec.objectSpace,sample);
+        auto layout = sampleSequenceMesh(target,wrap,uvSet,spec.objectSpace,sample);
+        if(sample.reference || pose.result.isNull()) return layout;
+        // Always validate the unmodified upstream surface first.
+        pose.verify(sample.frame);
+        auto surface = target;
+        surface.result = pose.result;
+        auto held = sampleSequenceMesh(surface,wrap,uvSet,spec.objectSpace,sample,true,pose.driver());
+        require(held.vertices==layout.vertices && held.counts==layout.counts && held.corners==layout.corners &&
+                held.uvSet==layout.uvSet && held.uvIds==layout.uvIds && held.uv==layout.uv,
+                "Display preview topology or UV data differs from the upstream result.");
+        return held;
     }
 
 public:
@@ -79,7 +91,7 @@ public:
         project = projectRoot();
         MString name;
         check(flags.getFlagArgument("-nd",0,name),"Supply the exact pyrCloth or pyrWrap");
-        node = named(name);
+        node = pose.source(named(name));
         const auto type = MFnDependencyNode(node).typeId();
         require(type==Cloth::id || type==W::id,"Choose the cloth or one of its display wraps.");
         if(type==W::id) wrap = node;
@@ -104,6 +116,7 @@ public:
         if(flags.isFlagSet("-ef")) check(flags.getFlagArgument("-ef",0,spec.end),"Read end frame");
         require(spec.start>=src.start && spec.end<=src.end && spec.start<=spec.end,
                 "Choose an ordered frame range within the mounted cache.");
+        spec.shapeHold = pose.open(target,wrap,spec.start,spec.end);
         MString space("world");
         if(flags.isFlagSet("-sp")) check(flags.getFlagArgument("-sp",0,space),"Read position space");
         require(space=="world" || space=="object","Choose world or object space.");
@@ -127,6 +140,7 @@ public:
             watch.start([this]{ writer.reset(); });
             auto driver = network(MFnDependencyNode(target.cloth).name());
             watchOutput(watch,driver,target,wrap);
+            pose.watch(watch);
             writer = std::make_unique<SequenceWriter>(project,mounted.result,spec,mesh);
         }
         return utf8(metadata);

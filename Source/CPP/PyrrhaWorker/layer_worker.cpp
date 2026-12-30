@@ -1,6 +1,7 @@
 #include "task.h"
 
 #include "layer_request.h"
+#include "layer_probe.h"
 
 #include <algorithm>
 
@@ -66,7 +67,7 @@ void checkLayerDirectory(const fs::path& file)
     }
 }
 
-void computeLayers(Task& task)
+void computeLayers(Task& task, bool recordSubsteps)
 {
     const auto& group = task.directory;
     const auto file = group / "pair.json";
@@ -86,14 +87,16 @@ void computeLayers(Task& task)
     task.log.line("layers " + pair.inputs[0].spec.jobId + " " + pair.inputs[1].spec.jobId);
     task.log.line("initial gap (m) " + std::to_string(pair.initial.distance) + ", faces " +
                   std::to_string(pair.initial.firstFace) + " " + std::to_string(pair.initial.secondFace));
-    task.log.line(backend::check());
+    task.initialize();
     check();
-    LayerOutput output(pair, LayerSampling::everyStep,
+    const auto mode = recordSubsteps ? LayerSampling::recordEveryStep : LayerSampling::everyStep;
+    LayerOutput output(pair, mode,
                        [&] { reserve(pair, doc.at("groupId").get<std::string>()); });
+    if (doc.contains("probe")) output.enableProbe(layer_io::probeOptions(doc.at("probe")));
     task.report("processing");
     try
     {
-        backend::compute(
+        task.compute(
             pair.simulation,
             [&](const Positions& points, const std::vector<ContactFrame>& bodies) {
                 task.check();
@@ -101,9 +104,9 @@ void computeLayers(Task& task)
                 task.frame();
             },
             check,
-            [&](int step, const Positions& points) {
+            [&](int step, const Positions& points, const std::vector<ContactFrame>& bodies) {
                 task.check();
-                output.intermediate(step, points);
+                output.intermediate(step, points, bodies);
             });
     }
     catch (const std::exception& error)
@@ -122,5 +125,6 @@ void computeLayers(Task& task)
     task.report("verifying");
     require(request(file) == doc, "Layer request changed during simulation");
     output.finish(backend::version(), check);
+    task.summarize(pair.simulation, output.timing());
 }
 }

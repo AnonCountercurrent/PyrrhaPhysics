@@ -40,7 +40,7 @@ target_compile_definitions(PyrrhaPhysicalJob PRIVATE NOMINMAX WIN32_LEAN_AND_MEA
 target_compile_options(PyrrhaPhysicalJob PRIVATE /utf-8)
 target_link_libraries(PyrrhaPhysicalJob PUBLIC PyrrhaUipc)
 add_executable(PyrrhaCudaWorker Source/CPP/PyrrhaWorker/main.cpp Source/CPP/PyrrhaWorker/cuda.cpp
-    Source/CPP/PyrrhaWorker/layer_worker.cpp)
+    Source/CPP/PyrrhaWorker/layer_worker.cpp Source/CPP/PyrrhaWorker/profile.cpp)
 target_include_directories(PyrrhaCudaWorker SYSTEM PRIVATE Source/CPP/ThirdParty Source/CPP/PyrrhaCore)
 target_link_libraries(PyrrhaCudaWorker PRIVATE PyrrhaPhysicalJob CUDA::cudart)
 target_compile_definitions(PyrrhaCudaWorker PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN

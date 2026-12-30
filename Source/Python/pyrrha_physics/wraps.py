@@ -74,6 +74,15 @@ class Wraps(QtWidgets.QWidget):
         box.setContentsMargins(0,0,0,0)
         self.header = role(description(), "section")
         box.addWidget(self.header)
+        self.scan_dialog = None
+        self.scan = button("逐帧检查显示面…", self.open_scan)
+        box.addWidget(self.scan)
+        self.hold_dialog = None
+        self.hold = button("停姿修型…", self.open_hold)
+        box.addWidget(self.hold)
+        self.audit_dialog = None
+        self.audit = button("显示资产核对…", self.open_audit)
+        box.addWidget(self.audit)
         self.items = combo()
         self.items.activated[int].connect(self.changed)
         self.add = compact("新建",lambda: self.begin("new"))
@@ -106,6 +115,49 @@ class Wraps(QtWidgets.QWidget):
         box.addStretch(1)
         self.form.hide()
         self.panel.hide()
+
+    def open_audit(self):
+        from .fidelity_dialog import FidelityDialog
+        if self.audit_dialog:
+            self.audit_dialog.raise_()
+            self.audit_dialog.activateWindow()
+            return
+        self.audit_dialog = FidelityDialog(self, self.node)
+        self.audit_dialog.destroyed.connect(self.audit_closed)
+        self.audit_dialog.show()
+
+    def audit_closed(self):
+        self.audit_dialog = None
+
+    def open_hold(self):
+        from .hold_dialog import HoldDialog
+        if self.hold_dialog:
+            self.hold_dialog.raise_()
+            self.hold_dialog.activateWindow()
+            return
+        source = graph.display(self.node) if self.node else graph.selected_mesh()
+        if not source and self.cloth:
+            source = graph.display(scene.cache_for(self.cloth))
+        self.hold_dialog = HoldDialog(self, source)
+        self.hold_dialog.destroyed.connect(self.hold_closed)
+        self.hold_dialog.show()
+
+    def hold_closed(self):
+        self.hold_dialog = None
+
+    def open_scan(self):
+        from .display_dialog import DisplayDialog
+        if self.scan_dialog:
+            self.scan_dialog.raise_()
+            self.scan_dialog.activateWindow()
+            return
+        final = graph.display(self.node) if self.node else graph.selected_mesh()
+        self.scan_dialog = DisplayDialog(self, self.node, final)
+        self.scan_dialog.destroyed.connect(self.scan_closed)
+        self.scan_dialog.show()
+
+    def scan_closed(self):
+        self.scan_dialog = None
 
     def binding_form(self,box):
         self.candidate = description()

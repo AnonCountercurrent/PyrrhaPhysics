@@ -10,6 +10,7 @@ from maya import cmds
 
 from . import scene
 from .i18n import tr
+from .subframes import frame_at
 
 
 ERRORS = (OSError, RuntimeError, ValueError, TypeError, KeyError, IndexError, OverflowError, RecursionError)
@@ -50,9 +51,33 @@ def _minimum(info, axis, low, high, entries, thickness):
         require(type(info[key]) is int and 0 <= info[key] < member["faceCount"])
 
 
+def material(settings):
+    values = settings["material"]
+    keys = ("arealDensity", "thickness", "stretch", "shear", "bending")
+    require(isinstance(values, dict) and set(values) - {"bendPlasticity"} == set(keys))
+    require(all(type(values[k]) in (float, int) and math.isfinite(values[k]) and values[k] > 0 for k in keys))
+    return {k: values[k] for k in keys}
+
+
+def friction(settings):
+    bodies = settings.get("colliders", ())
+    result = {}
+    for body in bodies:
+        value = body["friction"]
+        require(type(value) in (float, int) and math.isfinite(value) and value >= 0)
+        require(body["id"] not in result and "secondFriction" not in body)
+        result[body["id"]] = value
+    return result
+
+
+def shared_bodies(settings):
+    return [{k: v for k, v in body.items() if k != "friction"} for body in settings.get("colliders", ())]
+
+
 def ranges(data, group):
     """Ranges are identical for a published mapping and a reconstructed failed pair."""
-    require(data["schemaVersion"] == 1 and data["groupId"] == group)
+    version = data["schemaVersion"]
+    require(type(version) is int and version in (1, 2) and data["groupId"] == group)
     require(digest(data["combinedInputHash"]) and digest(data["combinedTopologyHash"]))
     entries = data["members"]
     require(isinstance(entries, list) and len(entries) == 2 and all(isinstance(m, dict) for m in entries))
@@ -73,6 +98,17 @@ def ranges(data, group):
     require(math.isfinite(data["fps"]) and data["fps"] > 0)
     gap, thickness = data["initialGap"], data["thickness"]
     require(math.isfinite(gap) and math.isfinite(thickness) and gap > thickness > 0)
+    if version == 2:
+        a, b = (material(entry) for entry in entries)
+        require(a == entries[0]["material"] and b == entries[1]["material"])
+        x, y = (entry.get("friction", {}) for entry in entries)
+        require(isinstance(x, dict) and isinstance(y, dict) and x.keys() == y.keys())
+        require(all(type(v) in (int, float) and math.isfinite(v) and v >= 0
+                    for values in (x, y) for v in values.values()))
+        require(a != b or x != y)
+        require(thickness == .5 * (a["thickness"] + b["thickness"]))
+    else:
+        require(all("material" not in entry and "friction" not in entry for entry in entries))
     return entries
 
 
@@ -101,16 +137,24 @@ def _check(path, doc, other, mapping, checksum, index):
     info = doc["layers"]
     require(doc["schemaVersion"] == 7 and isinstance(info, dict))
     schema = info["memberSchema"]
-    require(type(schema) is int and schema in (5, 6) and type(info["index"]) is int)
+    require(type(schema) is int and schema in (5, 6, 10) and type(info["index"]) is int)
     require(info == dict(index=index, memberSchema=schema, groupId=mapping["groupId"],
                          peerJob=peer["jobId"], mappingHash=checksum,
                          combinedInputHash=mapping["combinedInputHash"]))
     require(schema == other["layers"]["memberSchema"] and doc["backendVersion"] == other["backendVersion"])
     p, q = doc["physics"], other["physics"]
     require(isinstance(p, dict) and isinstance(q, dict))
-    require(p["selfContact"] is True and p["material"]["thickness"] == mapping["thickness"])
-    for key in ("substeps", "material", "gravityY", "solver", "colliders"):
+    require(p["selfContact"] is True and "secondMaterial" not in p and "initialization" not in p)
+    if mapping["schemaVersion"] == 2:
+        require(material(p) == current["material"])
+        require(friction(p) == current.get("friction", {}) and shared_bodies(p) == shared_bodies(q))
+        require(p["material"].get("bendPlasticity") == q["material"].get("bendPlasticity"))
+    else:
+        require(p["material"] == q["material"] and p["material"]["thickness"] == mapping["thickness"])
+        require(p.get("colliders") == q.get("colliders"))
+    for key in ("substeps", "gravityY", "solver"):
         require(p.get(key) == q.get(key))
+    require(("subframePositions" in doc) == ("subframePositions" in other))
     require(p["substeps"] == mapping.get("substeps", p["substeps"]))
     require(len(p.get("drives", ())) == current["channelCount"])
     require(digest(doc["outputHash"]) and len(doc["frameHashes"]) == doc["endFrame"]-doc["startFrame"]+1)
@@ -149,10 +193,37 @@ class Record(NamedTuple):
             names.append(matches[0])
         return tuple(names)
 
+    def drive_table(self):
+        """Resolve the combined table in solver order and retain each local address."""
+        docs = (self.doc, self.peer)
+        channels = []
+        for owner,doc in sorted(enumerate(docs), key=lambda entry:entry[1]["layers"]["index"]):
+            index = doc["layers"]["index"]
+            member = self.mapping["members"][index]
+            drives = doc["physics"].get("drives", [])
+            require(len(channels) == member["channelBase"] and len(drives) == member["channelCount"])
+            seen = set()
+            for j,source in enumerate(drives):
+                uid,kind,count = source["id"], source["kind"], source["pointCount"]
+                require(isinstance(uid,str) and uid and uid not in seen)
+                require(kind in ("grab","pin","follow","attach","goal","surface","hold"))
+                require(type(count) is int and 0 < count <= member["vertexCount"])
+                seen.add(uid)
+                # The worker compiles Follow to a driven attachment. IDs are
+                # local channel ordinals, independent of Maya selection order.
+                channels.append(dict(id="layer{}_{:03d}".format(index,j),
+                                     kind="attach" if kind=="follow" else kind,
+                                     pointCount=count, original=source, owner=owner,
+                                     base=member["vertexBase"], vertices=member["vertexCount"]))
+        parent = self.group/"simulation"
+        if channels:
+            _direct(self.group.parent,parent/"drives.csv")
+        return parent,channels
+
     def closest(self):
         data = self.mapping
         info = data.get("stepMinimum", data["minimum"])
-        frame = (data["startFrame"] + info["step"] / data["substeps"]
+        frame = (frame_at(data["startFrame"], info["step"], data["substeps"])
                  if "step" in info else info["frame"])
         faces = (info["firstFace"], info["secondFace"])
         if self.doc["layers"]["index"] == 1:

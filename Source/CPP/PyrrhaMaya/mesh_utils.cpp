@@ -34,11 +34,15 @@ void assignShaders(MDGModifier& edits, const MDagPath& path, const MObject& resu
     MIntArray faces;
     check(MFnMesh(path).getConnectedShaders(0, shaders, faces), "Read shading sets");
     const MString target = MFnDagNode(result).fullPathName();
+    // A single shading engine may cover only part of a mesh.
+    bool whole = shaders.length() == 1 && faces.length() > 0;
+    for(unsigned j = 0; whole && j < faces.length(); ++j)
+        whole = faces[j] == 0;
     for(unsigned i = 0; i < shaders.length(); ++i)
     {
         MString cmd = MString("sets -edit -forceElement \"") +
                       MFnDependencyNode(shaders[i]).name() + "\"";
-        if(shaders.length() == 1)
+        if(whole)
             cmd += MString(" \"") + target + "\"";
         else
         {

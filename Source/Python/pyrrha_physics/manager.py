@@ -5,6 +5,7 @@ from maya import cmds, mel, OpenMayaUI
 from PySide2 import QtCore, QtWidgets
 import shiboken2
 
+from . import collider_check
 from . import MANAGER_ICON, _module_root, appearance, paint, review, scene, tasks, wrap_scene, resolution
 from .appearance import role, section
 from .wraps import Wraps
@@ -266,6 +267,8 @@ class Manager(QtWidgets.QWidget):
 
     def translate_controls(self):
         self.captions.apply()
+        self.record_substeps.setText(tr("记录子步位置"))
+        self.record_substeps.setToolTip(tr("将每个实际子步的布料位置另存到新版本。默认沿用上一姿态，可在缓存页开启插值。文件会增大，整帧输出不变。"))
         self.page_picker.clear()
         self.page_picker.addItems([tr(name) for name in self.PAGE_NAMES])
         self.page_picker.setCurrentIndex(self.tabs.currentIndex())
@@ -306,12 +309,15 @@ class Manager(QtWidgets.QWidget):
             actions.fit(available)
         full = [tr(name) for name in self.PAGE_NAMES]
         metrics = self.tabs.tabBar().fontMetrics()
-        needed = sum(metrics.horizontalAdvance(name) + 4 * self.gap for name in full)
+        # The stylesheet gives tabs a one-pixel divider and no horizontal
+        # padding. Reserve the same side allowance for both caption sets.
+        def fits(names):
+            return sum(metrics.horizontalAdvance(name) + 2 * self.gap for name in names) <= width
+
         short = {"en": ("Setup", "Mat", "Con", "Sim", "Cache", "Wrap", "Out", "Debug"),
                  "ja": ("設定", "材質", "拘束", "計算", "キャッシュ", "ラップ", "出力", "デバッグ")}
-        labels = short.get(self.language.currentData(), full) if width < needed else full
-        compact = (self.language.currentData() != "zh" and
-                   width < sum(metrics.horizontalAdvance(name) + 2 * self.gap for name in labels))
+        labels = full if fits(full) else short.get(self.language.currentData(), full)
+        compact = self.language.currentData() != "zh" and not fits(labels)
         self.page_picker.setVisible(compact)
         self.tabs.tabBar().setVisible(not compact)
         policy = QtWidgets.QFormLayout.WrapAllRows if compact else QtWidgets.QFormLayout.WrapLongRows
@@ -413,8 +419,14 @@ class Manager(QtWidgets.QWidget):
         self.dense_button = button("到起始帧并选择过密面", self.select_dense)
         self.dense_button.hide()
         page.addWidget(self.dense_button)
+        self.proxy = None
+        self.proxy_button = button("定位代理冲突面", self.select_proxy)
+        self.proxy_button.hide()
+        page.addWidget(self.proxy_button)
         self.explanation = role(description(), "note")
         page.addWidget(self.explanation)
+        self.record_substeps = QtWidgets.QCheckBox()
+        page.addWidget(self.record_substeps)
         self.run_button = role(button("运行诊断", self.submit), "primary")
         self.joint = button("联合解算两件…", self.open_layers)
         self.joint.setToolTip("选另一件衣服，检查起始间距，在同一次解算中处理相互碰撞。")
@@ -471,8 +483,9 @@ class Manager(QtWidgets.QWidget):
     def clear_resolution(self):
         if self.dense_status and self.status.text() == self.dense_status:
             self.status.clear()
-        self.dense = self.dense_status = None
+        self.dense = self.dense_status = self.proxy = None
         self.dense_button.hide()
+        self.proxy_button.hide()
         self.check_label.setToolTip("")
 
     def mode_changed(self, *_):
@@ -484,6 +497,7 @@ class Manager(QtWidgets.QWidget):
         self.quality_label.setVisible(solve)
         self.substeps.setVisible(solve)
         self.steps_label.setVisible(solve)
+        self.record_substeps.setVisible(solve)
         self.check_label.setText(tr("请检查当前帧和输入。"))
         self.explanation.setText(
             tr("从绑定帧零速起步。改变姿势、重力或支撑后，请重新解算。可在缓存页查看起步指标。")
@@ -591,6 +605,15 @@ class Manager(QtWidgets.QWidget):
                            math.floor(cmds.playbackOptions(q=True, maxTime=True)))
         self.refresh(force=True)
 
+    def select_proxy(self):
+        if self.controller.active or self.proxy is None:
+            return
+        try:
+            self.proxy.select()
+        except (RuntimeError, ValueError) as exc:
+            self.clear_resolution()
+            self.check_label.setText(str(exc))
+
     def select_dense(self):
         if self.controller.active or self.dense is None:
             return
@@ -608,12 +631,23 @@ class Manager(QtWidgets.QWidget):
         initial = None
         try:
             info = resolution.inspect() if solve else scene.validate()
-            if solve and info["count"]:
-                self.dense = resolution.Location(info)
+            issues = collider_check.findings(info["colliderSelf"]) if solve else []
+            if issues:
+                self.proxy = resolution.ProxyLocation(info, issues[0])
+                self.proxy_button.show()
+            blocked = issues and issues[0]["state"] == "blocked"
+            if solve and (info["count"] or blocked):
+                notes = []
+                if info["count"]:
+                    self.dense = resolution.Location(info)
+                    self.dense_button.show()
+                    notes.append(resolution.summary(info))
+                if issues:
+                    notes.extend([collider_check.summary(info["colliderSelf"]), collider_check.detail(issues[0]),
+                                  collider_check.advice()])
                 self.check_label.setText(tr("检查未通过 · {}\n{}").format(
-                    info["source"].rsplit("|", 1)[-1], resolution.summary(info)))
-                self.check_label.setToolTip(info["source"])
-                self.dense_button.show()
+                    info["source"].rsplit("|", 1)[-1], "\n".join(notes)))
+                self.check_label.setToolTip(issues[0]["source"] if issues else info["source"])
                 return False
             if solve and cmds.getAttr(info["cloth"]+".initialization")==2:
                 initial = support.inspect(info["cloth"])
@@ -638,7 +672,11 @@ class Manager(QtWidgets.QWidget):
             prediction = info.get("velocityPrediction", False)
             text += tr("\n预条件器 ") + method
             text += " · " + tr("速度预测") + " " + (tr("开") if prediction else tr("关"))
-            if prediction or method == "MAS":
+            if info.get("strictConvergence"):
+                text += " · " + tr("严格收敛")
+            elif info.get("extendNewtonLimit"):
+                text += " · " + tr("最多 320 次迭代")
+            if prediction or method == "MAS" or info.get("strictConvergence"):
                 text += tr(" · 切换方法可能改变褶皱")
             if self.forces.startup.currentData():
                 text += "\n" + tr("起步方式") + " · " + self.forces.startup.currentText()
@@ -648,6 +686,14 @@ class Manager(QtWidgets.QWidget):
             if sizes:
                 text += "\n" + sizes
                 self.check_label.setToolTip(info["source"] + tr("\n此检查只覆盖相邻面的局部距离。"))
+            if info["colliderSelf"]:
+                text += "\n" + collider_check.summary(info["colliderSelf"])
+                if issues:
+                    text += "\n" + collider_check.detail(issues[0])
+                    text += "\n" + tr("代理自身间距接近临界值，仍需检查建场结果。")
+            if self.record_substeps.isChecked():
+                from . import subframes
+                text += "\n" + subframes.estimate([info], self.substeps.value())
             self.check_label.setText(self.check_label.text() + text)
         return True
 
@@ -658,7 +704,8 @@ class Manager(QtWidgets.QWidget):
         self.edit_range()
         if self.validate():
             try:
-                self.controller.start(physics=self.mode.currentIndex() == 1)
+                solve = self.mode.currentIndex() == 1
+                self.controller.start(physics=solve, record_substeps=solve and self.record_substeps.isChecked())
             except (RuntimeError, OSError) as exc:
                 self.status.setText(str(exc))
 
@@ -778,6 +825,8 @@ class Manager(QtWidgets.QWidget):
                     attached = cmds.getAttr(cache + ".layerGroup") == self.controller.directory.name
                 self.status.setText(self.controller.target + (tr(" · 已挂载") if attached else tr(" · 新版本已就绪，尚未挂载")))
             if status == "cache":
+                if cmds.getAttr(cache + ".blendSubsteps") and cmds.getAttr(cache + ".boundSubstepHash"):
+                    version += tr(" · 线性插值")
                 self.current.setText(tr("当前回放    ") + version)
             elif status == "input":
                 self.current.setText(tr("当前回放    输入动画"))
@@ -810,6 +859,7 @@ class Manager(QtWidgets.QWidget):
         self.mode.setEnabled(not task.active)
         self.language.setEnabled(not task.active)
         self.dense_button.setEnabled(editable and not task.active)
+        self.proxy_button.setEnabled(editable and not task.active)
         self.support_button.setEnabled(editable and not task.active)
         self.quality.setEnabled(editable)
         for widget in (self.start, self.end, self.substeps, self.range_button, self.check_button):
@@ -817,6 +867,7 @@ class Manager(QtWidgets.QWidget):
         self.create.setEnabled(not task.active)
         self.cloth_box.setEnabled(task.phase != "capture")
         self.run_button.setEnabled(editable and not task.active)
+        self.record_substeps.setEnabled(editable and not task.active)
         self.joint.setVisible(self.mode.currentIndex() == 1 and self.cloth_box.count() > 1
                               and bool(self.nodes.get("Cloth")))
         self.joint.setEnabled(editable and not task.active)
@@ -927,6 +978,7 @@ class Manager(QtWidgets.QWidget):
             self.versions.fingerprint = self.controller.fingerprint
             if self.controller.layers:
                 self.versions.checked_layers(self.controller.layers)
+            self.versions.checked_inputs(self.controller)
             self.versions.reload()
 
     def open_job(self):

@@ -307,6 +307,7 @@ struct DisplayFrame
             throw std::runtime_error("Check bound positions.");
         const auto target = pin ? MMatrix::identity : worldMatrix(MPlug(node, Constraint::target));
         const auto transform = inverse * target;
+        const auto normal = binding.hold ? holdNormal(target) : MVector();
         MVector center;
         double total = 0;
         for(unsigned i = 0; i < surface.count; ++i)
@@ -322,7 +323,8 @@ struct DisplayFrame
             driven.add(points[i], influence);
             // Each vertex retains its own offset, even when the controller is far away.
             const MPoint destination = bound[i] * transform;
-            offsets.add(points[i], destination, influence);
+            const auto nearest = binding.hold ? holdProjection(points[i], destination, normal) : destination;
+            offsets.add(points[i], nearest, influence);
             center += MVector(destination) * weights[i];
             total += weights[i];
         }

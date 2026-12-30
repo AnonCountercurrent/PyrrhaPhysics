@@ -198,8 +198,22 @@ GapState analyze(GapLine& line, std::vector<GapHit>& raw, GapLimits limits)
     // Relax each adjacent clearance by one acceptance tolerance. Internal
     // intervals are only a conditional geometric test of preserved thickness.
     auto relaxed = [](double value) { return std::max(0., value - contactTolerance); };
-    line.requiredMm = 1000 * (relaxed(limits.first) + relaxed(limits.second) +
-                              (line.selected.size() - 1) * relaxed(limits.thickness));
+    if(limits.secondFaceBase)
+    {
+        double previous = limits.first - .5 * limits.thickness;
+        double total = 0;
+        for(auto index : line.selected)
+        {
+            const double radius = .5 * (line.hits[index].face >= limits.secondFaceBase
+                                            ? limits.secondThickness : limits.thickness);
+            total += relaxed(previous + radius);
+            previous = radius;
+        }
+        line.requiredMm = 1000 * (total + relaxed(previous + (limits.second - .5 * limits.thickness)));
+    }
+    else
+        line.requiredMm = 1000 * (relaxed(limits.first) + relaxed(limits.second) +
+                                  (line.selected.size() - 1) * relaxed(limits.thickness));
     line.slackMm = line.spanMm - line.requiredMm;
     return GapState::Measured;
 }
@@ -214,6 +228,11 @@ GapLine measureGap(SurfaceView fabric, ContactPair pair, GapLimits limits, const
     for (double v : {limits.first, limits.second, limits.thickness})
         require(std::isfinite(v) && v > 0 && v < std::numeric_limits<double>::max() / 1.e6,
                 "Invalid layer thickness or clearance");
+    if(limits.secondFaceBase)
+        require(limits.secondFaceBase < fabric.triangles.size() / 3 && limits.secondThickness > 0 &&
+                    limits.secondThickness < std::numeric_limits<double>::max() / 1.e6 &&
+                    limits.first >= .5 * limits.thickness && limits.second >= .5 * limits.thickness,
+                "Invalid second layer thickness or boundary");
     const double length = std::sqrt(squared(pair.second - pair.first));
     require(std::isfinite(length), "Invalid gap endpoints");
     GapLine result;
@@ -248,8 +267,14 @@ ContactGap contactGap(const ContactFailure& record, std::size_t first, std::size
     require(first != second && first < count && second < count && count == record.measurements.size() &&
                 count == record.colliderTriangles.size(),
             "Expected two distinct recorded colliders");
-    ContactGap output{{record.measurements[first].required, record.measurements[second].required,
-                       record.thickness, record.selfContact},
+    auto endpoint = [&](std::size_t i) {
+        const auto& measured = record.measurements[i];
+        if(record.secondFaceBase && measured.target.firstFace >= record.secondFaceBase)
+            return measured.required - .5 * record.secondThickness + .5 * record.thickness;
+        return measured.required;
+    };
+    ContactGap output{{endpoint(first), endpoint(second), record.thickness, record.selfContact,
+                       record.secondFaceBase, record.secondThickness},
                       {},
                       {}};
     auto read = [&](bool observed) {

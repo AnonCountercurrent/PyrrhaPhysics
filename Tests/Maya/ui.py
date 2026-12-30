@@ -175,6 +175,14 @@ def steps():
         from appearance_ui import checks
         yield from checks(root, log, screenshot, scale)
         return
+    if os.environ.get("PYRRHA_GUI_SUITE") == "Turnaround":
+        from turnaround_ui import checks
+        yield from checks(root, log, screenshot)
+        return
+    if os.environ.get("PYRRHA_GUI_SUITE") == "Studio":
+        from studio_ui import checks
+        yield from checks(root, log, screenshot)
+        return
     if os.environ.get("PYRRHA_GUI_SUITE") == "Resolution":
         from resolution_ui import checks
         yield from checks(root, log)
@@ -318,6 +326,10 @@ def steps():
     if os.environ.get("PYRRHA_GUI_SUITE") == "Tunic":
         from tunic_ui import checks
         yield from checks(root, log)
+        return
+    if os.environ.get("PYRRHA_GUI_SUITE") == "CompareSamples":
+        from compare_sample_ui import checks
+        yield from checks(root, log, screenshot)
         return
     if os.environ.get("PYRRHA_GUI_SUITE") in ("CacheCompare", "StageCheck"):
         from compare_ui import checks

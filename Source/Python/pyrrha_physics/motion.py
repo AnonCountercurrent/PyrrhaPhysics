@@ -97,6 +97,10 @@ class Source:
             raise ValueError(tr("请在此缓存的有效帧内显示已挂载结果，并确认拓扑与帧率。"))
         return info["result"]
 
+    def selected_vertices(self):
+        """Snapshot simulation vertex IDs independently of subsequent navigation."""
+        return tuple(_selected(self.verify(), self.count))
+
     def request(self, start, end, width, limits, selected):
         shape = self.verify()
         if (any(type(i) is not int for i in (start,end,width))
@@ -112,9 +116,10 @@ class Source:
             req["vertices"] = _selected(shape,self.count)
         return req
 
-    def locate(self, frame, vertex=None):
+    def locate(self, frame, vertex=None, *, recorded=False):
         shape = self.verify()
-        if (type(frame) is not int or not self.start<=frame<=self.end
+        valid = type(frame) is int or (recorded and type(frame) is float and math.isfinite(frame))
+        if (not valid or not self.start<=frame<=self.end
                 or (vertex is not None and (type(vertex) is not int or not 0<=vertex<self.count))):
             raise ValueError(tr("该帧或顶点超出缓存范围。"))
         if cmds.play(query=True,state=True):
@@ -123,7 +128,11 @@ class Source:
         selection = om.MGlobal.getActiveSelectionList()
         try:
             cmds.currentTime(frame)
-            if cmds.currentTime(query=True)!=frame or self.verify()!=shape:
+            requested = om.MTime(frame, om.MTime.uiUnit()).value if recorded else frame
+            if cmds.currentTime(query=True)!=requested or self.verify()!=shape:
+                raise ValueError(tr(STALE))
+            if recorded and not math.isclose(cmds.getAttr(node_name(self.cache)+".outSampleFrame"),
+                                             frame, rel_tol=0., abs_tol=1.e-7):
                 raise ValueError(tr(STALE))
             if vertex is not None:
                 cmds.select("{}.vtx[{}]".format(shape,vertex),replace=True)

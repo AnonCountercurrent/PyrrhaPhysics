@@ -52,7 +52,7 @@ class ConstraintDisplay:
             '<span style="color:#ff626b">● {}</span><br><br>'
             '<span style="color:#ffce44">● Pin {}</span> &nbsp; '
             '<span style="color:#ff9844">＋ {}</span><br>{}<br><br>'
-            '<span style="color:#58eba0">● Grab / Attach / Goal / Surface</span><br>{}<br><br>'
+            '<span style="color:#58eba0">● Grab / Attach / Goal / Surface / Hold</span><br>{}<br><br>'
             '<span style="color:#44caff">● Stitch</span><br>{}<br><br>{}'.format(
                 tr("固定顶点"), tr("当前顶点"), tr("固定点"),
                 tr("拉开时，黄虚线连接顶点和绑定位置。"),

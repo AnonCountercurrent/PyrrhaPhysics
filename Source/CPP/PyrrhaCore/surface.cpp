@@ -172,4 +172,21 @@ void validateRest(const Positions& xyz, const Indices& triangles, double thickne
     if(selfContact) inspectResolution(xyz, triangles, thickness).requireClear();
     else validateSurface(xyz, triangles);
 }
+
+// The blocks share one dynamics stream, but resolution is strictly local.
+void validateRest(const Positions& xyz, const Indices& triangles, const Physics& p)
+{
+    if(!p.secondMaterial)
+        return validateRest(xyz, triangles, p.thickness, p.selfContact);
+    p.validateBlocks(triangles);
+    const auto& b = *p.secondMaterial;
+    if(3ull*b.vertexBase >= xyz.size())
+        throw std::invalid_argument("Missing second layer vertices");
+    auto positions = xyz.begin() + 3ull*b.vertexBase;
+    auto split = triangles.begin() + 3ull*b.faceBase;
+    validateRest(Positions(xyz.begin(), positions), Indices(triangles.begin(), split), p.thickness, true);
+    Indices other(split, triangles.end());
+    for(auto& v : other) v -= b.vertexBase;
+    validateRest(Positions(positions, xyz.end()), other, b.thickness, true);
+}
 }

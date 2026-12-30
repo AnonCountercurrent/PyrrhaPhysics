@@ -54,12 +54,56 @@ def corruptions(core, root):
         assert subprocess.call([core, "read", str(path)]) != 0, case
 
 
+def validate_hold(folder, case, data):
+    doc = json.loads((folder / "job.json").read_bytes())
+    fields = doc["driveStreams"]
+    assert fields["slideNormals"]["shape"] == [93, 49, 3]
+    targets = (folder / fields["targets"]["path"]).read_bytes()
+    normals = (folder / fields["slideNormals"]["path"]).read_bytes()
+    with (folder / "drives.csv").open(newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    assert len(rows) == 92 and all(r["kind"] == "hold" and int(r["active"]) == 49 for r in rows)
+
+    def frame(raw, t):
+        return struct.unpack_from("<147f", raw, 147*t*4)
+
+    x = [frame(data, i) for i in range(24)]
+    for i in range(1, 24):
+        c, n = frame(targets, 4*i), frame(normals, 4*i)
+        gaps = [max(0., sum((c[k]-x[i][k])*n[k] for k in range(j,j+3))) for j in range(0,147,3)]
+        row = rows[4*i-1]
+        assert abs(max(gaps)-float(row["max_error_m"])) < 1e-7
+        assert abs(float(row["painted_area_m2"])-.12**2) < 1.e-8
+        assert float(row["peak_weight"]) == 1.
+        assert float(row["area_rms_m"]) <= max(gaps)+1.e-7
+        assert abs((sum(g*g for g in gaps)/49)**.5-float(row["weighted_rms_m"])) < 1e-7
+    with (folder / "steps.csv").open(newline="") as stream:
+        steps = list(csv.DictReader(stream))
+    assert len(steps) == 92 and min(int(s["iterations"]) for s in steps) >= 2
+    y = [f[1] for f in x]
+    if case == "slideAway":
+        # The plane moves sideways 120 mm. Then it moves down faster than free fall.
+        assert max(abs(f[0]-x[0][0]) for f in x) < .0001
+        assert .2999 < y[10] < .30001 and .26 < y[12] < .30 and .099 < y[-1] < .101
+        assert float(rows[47]["max_error_m"]) == 0.
+    elif case == "lift":
+        # Four free BDF1 steps after the plane stops at 0.30 m/s.
+        rise = sum((.30 - k*9.81/120)/120 for k in range(1, 5))
+        assert .3599 < y[10] < .36 and abs(y[11]-y[10]-rise) < 1.e-5
+        assert max(y[11:]) > .361 and .3599 < y[-1] < .3601
+    elif case == "side":
+        assert x[6][0] > x[0][0]+.039 and y[12] < 0.
+    elif case == "ceiling":
+        assert y[12] < 0. and all(float(r["max_error_m"]) < 1.e-6 for r in rows)
+    print(case, "first vertex x,y at F6 F10 F12 F23", [x[t][:2] for t in (6,10,12,23)])
+
+
 def validate_worker(core, worker, sdk, root):
     env = os.environ.copy()
     toolkit = Path(env.get("CUDA_PATH", "")) / "bin"
     env["PATH"] = os.pathsep.join([str(sdk / "Release/bin"), str(sdk / "vcpkg_installed/x64-windows/bin"),
                                     str(toolkit / "x64"), str(toolkit), env["PATH"]])
-    for job in ("driven", "supported"):
+    for job in ("driven", "supported", "slideAway", "lift", "side", "ceiling"):
         folder = root / job
         with (folder / "engine.log").open("xb") as stream:
             code = subprocess.call([str(worker), "run", "--job", str(folder / "job.json")],
@@ -72,6 +116,10 @@ def validate_worker(core, worker, sdk, root):
         result = folder / "result.json"
         doc = json.loads(result.read_bytes())
         assert doc["inputHash"] == json.loads((folder / "job.json").read_bytes())["inputHash"]
+        if job not in ("driven", "supported"):
+            validate_hold(folder, job, (folder / "output/positions.bin").read_bytes())
+            subprocess.run([core, "verify", str(result)], check=True)
+            continue
         assert doc["schemaVersion"] == 4
         with (folder / "drives.csv").open(newline="") as file:
             rows = list(csv.DictReader(file))
@@ -85,6 +133,8 @@ def validate_worker(core, worker, sdk, root):
                 assert float(row["weighted_rms_m"]) <= float(row["max_error_m"]) + 1e-8
             else:
                 assert int(row["active"]) == 0 and not row["max_error_m"]
+                assert not row["area_rms_m"] and not row["peak_weight"]
+            assert abs(float(row["painted_area_m2"]) - (.006 if side else .0084)) < 1.e-8
             if step in (9, 57):
                 assert float(row["strength"]) == 0.5
         data = (folder / "output/positions.bin").read_bytes()

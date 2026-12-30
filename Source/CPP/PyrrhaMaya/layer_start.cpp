@@ -1,4 +1,5 @@
 #include "constraints.h"
+#include "collider_start.h"
 #include "nodes.h"
 #include "scene.h"
 
@@ -58,7 +59,10 @@ struct Garment
         }
         readDrives(s, nodes, job.triangles, job.driveMap);
         s.validate();
+        const auto& p = *s.physics;
         info = {{"clothId", s.clothId},
+                {"material", {{"arealDensity", p.arealDensity}, {"thickness", p.thickness},
+                              {"stretch", p.stretch}, {"shear", p.shear}, {"bending", p.bending}}},
                 {"cloth", MFnDependencyNode(nodes.cloth).name().asUTF8()},
                 {"vertices", s.vertices},
                 {"triangles", job.triangles.size() / 3},
@@ -104,6 +108,7 @@ Json contacts(const LayerStart& start, const Garment& a, const Garment& b)
                             {"collider", MFnDependencyNode(node).name().asUTF8()},
                             {"source", MFnDagNode(shape).fullPathName().asUTF8()},
                             {"radiusMm", 1000 * c.radius},
+                            {"friction", (j ? b : a).job.spec.physics->colliders[i].friction},
                             {"clothFace", gap.firstFace},
                             {"colliderFace", gap.secondFace},
                             {"clothCorners", corners((j ? b : a).job.triangles, gap.firstFace)},
@@ -160,17 +165,25 @@ class Inspect final : public MPxCommand
             Json report = {
                 {"members", Json::array({a.info, b.info})},
                 {"gapMm", 1000 * start.layers.closest.distance},
-                {"requiredMm", 1000 * p.thickness},
+                {"requiredMm", 500 * (p.thickness + b.job.spec.physics->thickness)},
                 {"firstFace", start.layers.closest.firstFace},
                 {"secondFace", start.layers.closest.secondFace},
                 {"layersClear", start.layers.clear()},
                 {"layerLimitMm", 1000 * start.layers.required},
+                {"layerPrecisionMm", 1000 * (start.layers.required - .5 * (p.thickness + b.job.spec.physics->thickness))},
                 {"layerMarginMm", 1000 * (start.layers.closest.distance - start.layers.required)},
                 {"contacts", contacts(start, a, b)},
+                {"fabricFriction", defaultFriction},
+                {"velocityTolerance", p.convergence()},
                 {"clear", start.clear()},
                 {"substeps", p.substeps},
                 {"colliders", p.colliders.size()},
                 {"preconditioner", p.preconditioner == Preconditioner::mas ? "mas" : "diagonal"}};
+            Json checks = Json::array();
+            for (std::size_t i = 0; i < a.colliders.size(); ++i)
+                checks.push_back(colliderStartRow(a.colliders[i], p.colliders[i],
+                                                  a.job.colliderTriangles[i], start.colliderSelf.at(i)));
+            report["colliderSelf"] = std::move(checks);
             if(p.velocityPrediction) report["velocityPrediction"] = true;
             setResult(utf8(report.dump()));
             return MS::kSuccess;

@@ -94,6 +94,19 @@ def checks(root, log):
     edit(panel.friction, "0.49")
     assert panel.note.isVisible() and float(panel.friction.text()) == 0.58
     cmds.setAttr(a+".friction", lock=False)
+    from pyrrha_physics import solver_options
+    assert not panel.pair.isChecked() and not panel.pair_value.isEnabled()
+    panel.pair.click()
+    yield 400
+    assert panel.pair_value.isEnabled() and float(panel.pair_value.text()) == .58
+    edit(panel.pair_value, "0")
+    yield 400
+    link = solver_options.find(cloth, a)
+    assert link and cmds.getAttr(link+".pairFriction") == 0
+    assert cmds.getAttr(a+".friction") == .58 and not solver_options.find(cloth,b)
+    panel.pair.click()
+    yield 490
+    assert not solver_options.find(cloth,a) and not panel.pair_value.isEnabled()
     a = cmds.rename(a, "movingTray")
     yield 500
     assert panel.node == a
@@ -111,6 +124,7 @@ def checks(root, log):
     forces.startup.activated[int].emit(2)
     yield 490
     assert cmds.getAttr(cloth+".initialization") == 2 and forces.start_note.isVisible()
+    assert not forces.extended.isEnabled()
     cmds.undo()
     yield 490
     assert forces.startup.currentData() == 0 and not forces.start_note.isVisible()
@@ -122,6 +136,30 @@ def checks(root, log):
     yield 490
     assert cmds.getAttr(cloth+".initialization") == 0
     assert forces.method.currentData() == 0
+    assert not forces.strict.isChecked()
+    assert forces.extended.isEnabled() and not forces.extended.isChecked()
+    forces.extended.click()
+    yield 490
+    assert cmds.getAttr(solver+".extendNewtonLimit") and not cmds.getAttr(solver+".strictConvergence")
+    view.check_button.click()
+    assert "320" in view.check_label.text(), view.check_label.text()
+    assert view.grab().save(str(root/"28-extended.png"))
+    cmds.undo()
+    yield 490
+    assert not forces.extended.isChecked() and not cmds.getAttr(solver+".extendNewtonLimit")
+    forces.preset.click()
+    yield 490
+    assert forces.method.currentData() == 1 and forces.prediction.currentData() == 1 and forces.strict.isChecked()
+    view.check_button.click()
+    assert "严格收敛" in view.check_label.text()
+    assert forces.strict_note.isVisible() and "自由端" in forces.strict_note.text()
+    assert not forces.extended.isEnabled()
+    assert view.grab().save(str(root/"28-strict.png"))
+    cmds.undo()
+    yield 490
+    assert forces.method.currentData() == 0 and forces.prediction.currentData() == 2
+    assert not forces.strict.isChecked() and not forces.strict_note.isVisible()
+    assert forces.extended.isEnabled()
     forces.method.setCurrentIndex(1)
     forces.method.activated[int].emit(1)
     assert cmds.getAttr(solver+".femPreconditioner") == 1
@@ -155,7 +193,10 @@ def checks(root, log):
     cmds.redo()
     yield 500
     assert not forces.contact.isChecked() and forces.help.isVisible()
+    assert not view.record_substeps.isChecked()
+    view.record_substeps.click()
     view.check_button.click()
+    assert "MiB" in view.check_label.text(), view.check_label.text()
     assert "MAS" in view.check_label.text() and "速度预测 开" in view.check_label.text()
     assert "1 / 2" in view.check_label.text() and "-4.905" in view.check_label.text(), view.check_label.text()
     yield 280
@@ -178,6 +219,7 @@ def checks(root, log):
     versions.mount.click()
     yield 470
     assert cmds.getAttr(only("pyrCache") + ".outStatus") == "cache"
+    assert len(cmds.getAttr(only("pyrCache") + ".boundSubstepHash")) == 64
 
     def compare(expected):
         versions.check.click()
@@ -189,11 +231,26 @@ def checks(root, log):
         assert expected in versions.items.item(0).text(), versions.items.item(0).text()
 
     yield from compare("已核对")
+    assert versions.advice.isVisible() and "输入一致" in versions.advice.text()
+    versions.timing.click()
+    yield 200
+    metrics = versions.timing_dialog
+    assert metrics and metrics.isVisible() and metrics.data["frames"] == 8, versions.info.text()
+    assert metrics.grab().save(str(root/"28-timing.png"))
+    original_time = cmds.currentTime(q=True)
+    metrics.step.click()
+    assert abs(cmds.currentTime(q=True)-metrics.step_time) < .001
+    assert metrics.peak and metrics.peak.isVisible()
+    metrics.peak.click()
+    assert abs(cmds.currentTime(q=True)-metrics.peak_time) < .001
+    metrics.close()
+    cmds.currentTime(original_time)
     assert "MAS" in versions.items.item(0).text()
     assert "速度预测" in versions.items.item(0).text()
     cmds.setAttr(solver+".velocityPrediction",0)
     yield 460
     yield from compare("已过期")
+    assert "解算设置" in versions.advice.text()
     cmds.setAttr(solver+".velocityPrediction",1)
     yield 460
     yield from compare("已核对")

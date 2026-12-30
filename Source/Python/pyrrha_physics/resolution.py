@@ -3,7 +3,7 @@ import json
 from maya import cmds
 from maya.api import OpenMaya as om
 
-from . import scene
+from . import collider_check, scene
 from .locate import handle, node_name
 from .i18n import tr
 
@@ -16,6 +16,7 @@ def inspect(faces=False):
     result = cmds.pyrValidate(physics=True, resolution=True, cloth=cloth, **options)
     info = scene.validation_info(result[:-1])
     info.update(json.loads(result[-1]))
+    collider_check.validate(info.get("colliderSelf"))
     return info
 
 
@@ -68,3 +69,27 @@ class Location:
         components.addElements(info["faces"])
         om.MGlobal.selectCommand(om.MSelectionList().add((path, data)), om.MGlobal.kReplaceList)
         return info
+
+
+class ProxyLocation:
+    def __init__(self, info, item):
+        self.cloth = handle(info["cloth"])
+        self.body = handle(item["collider"])
+        self.shape = handle(item["source"])
+        self.start = info["start"]
+        self.item = item
+
+    def check(self):
+        if (not node_name(self.cloth) or node_name(self.cloth) != scene.current()
+                or node_name(self.body) != self.item["collider"] or node_name(self.shape) != self.item["source"]):
+            raise RuntimeError(tr("衣件或碰撞体已变化，请重新检查。"))
+        info = inspect()
+        if info["start"] != self.start or self.item not in info["colliderSelf"]:
+            raise RuntimeError(tr("检查结果已变化，请重新检查。"))
+
+    def select(self):
+        self.check()
+        if cmds.currentTime(q=True) != self.start:
+            cmds.currentTime(self.start)
+        self.check()
+        collider_check.select(self.item, self.start)

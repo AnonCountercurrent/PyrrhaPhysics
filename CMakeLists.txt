@@ -29,6 +29,9 @@ add_library(PyrrhaCore STATIC Source/CPP/PyrrhaCore/version.cpp
     Source/CPP/PyrrhaCore/bake_job.cpp
     Source/CPP/PyrrhaCore/brush.cpp
     Source/CPP/PyrrhaCore/clearance.cpp
+    Source/CPP/PyrrhaCore/reach.cpp
+    Source/CPP/PyrrhaCore/grip_contact.cpp
+    Source/CPP/PyrrhaCore/display_check.cpp
     Source/CPP/PyrrhaCore/sag_support.cpp
     Source/CPP/PyrrhaCore/sweep.cpp
     Source/CPP/PyrrhaCore/substep.cpp
@@ -37,9 +40,11 @@ add_library(PyrrhaCore STATIC Source/CPP/PyrrhaCore/version.cpp
     Source/CPP/PyrrhaCore/wrap_codec.cpp
     Source/CPP/PyrrhaCore/layers.cpp
     Source/CPP/PyrrhaCore/layer_output.cpp
+    Source/CPP/PyrrhaCore/layer_probe.cpp
     Source/CPP/PyrrhaCore/layer_request.cpp
     Source/CPP/PyrrhaCore/motion.cpp
     Source/CPP/PyrrhaCore/contact_cache.cpp
+    Source/CPP/PyrrhaCore/substep_cache.cpp
     Source/CPP/PyrrhaCore/contact_failure.cpp
     Source/CPP/PyrrhaCore/contact_section.cpp
     Source/CPP/PyrrhaCore/contact_gap.cpp
@@ -47,6 +52,7 @@ add_library(PyrrhaCore STATIC Source/CPP/PyrrhaCore/version.cpp
     Source/CPP/PyrrhaCore/sequence.cpp
     Source/CPP/PyrrhaCore/stability.cpp
     Source/CPP/PyrrhaCore/stitch.cpp
+    Source/CPP/PyrrhaCore/input_change.cpp
     Source/CPP/PyrrhaCore/job.cpp)
 target_compile_options(PyrrhaCore PRIVATE /utf-8 /bigobj)
 target_compile_definitions(PyrrhaCore PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)

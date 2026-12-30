@@ -48,7 +48,7 @@ def profiles(keys, spacing):
             yield tuple(x+(y-x)*i/steps for x,y in zip(a,b))
 
 
-def shell(name, keys, count, spacing, jersey=False, segments=1, reverse_base=False, minimum_mm=0):
+def shell(name, keys, count, spacing, jersey=False, segments=1, reverse_base=False, minimum_mm=0, selected_faces=None):
     rings = list(profiles(keys, spacing))
     vertices = {}
     coords, uv_ids = {}, []
@@ -97,7 +97,10 @@ def shell(name, keys, count, spacing, jersey=False, segments=1, reverse_base=Fal
     uv_faces = [uv_ids[i:i+3] for i in range(0,len(uv_ids),3)]
     if minimum_mm:
         from graded import refine_pair
-        mesh,uvs = refine_pair(base,triangles,len(coords),uv_faces,segments,minimum_mm/10)
+        mesh,uvs = refine_pair(base,triangles,len(coords),uv_faces,segments,minimum_mm/10,selected_faces)
+        mesh.uv = uvs
+    elif selected_faces is not None:
+        raise ValueError("Selected splits require a minimum triangle altitude")
     else:
         mesh = Refinement(len(vertices), triangles, segments)
         uvs = Refinement(len(coords),uv_faces,segments)
@@ -163,13 +166,15 @@ def control():
     return palm, marker, other
 
 
-def build(count=36, spacing=3.2, end=120, palm_collision=True, substeps=6, segments=1, minimum_mm=0):
+def build(count=36, spacing=3.2, end=120, palm_collision=True, substeps=6, segments=1, minimum_mm=0,
+          selected_faces=None):
     cmds.file(new=True, force=True)
     cmds.currentUnit(linear="cm", time="ntsc")
     cmds.playbackOptions(minTime=0, maxTime=end, animationStartTime=0, animationEndTime=end)
     cmds.currentTime(0)
     body, body_pts, torso, _ = shell("Body", TORSO, 24, 6)
-    shirt, points, mesh, ids = shell("Jersey", JERSEY, count, spacing, True, segments, minimum_mm=minimum_mm)
+    shirt, points, mesh, ids = shell("Jersey", JERSEY, count, spacing, True, segments,
+                                    minimum_mm=minimum_mm, selected_faces=selected_faces)
     shade(body, "Mannequin", (0.51,0.34,0.24))
     shade(shirt, "Jersey_Surface", (0.023,0.27,0.32))
     cmds.select(clear=True)

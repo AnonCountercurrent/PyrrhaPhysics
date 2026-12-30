@@ -14,8 +14,8 @@ Contacts::Contacts(const Job& input, const physics::Sheet& sheet, const fs::path
     const auto& p = *input.spec.physics;
     if(p.initialization != Initialization::rest && p.selfContact)
     {
-        garment.emplace(SurfaceView{cloth.rest, cloth.triangles});
-        garment->selfClearance(p.thickness,0).requireClear();
+        garment.emplace(SurfaceView{cloth.rest, cloth.triangles}, *job.spec.physics);
+        garment->requireSelfClear();
         if(cancel) cancel();
     }
     if(!job.spec.hasMotion()) return;
@@ -49,7 +49,7 @@ void Contacts::prepare(const Checkpoint& cancel)
     offsets.push_back(0);
     for(const auto& c : specs) offsets.push_back(offsets.back() + 3ull*c.vertices);
     entries.resize(specs.size());
-    if(!garment) garment.emplace(SurfaceView{cloth.rest, cloth.triangles});
+    if(!garment) garment.emplace(SurfaceView{cloth.rest, cloth.triangles}, *job.spec.physics);
     colliders.reserve(specs.size());
     std::vector<bool> moves(specs.size());
     std::vector<Positions> previous(specs.size());
@@ -67,9 +67,11 @@ void Contacts::prepare(const Checkpoint& cancel)
                 mesh.radius = specs[j].radius;
                 entries[j].strength = specs[j].strength;
                 entries[j].friction = specs[j].friction;
+                entries[j].secondFriction = specs[j].secondFriction;
                 entries[j].selfContact = specs[j].selfContact;
                 colliders.emplace_back(SurfaceView{aim, mesh.triangles});
-                const auto start = initialContact(*garment, colliders.back(), cloth.radius, mesh.radius);
+                colliderSelfCheck(colliders.back(), specs[j]).requireClear(location(j, 0));
+                const auto start = garment->minimumMargin(colliders.back(), mesh.radius);
                 if(!start.clear())
                     throw std::runtime_error(location(j, 0) + "initial overlap on cloth face " +
                         std::to_string(start.closest.firstFace) + ", collider face " +
@@ -81,8 +83,7 @@ void Contacts::prepare(const Checkpoint& cancel)
                 std::optional<PinClearance> hit;
                 try
                 {
-                    hit = sweptPinConflict(cloth.rest, cloth.fixed, previous[j],
-                                           {aim, mesh.triangles}, cloth.radius + mesh.radius);
+                    hit = garment->pinConflict(cloth.rest, previous[j], {aim, mesh.triangles}, mesh.radius);
                 }
                 catch(const std::exception& e) { throw std::runtime_error(location(j, step) + e.what()); }
                 if(hit)
@@ -113,21 +114,22 @@ void Contacts::verify(int step, const Positions& fabric, const std::vector<Conta
     for(std::size_t i = 0; i < entries.size(); ++i)
     {
         const auto& body = bodies[i];
-        const double gap = cloth.radius + entries[i].mesh.radius;
+        const double radius = entries[i].mesh.radius;
         const auto drift = trackingError(body.observed, body.target);
         auto& collider = colliders[i];
         collider.refit(body.observed);
-        const auto proxy = garment->distanceTo(collider);
+        const auto proxy = garment->minimumMargin(collider, radius);
         auto visible = proxy;
         if(drift.distance != 0)
         {
             collider.refit(body.target);
-            visible = garment->distanceTo(collider);
+            visible = garment->minimumMargin(collider, radius);
         }
         csv << step << ',' << i << ',' << drift.distance << ',' << drift.vertex << ','
-            << proxy.distance-gap << ',' << visible.distance-gap << ',' << visible.firstFace << ','
-            << visible.secondFace << ',' << proxy.secondFace << std::endl;
-        const ContactMeasurement measurement{drift, visible, proxy, gap};
+            << proxy.closest.distance-proxy.required << ',' << visible.closest.distance-visible.required << ','
+            << visible.closest.firstFace << ',' << visible.closest.secondFace << ',' << proxy.closest.secondFace
+            << std::endl;
+        const ContactMeasurement measurement{drift, visible.closest, proxy.closest, visible.required, proxy.required};
         if(measurement.failed())
         {
             auto message = contactError(job, step, i, measurement);

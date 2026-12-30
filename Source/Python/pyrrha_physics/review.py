@@ -24,11 +24,19 @@ def status():
     return cmds.pyrContactContext(CONTEXT, query=True, status=True)
 
 
-def name_for(identity):
+def collider_for(identity):
     matches = cmds.ls(identity, type="pyrCollider", long=True) or []
     if len(matches) == 1 and cmds.ls(matches[0], uuid=True)[0] == identity:
         return matches[0]
+    return None
+
+
+def recorded_label(identity):
     return tr("已录制 · ") + identity[:8]
+
+
+def name_for(identity):
+    return collider_for(identity) or recorded_label(identity)
 
 
 class ContactReview(QtWidgets.QWidget):

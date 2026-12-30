@@ -18,7 +18,7 @@ struct WrapNode final : MPxNode
     inline static MObject sourceTopology, targetTopology, records, checksum, weights;
     inline static MObject bindFrame, distance, ambiguity, direction, method, enabled, envelope;
     inline static MObject contactMode, bodyList, bodyMesh, bodyMatrix, clearance, limit;
-    inline static MObject output, status, contactState, contactReport;
+    inline static MObject output, rawOutput, revision, status, contactState, contactReport;
 
     static void* create() { return new WrapNode; }
     static MStatus initialize();
@@ -37,6 +37,7 @@ WrapBinding readWrapBinding(MObject recordData, const MString& checksum,
 WrapMesh readWrapMesh(const MObject& data, const MMatrix& matrix);
 void requireIndependentTarget(const MObject& shape);
 void* bindWrapCommand();
+void* wrapAnchorsCommand();
 MSyntax bindWrapSyntax();
 void* unbindWrapCommand();
 MSyntax unbindWrapSyntax();

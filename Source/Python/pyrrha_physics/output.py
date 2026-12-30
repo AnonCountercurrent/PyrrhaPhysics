@@ -55,7 +55,24 @@ def choices(cloth,cache):
     shapes = [(cloth,wrap_scene.display(cache),None)]
     for node in wrap_scene.bindings(cloth):
         shapes.append((node,wrap_scene.display(node),cmds.getAttr(node+".contactMode")))
+    modes = {n:mode for n, shape, mode in shapes}
+    from . import shape_hold
+    for node in sorted(cmds.ls(type="pyrShapeHold") or []):
+        try:
+            if not cmds.getAttr(node+".approval"):
+                continue
+            source = shape_hold.source_node(node)
+            if source in modes:
+                shapes.append((node,shape_hold.result(node),modes[source]))
+        except (RuntimeError, ValueError, TypeError, KeyError):
+            continue
     return tuple((node,identity(node),shape,identity(shape),mode) for node,shape,mode in shapes)
+
+
+def caption(node,mode):
+    if cmds.objExists(node) and cmds.nodeType(node)=="pyrShapeHold":
+        return tr("停姿修型") + " · " + node
+    return tr("解算网格" if mode is None else "回绑")
 
 
 class Output(QtWidgets.QWidget):
@@ -103,6 +120,8 @@ class Output(QtWidgets.QWidget):
         self.go = role(button("确认输出",self.submit), "primary")
         self.go.setEnabled(False)
         self.recent = bold("")
+        self.audit = button("逐点回读最近序列…", self.verify_sequence)
+        self.audit_dialog = None
         self.open_sequence = button("序列目录",lambda:self.open(False))
         self.open_abc = button("Alembic 目录",lambda:self.open(True))
         layout = QtWidgets.QVBoxLayout(self)
@@ -130,6 +149,7 @@ class Output(QtWidgets.QWidget):
         form.addWidget(self.note)
         form.addLayout(row(self.check,self.go))
         layout.addWidget(self.recent)
+        layout.addWidget(self.audit)
         self.links = row(self.open_sequence,self.open_abc)
         self.links.setDirection(QtWidgets.QBoxLayout.TopToBottom)
         layout.addLayout(self.links)
@@ -148,9 +168,8 @@ class Output(QtWidgets.QWidget):
     def translate_controls(self):
         self.mode.setTabText(0, tr("变形序列"))
         self.mode.setTabText(1, tr("姿势烘焙"))
-        for index, (_, _, mesh, _, mode) in enumerate(self.options):
-            caption = tr("解算网格" if mode is None else "回绑")
-            self.target.setItemText(index, caption + " · " + label(mesh))
+        for index, (node, _, mesh, _, mode) in enumerate(self.options):
+            self.target.setItemText(index, caption(node,mode) + " · " + label(mesh))
         if self.uv.count():
             self.uv.setItemText(0, tr("当前 UV 集"))
         self.poses.translate_controls()
@@ -257,8 +276,7 @@ class Output(QtWidgets.QWidget):
             self.target.blockSignals(True)
             self.target.clear()
             for node,uid,mesh,_,mode in items:
-                caption = (tr("解算网格") if mode is None else tr("回绑")) + " · " + label(mesh)
-                self.target.addItem(caption,uid)
+                self.target.addItem(caption(node,mode) + " · " + label(mesh),uid)
             self.target.setCurrentIndex(max(0,self.target.findData(selected)))
             self.target.blockSignals(False)
             self.doc = None
@@ -320,6 +338,11 @@ class Output(QtWidgets.QWidget):
             lines = [
                 tr("{} → {} · {:,} 点").format(node,label(mesh),target["vertexCount"]),
                 "{} – {} · {} · {}".format(info["startFrame"],info["endFrame"],uv,self.space.currentText())]
+            pose = info["target"].get("shapeHold")
+            if pose:
+                lines.append(tr("停姿修型 · {} 点 · 逐帧复核").format(pose["active"]))
+                if not pose["comparisons"]:
+                    lines.append(tr("修型未查外部接触"))
             if info["includeBindPose"]:
                 lines.append(tr("另存第 {} 帧输入").format(info["bindFrame"]))
             if mode==0:
@@ -355,6 +378,8 @@ class Output(QtWidgets.QWidget):
         self.open_sequence.setVisible(available)
         self.open_abc.setVisible(bool(visible and out.package))
         self.recent.setVisible(available)
+        self.audit.setVisible(available)
+        self.audit.setEnabled(available and out.same_scene())
         if available:
             info = out.export.info
             label = tr("最近输出") if out.same_scene() else tr("其他场景的输出")
@@ -371,6 +396,22 @@ class Output(QtWidgets.QWidget):
             self.open_sequence.setToolTip(str(out.sequence.parent))
             self.open_abc.setToolTip(str(out.package or ""))
         self.buttons()
+
+    def verify_sequence(self):
+        from .fidelity_dialog import FidelityDialog
+        out = self.controller.delivery
+        if not (out.sequence and out.same_scene()):
+            return
+        if not self.audit_dialog:
+            self.audit_dialog = FidelityDialog(self)
+            self.audit_dialog.destroyed.connect(self.audit_closed)
+        self.audit_dialog.show()
+        self.audit_dialog.raise_()
+        info = out.export.info
+        self.audit_dialog.verify(out.sequence,(info["startFrame"],info["endFrame"]))
+
+    def audit_closed(self):
+        self.audit_dialog = None
 
     def open(self,abc):
         out = self.controller.delivery

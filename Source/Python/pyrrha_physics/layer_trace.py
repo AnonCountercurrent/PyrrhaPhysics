@@ -4,6 +4,7 @@ import math
 from typing import NamedTuple
 
 from .layer_result import require, _direct
+from .subframes import frame_at
 
 
 class Point(NamedTuple):
@@ -88,7 +89,7 @@ class Trace:
         self.series = (self.samples or self.frames).series
 
     def frame(self, point):
-        return self.start + point.step / self.substeps
+        return frame_at(self.start, point.step, self.substeps)
 
     def validate(self):
         root = self.record.group.parent

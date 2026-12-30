@@ -11,7 +11,7 @@ struct Solver final : MPxNode
     inline static const MTypeId id{0x0007a510};
     inline static constexpr auto name = "pyrSolver";
     enum Prediction : short { Off = 0, On = 1, Automatic = 2 };
-    inline static MObject start, end, substeps, gravity, preconditioner, velocityPrediction;
+    inline static MObject start, end, substeps, gravity, preconditioner, velocityPrediction, strictConvergence, extendNewtonLimit;
     static void* create() { return new Solver; }
     static MStatus initialize();
 };
@@ -21,6 +21,7 @@ struct Cloth final : MPxNode
     inline static const MTypeId id{0x0007a511};
     inline static constexpr auto name = "pyrCloth";
     inline static MObject solver, input, matrix, material, requiresMaterial;
+    inline static MObject contactPairs, pairCollider, pairFriction;
     inline static MObject followStrength, followWeights, followTopology, selfContact, initialization;
     inline static MObject restFrame, restTopology, fixed, noFixed, density, thickness, stretch, shear, bending;
     static void* create() { return new Cloth; }
@@ -33,8 +34,8 @@ struct Constraint final : MPxNode
     inline static constexpr auto name = "pyrConstraint";
     inline static MObject cloth, ownerId, kind, bindFrame, topology, weights, strength, muteStrength;
     inline static MObject target, targetId, targetMesh, bindInverse, bindPositions;
-    inline static MObject surfaceRecords, surfaceChecksum, slideRadius, surfaceOffset;
-    enum Kind : short { Pin, Attach, Grab, Goal, Surface };
+    inline static MObject surfaceRecords, surfaceChecksum, slideRadius, surfaceOffset, grabStiffness;
+    enum Kind : short { Pin, Attach, Grab, Goal, Surface, Hold };
     static void* create() { return new Constraint; }
     static MStatus initialize();
 };
@@ -73,7 +74,8 @@ struct Cache final : MPxNode
 {
     inline static const MTypeId id{0x0007a512};
     inline static constexpr auto name = "pyrCache";
-    inline static MObject cloth, resultShape, input, time, inverse, path, identity, checksum, group, enabled, output, status;
+    inline static MObject cloth, resultShape, input, time, inverse, path, identity, checksum, substepsHash, group, enabled;
+    inline static MObject blendSubsteps, output, status, sampleFrame, sampleRate, nextFrame, sampleWeight;
     static void* create() { return new Cache; }
     static MStatus initialize();
     MStatus compute(const MPlug& plug, MDataBlock& data) override;

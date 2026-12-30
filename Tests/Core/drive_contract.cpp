@@ -116,6 +116,53 @@ void capture(const fs::path& root, bool contact)
     targets.targets[0] = std::numeric_limits<float>::infinity();
     reject([&] { partial.appendDrives(targets); });
     reject([&] { partial.finish(); });
+    p.drives.front().grabStiffness = 2;
+    reject([&] { spec.validate(); }); // No scaled energies in schema 4.
+    p.drives.front().grabStiffness = 1;
+    if(!contact)
+    {
+        p.extendNewtonLimit = true;
+        reject([&] { spec.validate(); }); // Not a legacy setting.
+        p.extendNewtonLimit = false;
+        p.legacy = false;
+        expect(p.maximumIterations() == 100);
+        p.strictConvergence = true;
+        expect(p.maximumIterations() == 320);
+        p.strictConvergence = false;
+        const auto ordinary = make(map);
+        p.extendNewtonLimit = true;
+        expect(p.maximumIterations() == 320 && p.convergence() == velocityTolerance);
+        const auto extended = make(map);
+        expect(extended != ordinary);
+        p.strictConvergence = true;
+        reject([&] { spec.validate(); });
+        p.extendNewtonLimit = false;
+        expect(make(map) != extended);
+        p.strictConvergence = false;
+        expect(make(map) == ordinary);
+        p.drives[1].grabStiffness = 2;
+        reject([&] { spec.validate(); }); // Attach cannot silently change stiffness.
+        p.drives[1].grabStiffness = 1;
+        p.drives[0].grabStiffness = 4.00001;
+        reject([&] { spec.validate(); });
+        p.drives[0].grabStiffness = .1;
+        reject([&] { spec.validate(); });
+        p.drives[0].grabStiffness = 2.5;
+        const auto regular = spec.jobId;
+        spec.jobId = "scaled";
+        Capture scaled(root / spec.jobId, spec, sheet.triangles, surfaces, map);
+        const auto result = fill(scaled, false, false);
+        expect(result.inputHash != ordinary && result.inputHash == make(map));
+        const auto restored = loadJob(result.directory / "job.json");
+        expect(restored.spec.physics->drives[0].grabStiffness == 2.5);
+        DriveField check(49);
+        accumulateGoals(restored, sample(18), check);
+        expect(check[0].influence == 2.5 && check[48].influence == 1);
+        p.drives[0].grabStiffness = 1;
+        expect(make(map) == ordinary);
+        spec.jobId = regular;
+        p.legacy = true;
+    }
     p.drives.front().slideRadius = 0.01;
     reject([&] { spec.validate(); });
     p.drives.front().kind = "surface";
@@ -150,8 +197,68 @@ void capture(const fs::path& root, bool contact)
     x[1] += .003;
     delta = first.correction(x);
     expect(std::abs(delta[0]+.005) < 1.e-12 && std::abs(delta[1]+.003) < 1.e-12);
+    p.drives.front().kind = "hold";
+    reject([&] { spec.validate(); }); // disk radius is invalid on a half-space
+    p.drives.front().slideRadius = 0;
+    p.legacy = true;
+    reject([&] { spec.validate(); });
+    p.legacy = false;
+    spec.validate();
+    mixed.spec = spec;
+    field.reset(49);
+    accumulateGoals(mixed,disk,field);
+    expect(field.slides.size() == 28 && field.slides.front().oneSided);
+    expect(field.slides.front().correction(x) == std::array<double,3>{});
+    field.ignoreFixed({0,28});
+    expect(field.slides.front().influence == 0 && field[28].influence == 0);
     std::swap(p.drives[0], p.drives[1]);
     reject([&] { spec.validate(); });
+}
+
+void holdFixture(const fs::path& root, const std::string& name)
+{
+    const auto sheet = panel(7, 7, .02, 0, 0, .3);
+    Spec spec;
+    spec.jobId = name;
+    spec.clothId = "cloth";
+    spec.backend = "uipc.cuda";
+    spec.vertices = 49;
+    spec.start = 0;
+    spec.end = 23;
+    spec.fps = 30;
+    auto& p = spec.physics.emplace();
+    p.restFrame = 0;
+    p.substeps = 4;
+    p.drives = {{"floor", "hold", 0, 49}};
+    DriveMap map;
+    for(unsigned i=0; i<49; ++i)
+    {
+        map.vertices.push_back(i);
+        map.weights.push_back(1.f);
+    }
+    Capture take(root / name, spec, sheet.triangles, {}, map);
+    for(int i=0; i<93; ++i)
+    {
+        if(i%4 == 0) take.append(sheet.rest);
+        DriveSample frame{{1.f},sheet.rest};
+        for(unsigned j=0; j<49; ++j)
+        {
+            if(name=="side")
+                frame.normals.insert(frame.normals.end(),{1.f,0.f,0.f});
+            else
+                frame.normals.insert(frame.normals.end(),{0.f,name=="ceiling" ? -1.f : 1.f,0.f});
+            if(name=="slideAway")
+            {
+                frame.targets[3*j] += .12f * ramp(i,8,20);
+                frame.targets[3*j+1] -= .2f * ramp(i,40,44);
+            }
+            if(name=="lift") frame.targets[3*j+1] += .06f * ramp(i,16,40);
+            if(name=="side") frame.targets[3*j] += .04f * ramp(i,8,24);
+        }
+        take.appendDrives(frame);
+    }
+    const auto output = take.finish();
+    expect(loadJob(output.directory/"job.json").inputHash==output.inputHash);
 }
 }
 
@@ -165,6 +272,7 @@ int wmain(int argc, wchar_t** argv)
         {
             capture(argv[2], false);
             capture(argv[2], true);
+            for(auto name : {"slideAway","lift","side","ceiling"}) holdFixture(argv[2],name);
         }
         else if(option == L"read") pyrrha::loadJob(argv[2]);
         else if(option == L"verify")

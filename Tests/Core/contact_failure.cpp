@@ -3,6 +3,7 @@
 #include "solve.h"
 #include "../Physics/support.h"
 #include <pyrrha/contact_failure.h>
+#include <cmath>
 #include <iostream>
 #include <stdexcept>
 
@@ -14,7 +15,8 @@ Runtime simulate(const fs::path&, const fs::path& workspace, const Sheet& sheet,
                  const OnStep& onStep, const Checkpoint&, const std::vector<Body>& bodies,
                  const Drive& drive, const Environment&)
 {
-    const bool fail = workspace.parent_path().filename() == "early";
+    const auto run = workspace.parent_path().filename();
+    const bool fail = run == "early";
     auto xyz = sheet.rest;
     std::vector<ContactFrame> frames(1);
     DriveField goals;
@@ -26,8 +28,9 @@ Runtime simulate(const fs::path&, const fs::path& workspace, const Sheet& sheet,
         auto& frame = frames.front();
         frame.observed = frame.target = bodies.at(0).target(i);
         if(fail && i == 2) frame.observed[1] += .001f;
-        if(fail && i == 3) throw std::runtime_error("Later engine failure");
-        onStep({i,1,0.01,frames,goals},xyz);
+        if((fail || run == "layer-first") && i == 3) throw std::runtime_error("Later engine failure");
+        onStep({i,1,.01*i,frames,goals},xyz);
+        if(run == "short" && i == 2) return {};
     }
     return {};
 }
@@ -94,7 +97,7 @@ Job capture(const fs::path& directory, bool gap)
     return loadJob(directory / "job.json");
 }
 
-void overlappingChecks(const fs::path& path, bool fail)
+void overlappingChecks(const fs::path& path, bool fail, bool layers = false)
 {
     const auto cloth = test_support::panel(64,64,.01,0,0,.05);
     const auto floor = test_support::panel(2,2,1,0,0,0);
@@ -119,15 +122,33 @@ void overlappingChecks(const fs::path& path, bool fail)
     }
     auto job = capture.finish();
     unsigned frames = 0;
+    std::vector<int> checked;
+    backend::Intermediate between;
+    if(layers)
+        between = [&](int step, const Positions& xyz, const std::vector<ContactFrame>& bodies) {
+            expect(xyz.at(0) == .0001f*step && bodies.at(0).target.at(1) == -.001f*step);
+            checked.push_back(step);
+            if(step == 2 && path.filename() == "layer-first") throw std::runtime_error("First gap");
+        };
     try
     {
-        backend::solve(job,{},path,backend::settings(job),
-                       [&](const Positions&,const std::vector<ContactFrame>&) { ++frames; },{});
-        expect(!fail && frames == 3);
+        const auto timing = backend::solve(job,{},path,backend::settings(job),
+                       [&](const Positions&,const std::vector<ContactFrame>&) { ++frames; },{},between);
+        expect(!fail && frames == 3 && timing.overlapSteps == 4);
+        expect(timing.slowestStep == 6 && timing.slowestFrame == 3);
+        expect(std::abs(timing.frameP95-.1455) < 1e-10 && std::abs(timing.framePeak-.15) < 1e-10);
+        if(layers) expect(checked == std::vector<int>{1,2,4,5});
     }
     catch(const std::runtime_error& e)
     {
         if(!fail) throw;
+        if(layers)
+        {
+            expect(checked == std::vector<int>{1,2} && frames == 1);
+            const auto expected = path.filename() == "short" ? "Incomplete simulation steps" : "First gap";
+            expect(std::string(e.what()) == expected);
+            return;
+        }
         expect(frames == 1 && std::string(e.what()).find("Collider floor, step 2 ") == 0);
         writeStatus(path,"failed",frames,spec.frames(),e.what());
         auto failure = readContactFailure(path/"job.json");
@@ -217,6 +238,9 @@ try
     expect(argc == 2);
     overlappingChecks(fs::path(argv[1]) / "overlap",false);
     overlappingChecks(fs::path(argv[1]) / "early",true);
+    overlappingChecks(fs::path(argv[1]) / "layer-steps",false,true);
+    overlappingChecks(fs::path(argv[1]) / "layer-first",true,true);
+    overlappingChecks(fs::path(argv[1]) / "short",true,true);
     ContactMeasurement boundary{
         {contactTrackingLimit, 0}, {.001 - contactTolerance, 0, 0}, {.001, 0, 0}, .001};
     expect(!boundary.failed());

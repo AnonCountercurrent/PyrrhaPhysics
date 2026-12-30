@@ -5,6 +5,7 @@ from PySide2 import QtCore, QtGui, QtWidgets
 
 from . import diagnostics, failure, gap
 from .gap_plot import COLORS, TITLES, GapPlot, short
+from .i18n import tr
 from .widgets import button, combo, description, row
 
 Qt = QtCore.Qt
@@ -239,9 +240,12 @@ class GapDialog(QtWidgets.QDialog):
         self.status.setText(guidance(data))
         first = self.report["colliders"][self.active_pair[0]]
         second = self.report["colliders"][self.active_pair[1]]
-        self.summary.setText("布厚 {:.3f} mm  ·  两侧半径 {:.3f} / {:.3f} mm  ·  自碰{}  ·  每段容差 {:.3f} mm".format(
-            self.report["thicknessMm"],first["radiusMm"],second["radiusMm"],
-            "开启" if data["selfContact"] else "关闭",self.report["toleranceMm"]))
+        thickness = "{:.3f}".format(self.report["thicknessMm"])
+        if "secondThicknessMm" in self.report:
+            thickness += " / {:.3f}".format(self.report["secondThicknessMm"])
+        self.summary.setText(tr("布厚 {} mm · 两侧半径 {:.3f} / {:.3f} mm · 自碰{} · 每段容差 {:.3f} mm").format(
+            thickness, first["radiusMm"], second["radiusMm"],
+            tr("开") if data["selfContact"] else tr("关"), self.report["toleranceMm"]))
         for mode in gap.MODES:
             line = data[mode]
             depth = [0.] + [h["distanceMm"] for h in line["hits"]] + [line["spanMm"]]

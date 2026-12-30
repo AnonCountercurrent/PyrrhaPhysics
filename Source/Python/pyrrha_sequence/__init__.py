@@ -89,6 +89,18 @@ def _validate(meta):
              source["currentInput"] == "uncompared", "Unknown source result")
     _require(all(_hex(source[k]) for k in ("inputHash", "topologyHash", "outputHash")),
              "Invalid source fingerprint")
+    if "shapeHold" in target:
+        pose = target["shapeHold"]
+        _require(pose["resultId"] == target["resultId"] != pose["sourceResultId"] and
+                 pose["parentId"] == target["parentId"] and pose["mode"] in ("shape", "delta") and
+                 all(isinstance(pose[k], str) and pose[k] for k in
+                     ("nodeId", "referenceId", "sourceParentId", "sourceResultId")) and
+                 _hex(pose["reviewHash"]) and _hex(pose["shapeHash"]), "Invalid pose source")
+        _require(all(type(pose[k]) is int for k in
+                     ("active", "pickFrame", "keepFrame", "fullFrame", "comparisons")) and
+                 0 < pose["active"] <= meta["mesh"]["vertexCount"] and pose["keepFrame"] < pose["fullFrame"] and
+                 0 <= pose["comparisons"] <= 32 and _finite(pose["gapMm"]) and pose["gapMm"] >= 0,
+                 "Invalid pose review")
     wrapped = target["kind"] == "wrap"
     _require(wrapped or target["kind"] == "simulation", "Invalid target")
     for identity in (target["parentId"], target["resultId"], target["inputId"], source["jobId"],

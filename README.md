@@ -9,6 +9,37 @@ worker, verifies results and plays back project-relative caches. The
 diagnostic backend applies a known positional offset for validation.
 Both default builds work without CUDA or a physics library.
 
+## Inspect and refine a shot
+
+- In **Simulation**, check each collider's self-contact and the starting
+  gaps. [Solve a pair](Docs/Layers.md) with separate materials and
+  per-garment collider friction. Use **Entry Section and Goal Scan…** to
+  check insertion, withdrawal and the space left on each side of the tip.
+  Zero friction retains normal contact.
+- In **Constraints**, use **Pull and Release…** for grip reach, weights,
+  weighted rest area and strength keys, or **Strip release…** for rest-length intervals.
+  Under **Pull and Release…**, [Grip clearance…](Docs/ShotReview.md#grip-clearance)
+  compares painted vertices with the recorded collider. Preview a tighter
+  patch by distance and side before editing the weights.
+  On a new Goal, **Capture simulation pose…** copies an editable target
+  from a mounted physical result for a new solve.
+  **Ribbon preset** under **Simulation** enables tighter convergence,
+  MAS and velocity prediction for the entire solver. Keep the old version
+  and compare the shape of the free end after release.
+- In **Wrap**, [inspect the final mesh](Docs/ShotReview.md) or a selection
+  of vertices or faces. **Viewport speckles…** shows the active camera's
+  clipping distances. Create a separate pose preview or compare UVs,
+  materials and locked points. Check the whole mesh over the affected
+  range before exporting a shaped pose. In **Output**,
+  use **Verify last sequence…** to read the samples back.
+- In **Cache**, [check the first changed input and view task timing](Docs/Timing.md).
+  **Go to Peak Iterations** jumps to the substep with the most Newton
+  iterations. A standard solve from rest allows 100 per substep. In
+  **Simulation**, select **Max 320 iterations** to raise the
+  limit at the same tolerance. **Tighter convergence** already allows 320.
+  A simulation edit needs a full solve. A display-only edit needs a new
+  display check and updated downstream output.
+
 ## Build on Windows x64
 
 Use CMake 3.21 or newer and the Visual Studio C++ desktop tools. Run these
@@ -139,6 +170,42 @@ For two garments on one solver, [check their starting separation and run
 a joint simulation](Docs/Layers.md#maya-2022) from the CUDA mode of
 **Simulation**. Attach the resulting pair in **Cache** to review both sides
 of the closest contact.
+
+To inspect cloth between frames, enable **Record substeps**
+before a CUDA solve with at least two substeps per frame. Check the
+space estimate, then mount the new **Substep playback ×N** result.
+[Playback and storage](Docs/SubstepPlayback.md) covers both single
+and joint jobs. The option is off by default.
+
+In a [display scan](Docs/ShotReview.md#inspect-the-last-visible-mesh),
+click **Match cache rates**. Keep **Interval offset** at 0% for the
+recorded grid. Scan again at 50% and 99% to inspect the midpoint and
+a time just before each next recording. By default the cloth holds its
+previous pose while animated objects can move.
+
+With multiple comparison meshes, set **Clearance for** to one mesh,
+choose **Smallest gap** or **Other face** and click **Find worst**.
+Use **Go to sample and select** to locate the corresponding face.
+Switching meshes reuses the same scan.
+
+On **Cache**, try **Blend substeps** for a mounted substep version.
+This linearly interpolates recorded positions without another solve. A
+joint version switches both garments together. Inspect contacts again.
+A straight path can cut across an obstacle. Mounting a version turns the
+option off. [Playback details](Docs/SubstepPlayback.md#between-recorded-poses)
+
+Use **Cache → Compare Caches…** to compare two results for the same
+cloth. The default reads whole frames. Turn on [Compare shared
+substeps](Docs/SubstepPlayback.md#compare-shared-substeps) to use
+the actual samples stored by both versions. For example, recordings with
+6 and 8 substeps share whole and half frames. The plot can locate the
+first threshold crossing and the worst vertex without changing mounts.
+
+Compare the whole garment first. Select the grip or support vertices
+on the mounted simulation output, click **Use selected vertices** and
+compare again to see [local peaks and threshold crossings](Docs/SubstepPlayback.md#compare-a-vertex-selection).
+Jumping to a peak preserves the set. Click **Use selected vertices**
+again to replace it or **Use whole mesh** to clear it.
 
 The scene stores a project-relative path under `cache/pyrrha/<jobId>/`.
 Keep the entire directory together when moving a project. Independent jobs
@@ -289,7 +356,16 @@ vertices on the cloth, then choose a type.
   The binding uses the target transform at the creation frame, even if
   you pick it at a different time. Each vertex keeps its own offset.
   When a valid previous cache is visible, the displayed pose supplies
-  the binding positions.
+  the binding positions. For Grab, **Grip stiffness multiplier** scales
+  just this pull from 1 to 4. Higher values can increase stretch and
+  recoil. Choose a [release mode](Docs/PhysicalJobs.md#grab-stiffness-and-release)
+  in **Pull and Release…**. Quadratic and cubic fades unload earlier.
+  **Symmetric fade (S-curve)** changes strength slowly at both ends and
+  fastest in the middle. Check recoil after the release.
+  By default, later keys can pull again. For a final release, select
+  **Stay at zero through F…**. This extends the edit to the end of the
+  solve. Check the interval before enabling replacement again. Undo
+  restores the previous keys. Solve again to see the new motion.
 - **Goal** follows an independent animated triangle mesh at matching vertex
   IDs. Select cloth vertices, create Goal, select the mesh and click **Use
   Selection**. Keep vertex IDs and ordered triangles identical. Each substep
@@ -304,10 +380,16 @@ vertices on the cloth, then choose a type.
   rings show where the soft restoring force starts. Use small radii on
   curved surfaces and add a collider separately for contact.
   [Surface attachment and sliding](Docs/PhysicalJobs.md#surface-attachment-and-sliding)
+- **Hold · One-sided support** starts at 0. Pick a rigid control with local
+  +Y pointing towards the free side. Its translation and rotation carry
+  each bound height. Sideways motion and lifting off are free. Use **Pull
+  and Release…** to ramp up through a pose and hold to the last frame.
+  Inspect the silhouette and use separate collision geometry for contact.
+  [Holding a moving hem](Docs/ShotReview.md#hold-a-moving-hem)
 - **Follow Input** drives the selected region from the animated input mesh.
   Fill the selection or the whole garment and set the strength.
 
-Use **Mute strength** on a Pin, Attach, Grab, Goal or Surface to capture every step at
+Use **Mute strength** on a Pin, Attach, Grab, Goal, Surface or Hold to capture every step at
 zero strength. The animation curve, weights, target motion and contacts stay
 intact. The dimmed field shows the stored value. Clear the checkbox to
 restore it. Recheck the input and run a new solve for each comparison.
@@ -339,8 +421,8 @@ when self-contact is enabled. **Delay** counts from the solver start,
 Negative Zip reverses the order. Set **Hold** above zero to release that
 many frames after closing. Zero keeps the seam in place. The mesh retains
 its original topology. Re-simulate after editing. For a seam between
-two garments, use **Solve Pair…** with matching materials, self-contact
-and the Standard start. See [stitch settings and command](Docs/PhysicalJobs.md#stitching).
+two garments, use **Solve Pair…** with matching bending plasticity,
+self-contact on both garments and the Standard start. See [stitch settings and command](Docs/PhysicalJobs.md#stitching).
 
 ### Show constraints during playback
 
@@ -352,6 +434,7 @@ or play the timeline without entering a paint tool.
 - Yellow marks the current Pin vertex. When it moves away from its world-space
   binding position, an orange cross marks that fixed point and a dashed
   yellow line connects it to the vertex.
+- For Hold, green lines show any height deficit along local +Y.
 - Green marks Grab and Attach. Solid green segments
   connect the displayed vertices to their current targets, including the
   binding offsets. A dashed line leads from the weighted center of these
@@ -368,10 +451,12 @@ Manager and resets when you open or create a scene.
 
 ### Inspect or update a binding
 
-Choose a Pin, Attach or Grab on **Constraints**. Use **Go to Bind Frame** to go
+Choose a Pin, Attach, Grab or Hold on **Constraints**. Use **Go to Bind Frame** to go
 to its original frame. Select input animation or mount a suitable cache,
-then click **Check Binding**. Check the source, sample frame and substeps. A
-fractional cache time holds the preceding whole frame. A cache from an
+then click **Check Binding**. Check the source, sample frame and substeps.
+By default fractional times hold the most recent recorded substep or, on an
+ordinary cache, the preceding whole frame. With blending on, check both
+source times and their mix before using the displayed pose. A cache from an
 earlier solve can still be useful if you want that specific pose.
 
 The table reports distances in millimetres from stored world positions
@@ -404,7 +489,18 @@ scene identities are valid. This leaves the previous cache mounted.
 Select a physical version in Cache and click **Solver Metrics** to read
 its optional contact and drive tables. The view lists maximum tracking
 errors, minimum clearances after subtracting contact radii, coverage
-and release times. These are discrete solver samples. A jump to a
+and release times. Compare weighted rest area and area-weighted RMS
+across mesh densities. Select the peak error or its
+paint weight and use **Select Component** to find the vertex. Older tables
+can omit the [area and weight columns](Docs/PhysicalJobs.md#drive-coverage).
+For Hold, [tangential offset and lift-off](Docs/PhysicalJobs.md#free-motion-of-a-hold)
+measure allowed motion relative to the moving target. Each positive peak
+can be located separately. Older tables can omit these measurements.
+Use **Measure range** to isolate the hold or release. A channel with both
+partial and full strength lists a separate full-strength maximum. For a
+joint version, open **Pair Clearance… → Drives by garment…** to find
+the original vertex on either garment. These are discrete solver samples.
+A jump to a
 subframe does not create a new cached frame. Treat the CSV files as
 diagnostic records independent of position-cache verification.
 New physical jobs with colliders include a [contact recording](Docs/ContactRecording.md)

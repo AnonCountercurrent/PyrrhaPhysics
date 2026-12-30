@@ -12,8 +12,13 @@ def _request(directory):
     require(path.resolve(strict=True) == directory.parent.resolve() / directory.name / path.name)
     raw = path.read_bytes()
     doc = json.loads(raw)
-    require(set(doc) == {"groupId", "schemaVersion", "members"} and doc["groupId"] == directory.name)
-    require(integer(doc["schemaVersion"], 1, 2))
+    probe = "probe" in doc
+    require(set(doc) == {"groupId", "schemaVersion", "members"} | ({"probe"} if probe else set()))
+    version = doc["schemaVersion"]
+    require(doc["groupId"] == directory.name and integer(version, 1, 4))
+    require(version == 3 or version == (2 if probe else 1))
+    if probe:
+        require(isinstance(doc["probe"], dict))
     items = doc["members"]
     require(isinstance(items, list) and len(items) == 2)
     for item in items:
@@ -89,7 +94,20 @@ class Capture:
         require(info["combinedInputHash"] == doc["inputHash"])
         require(info["combinedTopologyHash"] == doc["topologyHash"])
         require(doc["jobId"] == "simulation" and doc["physics"]["selfContact"] is True)
-        number(info["thickness"], doc["physics"]["material"]["thickness"])
+        params = doc["physics"]
+        if info["schemaVersion"] == 2:
+            require(layer_result.material(params) == jobs[0]["material"])
+            require(params["secondMaterial"] == dict(jobs[1]["material"], faceBase=jobs[1]["faceBase"],
+                                                      vertexBase=jobs[1]["vertexBase"]))
+            for src, job in zip(self.docs, jobs):
+                require(layer_result.material(src["physics"]) == job["material"])
+                require(layer_result.friction(src["physics"]) == job.get("friction", {}))
+            for body in params.get("colliders", []):
+                require(body["friction"] == jobs[0]["friction"][body["id"]])
+                require(body.get("secondFriction", body["friction"]) == jobs[1]["friction"][body["id"]])
+        else:
+            require("secondMaterial" not in params)
+            number(info["thickness"], params["material"]["thickness"])
         for item, member, source in zip(self.items, jobs, self.docs):
             require(all(member[k] == v for k, v in item.items()))
             require(member["vertexCount"] == source["vertexCount"])

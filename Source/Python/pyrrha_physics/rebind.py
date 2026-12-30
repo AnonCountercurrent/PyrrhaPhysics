@@ -33,6 +33,9 @@ def summary(data):
     if data["source"]=="input":
         return tr("输入动画 · 使用当前帧显示的输入布面")
     sample = data["sampleFrame"]
+    if "blend" in data:
+        sample = str(sample) + tr(" → {}（线性插值 {:.2%}）").format(
+            data["nextFrame"], data["blend"])
     count = data["cacheSubsteps"]
     source = tr("缓存 {} · 采样帧 {} · {}").format(data["job"][:12],sample,
                 tr("缓存 {} 子步").format(count) if count else tr("诊断缓存"))
@@ -74,6 +77,8 @@ def cells(data):
 def explanation(data):
     out = [tr("前三行比较保存的世界位置与当前布面。后两行比较有权重点的驱动目标与布面，未乘动画强度。"
            "整件布料按等权计算，其他行按顶点权重计算。")]
+    if data["kind"] == "hold":
+        out.append(tr("单向托举的后两行仅统计沿局部 +Y 需要补足的高度。"))
     if data["kind"]!="pin" and data["proposedTargets"].get("maxMm",0)>.001:
         out.append(tr("更新后目标仍有偏移。请检查绑定帧的控制器动画。若需重设目标偏移，请单独拾取目标。"))
     if data["weighted"].get("maxMm")==0 and data["changed"]:

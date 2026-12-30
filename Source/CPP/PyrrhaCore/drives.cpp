@@ -69,7 +69,7 @@ std::uint32_t Spec::slidePoints() const
 {
     std::uint64_t n = 0;
     if(physics) for(const auto& channel : physics->drives)
-        if(channel.slideRadius > 0) n += channel.points;
+        if(channel.usesNormal()) n += channel.points;
     require(n <= 10000000, "Too many sliding points");
     return static_cast<std::uint32_t>(n);
 }
@@ -225,10 +225,10 @@ void accumulateGoals(const Job& job, const DriveSample& sample, DriveField& goal
             auto& goal = goals.points.at(vertex);
             const auto& xyz = sample.targets;
             const std::array<double, 3> target{xyz.at(3*i), xyz.at(3*i+1), xyz.at(3*i+2)};
-            if(channel.slideRadius > 0)
+            if(channel.usesNormal())
                 goals.slides.push_back({vertex, map.weights.at(i) * strength, channel.slideRadius,
-                                        target, slideNormal(sample, normal++)});
-            else goal.add(map.weights.at(i), strength, target);
+                                        target, slideNormal(sample, normal++), channel.kind == "hold"});
+            else goal.add(map.weights.at(i), strength, target, channel.grabStiffness);
         }
     }
 }

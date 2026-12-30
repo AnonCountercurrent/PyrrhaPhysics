@@ -1,4 +1,5 @@
 """Session-owned deformation sampling and optional isolated Alembic readback."""
+import json
 from pathlib import Path
 import sys
 
@@ -6,7 +7,7 @@ from maya import cmds
 from PySide2 import QtCore
 
 from pyrrha_sequence.exchange import Exchange
-from . import scene, sequence, wrap_scene
+from . import scene, sequence, wrap_scene, shape_hold
 from .environment import identity
 from .locate import handle, node_name
 from .watch import InputWatch
@@ -21,6 +22,11 @@ def mayapy():
 
 
 def owner(node):
+    if node and cmds.objExists(node) and cmds.nodeType(node)=="pyrShapeHold":
+        try:
+            node = shape_hold.source_node(node)
+        except (ValueError, TypeError, KeyError, RuntimeError):
+            return None
     if node and cmds.objExists(node):
         if cmds.nodeType(node)=="pyrCloth":
             return node
@@ -35,8 +41,9 @@ class Request:
         cloth = owner(node)
         if not cloth or cloth!=scene.current():
             raise RuntimeError(tr("请先选择这件布料或它的回绑结果。"))
-        wrap = node!=cloth
-        unchecked = wrap and cmds.getAttr(node+".contactMode")==0
+        held = cmds.nodeType(node)=="pyrShapeHold"
+        source = shape_hold.source_node(node) if held else node
+        unchecked = source!=cloth and cmds.getAttr(source+".contactMode")==0
         if unchecked and not settings.get("allow_unchecked"):
             raise RuntimeError(tr("请到回绑页检查间隔，或明确允许未检查的回绑。"))
         if settings.get("allow_unchecked") and not unchecked:
@@ -53,12 +60,17 @@ class Request:
             if mesh["missingUvCorners"] and (mesh["uvCount"] or
                                               mesh["missingUvCorners"]!=mesh["cornerCount"]):
                 raise RuntimeError(tr("Alembic 需要完整的 UV 或无 UV 的网格。也可只导出序列。"))
-        self.shape = wrap_scene.display(node if wrap else scene.cache_for(cloth))
+        self.shape = wrap_scene.display(node if node!=cloth else scene.cache_for(cloth))
         if not self.shape or identity(self.shape)!=self.info["target"]["resultId"]:
             raise RuntimeError(tr("无法唯一定位结果网格，请检查回绑和缓存连接。"))
         self.watch = InputWatch()
         try:
-            self.watch.reset(dict(Input=self.shape,Driver=cloth,Target=node,Mounted=scene.cache_for(cloth)))
+            watched = dict(Input=self.shape,Driver=cloth,Target=node,Mounted=scene.cache_for(cloth))
+            if held:
+                approval = json.loads(cmds.getAttr(node+".approval"))
+                for i, name in enumerate(approval["ids"]):
+                    watched["reviewed{}".format(i)] = name
+            self.watch.reset(watched)
         except Exception:
             self.close()
             raise

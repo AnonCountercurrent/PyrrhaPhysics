@@ -9,6 +9,7 @@
 #include <maya/MMatrix.h>
 #include <maya/MPointArray.h>
 #include <maya/MPlug.h>
+#include <maya/MVector.h>
 
 namespace pyrrha::maya
 {
@@ -33,6 +34,7 @@ struct Binding
     Indices indices;
     MPointArray offsets;
     std::optional<SurfaceBinding> surface;
+    bool hold = false;
 };
 
 struct WeightSurface
@@ -54,6 +56,8 @@ MObject independentMesh(const MObject& selected);
 Positions goalPositions(const Binding& binding, const Indices& topology, unsigned count);
 void resolveSurface(Binding& binding, unsigned count);
 double driveStrength(const Binding& binding);
+MVector holdNormal(const MMatrix& matrix);
+MPoint holdProjection(const MPoint& point, const MPoint& anchor, const MVector& normal);
 MMatrix constraintTarget(DriveChannel& info, Binding& binding);
 MObject displayedPositions(const Network& n, unsigned count, const Indices& triangles);
 std::vector<Binding> readDrives(Spec& spec, const Network& n, const Indices& topology, DriveMap& map);
@@ -71,4 +75,6 @@ MSyntax pickTargetSyntax();
 void* pickTargetCommand();
 MSyntax setWeightsSyntax();
 void* setWeightsCommand();
+void* gripCommand();
+void* goalPoseSourceCommand();
 }

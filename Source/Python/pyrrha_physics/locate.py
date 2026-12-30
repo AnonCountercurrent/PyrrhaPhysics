@@ -47,8 +47,9 @@ def selected_vertices(shape, count, message):
 
 class Targets:
     """Keep object handles from this open scene. A reopened file starts a new lifetime."""
-    def __init__(self, cloth, fps):
+    def __init__(self, cloth, fps, peer=None):
         self.owner = handle(cloth)
+        self.peer = handle(peer) if peer else None
         self.project = scene.project()
         self.fps = fps
         self.refs = {"": self.owner, "follow": self.owner}
@@ -62,7 +63,13 @@ class Targets:
     def current(self):
         owner = node_name(self.owner)
         fps = om.MTime(1,om.MTime.kSeconds).asUnits(om.MTime.uiUnit())
-        return (bool(owner) and scene.current()==owner and self.project==scene.project()
+        choices = (owner,)
+        if self.peer is not None:
+            partner = node_name(self.peer)
+            if not partner:
+                return False
+            choices = (owner,partner)
+        return (bool(owner) and scene.current() in choices and self.project==scene.project()
                 and math.isclose(fps,self.fps,rel_tol=1e-6))
 
     def name(self, uid):

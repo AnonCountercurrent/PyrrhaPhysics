@@ -28,8 +28,10 @@ def file_hash(path):
 def compare(folder, reference):
     steps = table(folder/"steps.csv")
     output = folder/"poses.bin"
+    peak = max(steps, key=lambda r: int(r["iterations"]))
     info = dict(total_iterations=sum(int(r["iterations"]) for r in steps),
-                peak_iterations=max(int(r["iterations"]) for r in steps),
+                peak_iterations=int(peak["iterations"]),
+                peak_step=int(peak["step"]),
                 solve_seconds=sum(float(r["seconds"]) for r in steps),
                 sha256=file_hash(output))
     contacts = folder/"contact.csv"
@@ -104,8 +106,12 @@ def sweep(exe, sdk, capture, root, cases):
         args = case.split(",")
         if len(args)==3:
             args.append("diag")
-        if len(args) not in (4, 5) or (len(args) == 5 and args[4] not in ("predict", "cold")):
-            raise ValueError("Expected tolerances, minimum iterations, method and optional cold or predict.")
+        if len(args) not in (4, 5, 6) or (len(args) >= 5 and args[4] not in ("predict", "cold")):
+            raise ValueError("Expected tolerances, minimum iterations, method, optional mode and limit.")
+        if len(args) == 6:
+            minimum, limit = int(args[2]), int(args[5])
+            if not (1 <= limit <= 320 and 0 <= minimum <= limit):
+                raise ValueError("Select a Newton limit from 1 to 320 and at least the minimum.")
         if args[3] not in ("diag", "mas"):
             raise ValueError("Select diag or mas.")
         name = "case-{:02}".format(index)
@@ -137,7 +143,7 @@ if __name__ == "__main__":
     cli.add_argument("sdk", type=Path)
     cli.add_argument("capture", type=Path)
     cli.add_argument("output", type=Path)
-    cli.add_argument("settings", nargs="+", help="velocity_tolerance,linear_tolerance,min_iterations[,diag|mas[,cold|predict]]")
+    cli.add_argument("settings", nargs="+", help="velocity_tolerance,linear_tolerance,min_iterations[,diag|mas[,cold|predict[,max_iterations]]]")
     args = cli.parse_args()
     sweep(args.executable.resolve(),args.sdk.resolve(),args.capture.resolve(),
           args.output.resolve(),args.settings)

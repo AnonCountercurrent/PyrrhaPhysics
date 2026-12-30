@@ -1,6 +1,7 @@
 """Result discovery and explicit switching. Only the Maya command binds a result."""
 import os
 from pathlib import Path
+from time import perf_counter
 
 from maya import cmds
 from PySide2 import QtCore, QtGui, QtWidgets
@@ -41,8 +42,24 @@ class Versions(QtWidgets.QWidget):
         self.mode_row = ButtonRow(self.source, self.cache)
         self.mode_row.setSpacing(2)
         layout.addLayout(self.mode_row)
+        self.blend = QtWidgets.QCheckBox()
+        self.blend.clicked[bool].connect(self.blend_substeps)
+        self.blend.hide()
+        layout.addWidget(self.blend)
+        self.blend_note = role(QtWidgets.QLabel(), "note")
+        self.blend_note.setWordWrap(True)
+        self.blend_note.hide()
+        layout.addWidget(self.blend_note)
         layout.addWidget(self.items, 1)
         layout.addWidget(self.info)
+        self.advice = role(QtWidgets.QLabel(), "note")
+        self.advice.setWordWrap(True)
+        self.advice.setTextFormat(QtCore.Qt.PlainText)
+        self.advice.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
+        self.advice.hide()
+        layout.addWidget(self.advice)
+        self.explanation = None
+        self.checked_path = None
         self.failures = []
         self.failure_dialog = None
         self.history = QtWidgets.QPushButton("失败任务…")
@@ -76,12 +93,16 @@ class Versions(QtWidgets.QWidget):
         self.motion_dialog = None
         self.comparable = {}
         self.differences = QtWidgets.QPushButton("比较缓存版本…")
-        self.differences.setToolTip("预览当前挂载与另一版本的逐帧位移。可先在列表中选中对照版本。")
+        self.differences.setToolTip("预览两版的整帧或共同子步位移。可先在列表中选中对照版本。")
         self.differences.clicked.connect(lambda: self.inspect_differences())
         self.difference_dialog = None
         self.inspect_row = ButtonRow(self.metrics, self.motion)
         layout.addLayout(self.inspect_row)
-        layout.addWidget(self.differences)
+        self.timing = QtWidgets.QPushButton("任务耗时…")
+        self.timing.clicked.connect(self.inspect_timing)
+        self.timing_dialog = None
+        self.timing_row = ButtonRow(self.differences, self.timing)
+        layout.addLayout(self.timing_row)
         layout.addWidget(self.history)
         self.review = review.ContactReview(controller)
         layout.addWidget(self.review)
@@ -98,6 +119,12 @@ class Versions(QtWidgets.QWidget):
             self.sample.close()
             return True
         return False
+
+    def checked_inputs(self, task):
+        self.explanation = None
+        comparison = task.comparison
+        if comparison and task.physics:
+            self.explanation = comparison, comparison.describe(task.info["start"], task.substeps)
 
     def checked_layers(self, capture):
         try:
@@ -130,6 +157,20 @@ class Versions(QtWidgets.QWidget):
         self.review.sync()
         self.update_buttons()
 
+    def blend_substeps(self, enabled):
+        try:
+            target = scene.current()
+            if (not target or scene.cache_for(target) != self.cache_node or self.controller.active or
+                    cmds.getAttr(self.cache_node + ".manifestPath") != self.current):
+                raise RuntimeError(tr("当前衣件已变化或正在运行任务。"))
+            review.stop()
+            cmds.pyrBlendSubsteps(enabled, cloth=target)
+        except RuntimeError as exc:
+            self.info.setText(tr("切换失败 · 请检查子步记录，并确认所有相关衣件都在显示缓存且可编辑。"))
+            self.info.setToolTip(str(exc))
+        self.review.sync()
+        self.update_buttons()
+
     def selected(self):
         item = self.items.currentItem()
         return item.data(QtCore.Qt.UserRole) if item else None
@@ -156,13 +197,19 @@ class Versions(QtWidgets.QWidget):
         version = self.labels.get(self.current, "")
         label = tr("本件缓存") if bound else tr("缓存")
         self.cache.setText((label + " " + version).rstrip())
-        self.check.setText(tr("核对所选两件") if joint else (tr("核对当前两件") if self.current in self.joints else tr("核对输入")))
-        self.check.setEnabled((joint or self.current in self.backends) and not self.controller.active)
+        check_path = selected or self.current
+        self.check.setText(tr("核对所选两件") if joint else
+                           (tr("核对当前两件") if check_path in self.joints else
+                            (tr("核对所选输入") if selected else tr("核对输入"))))
+        self.check.setEnabled(check_path in self.backends and not self.controller.active)
+        self.advice.setVisible(bool(check_path and check_path == self.checked_path))
         self.browse.setEnabled(bool(selected))
         self.metrics.setText(tr("查看联合间距…") if joint else tr("查看解算指标"))
         self.metrics.setVisible(has_metrics)
+        self.timing.setVisible(has_metrics)
+        self.timing.setEnabled(self.controller.phase != "capture")
         # Switching to a pair changes captions without resizing the dock.
-        for actions in (self.mode_row, self.mount_row, self.inspect_row):
+        for actions in (self.mode_row, self.mount_row, self.inspect_row, self.timing_row):
             actions.fit()
         self.metrics.setEnabled(not joint or self.controller.phase != "capture")
         enabled = bool(self.cache_node and cmds.objExists(self.cache_node)
@@ -171,6 +218,15 @@ class Versions(QtWidgets.QWidget):
         self.motion.setEnabled(bool(enabled and self.current in self.backends and not self.controller.active))
         self.differences.setVisible(bool(self.current))
         self.differences.setEnabled(self.motion.isEnabled() and self.current in self.comparable)
+        recorded = bool(self.cache_node and cmds.objExists(self.cache_node)
+                        and cmds.getAttr(self.cache_node + ".boundSubstepHash"))
+        self.blend.setVisible(recorded)
+        self.blend.setChecked(recorded and cmds.getAttr(self.cache_node + ".blendSubsteps"))
+        self.blend.setEnabled((enabled or self.blend.isChecked()) and not self.controller.active)
+        self.blend.setText(tr("两件同时线性插值") if bound else tr("子步间线性插值"))
+        self.blend.setToolTip(tr("在相邻的实算位置之间线性回放，改变帧间显示和取形。重新挂载时关闭。"))
+        self.blend_note.setVisible(enabled and self.blend.isChecked())
+        self.blend_note.setText(tr("插值不求解碰撞。请检查间隔内的接触。"))
         self.source.setChecked(not enabled)
         self.cache.setChecked(enabled)
         for button in (self.source, self.cache):
@@ -185,12 +241,15 @@ class Versions(QtWidgets.QWidget):
             if not target or scene.cache_for(target) != self.cache_node:
                 raise RuntimeError(tr("当前衣件已变化，请刷新版本。"))
             review.stop()
+            started = perf_counter()
             if path in self.joints:
                 self.fresh(path)
                 cmds.pyrAttachLayers(path, cloth=target)
             else:
                 cmds.pyrAttachCache(path, cloth=target)
+            elapsed = perf_counter() - started
             self.reload()
+            self.info.setText(self.info.text() + " · " + tr("挂载 {:.3f} 秒").format(elapsed))
         except layer_result.ERRORS as exc:
             self.info.setText(tr("挂载失败 · ") + str(exc))
 
@@ -206,16 +265,41 @@ class Versions(QtWidgets.QWidget):
 
     def compare(self):
         try:
-            path = self.selected() if self.selected() in self.joints else self.current
+            from .input_change import Comparison
+            path = self.selected() or self.current
             if path in self.joints:
-                names = self.fresh(path).garments()
-                self.controller.start_layers(*names, compare=True)
+                record = self.fresh(path)
+                self.controller.start_layers(*record.garments(), compare=True,
+                                             comparison=Comparison(record.doc, record.peer))
                 return
-            if self.current not in self.backends:
+            target = scene.current()
+            if path not in self.backends or not target or scene.cache_for(target) != self.cache_node:
                 raise RuntimeError(tr("当前版本不可用，请先挂载完整缓存。"))
-            self.controller.start(compare=True, physics=self.backends[self.current] == "uipc.cuda")
+            doc, joint = scene.summary_entry(scene.project() / path, layer_scene.uid(target))
+            if joint or doc["backend"] != self.backends[path]:
+                raise ValueError(tr("文件已更改，请刷新版本。"))
+            physics = doc["backend"] == "uipc.cuda"
+            self.controller.start(compare=True, physics=physics,
+                                  comparison=Comparison(doc) if physics else None)
         except layer_result.ERRORS as exc:
             self.info.setText(tr("核对失败 · ") + str(exc))
+
+    def inspect_timing(self):
+        from .timing_dialog import TimingDialog
+        import shiboken2
+        selected = self.selected()
+        if self.backends.get(selected) != "uipc.cuda":
+            return
+        if self.timing_dialog and shiboken2.isValid(self.timing_dialog):
+            self.timing_dialog.close()
+        try:
+            if selected in self.joints:
+                self.fresh(selected)
+            self.timing_dialog = TimingDialog(self, self.controller, selected, self.labels[selected])
+            self.timing_dialog.show()
+        except layer_result.ERRORS as exc:
+            self.info.setText(tr("此版本没有完整的耗时记录，回放不受影响。"))
+            self.info.setToolTip(str(exc))
 
     def inspect(self):
         from .report_dialog import Report
@@ -286,6 +370,7 @@ class Versions(QtWidgets.QWidget):
                 os.startfile(str(path.parent))
 
     def reload(self):
+        self.checked_path = None
         selected = self.selected()
         self.items.clear()
         self.labels.clear()
@@ -362,11 +447,17 @@ class Versions(QtWidgets.QWidget):
                     status.append(tr("旧版求解设置"))
             else:
                 status.append(tr("待核对"))
+            checked = self.sample.fingerprints if joint else self.fingerprint
+            if checked and self.explanation:
+                comparison, advice = self.explanation
+                if comparison.matches(*((doc, joint.peer) if joint else (doc,))):
+                    self.checked_path = relative
+                    self.advice.setText(label + " · " + advice)
             kind = tr("诊断")
             if doc["backend"] == "uipc.cuda":
                 schema = doc["layers"]["memberSchema"] if joint else doc["schemaVersion"]
                 kind = tr("联合") if joint else tr("解算")
-                if schema == 8:
+                if "initialization" in doc["physics"]:
                     startup = doc["physics"]["initialization"]
                     kind = tr("仅接触") if startup == "contact-only" else tr("无下坠")
                     if startup == "sag-free-v1":
@@ -375,6 +466,10 @@ class Versions(QtWidgets.QWidget):
                 kind += " MAS" if solver.get("femPreconditioner") == "mas" else tr(" 对角")
                 if solver.get("velocityPrediction"):
                     kind += " · " + tr("速度预测")
+                if schema == 10:
+                    kind += " · " + tr("严格收敛")
+                if "subframePositions" in doc:
+                    kind += " · " + tr("子步回放 ×{}").format(doc["physics"]["substeps"])
             # Keep the frame range together when the list wraps on a narrow dock.
             title = "{} · {}  {}\u2060–\u2060{}\n{}".format(
                 label, kind, doc["startFrame"], doc["endFrame"], " · ".join(status))

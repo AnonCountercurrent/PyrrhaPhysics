@@ -1,9 +1,11 @@
 #include "layer_io.h"
+#include "layer_probe.h"
 
 #include <pyrrha/contact_cache.h>
 #include <pyrrha/contact_failure.h>
 #include <pyrrha/digest.h>
 
+#include <chrono>
 #include <cmath>
 #include <fstream>
 #include <iomanip>
@@ -55,11 +57,19 @@ Json memberInfo(const LayerPair& pair, unsigned i)
 {
     const auto& job = pair.inputs[i];
     const auto& base = pair.offsets[i];
-    return {{"jobId", job.spec.jobId},     {"clothId", job.spec.clothId},
+    Json info = {{"jobId", job.spec.jobId},     {"clothId", job.spec.clothId},
             {"inputHash", job.inputHash},  {"topologyHash", job.topologyHash},
             {"vertexBase", base.vertex},   {"vertexCount", job.spec.vertices},
             {"faceBase", base.face},       {"faceCount", job.triangles.size() / 3},
             {"channelBase", base.channel}, {"channelCount", job.spec.physics->drives.size()}};
+    if(pair.simulation.spec.physics->secondMaterial)
+    {
+        const auto& p = *job.spec.physics;
+        for(const auto& c : p.colliders) info["friction"][c.id] = c.friction;
+        info["material"] = {{"arealDensity", p.arealDensity}, {"thickness", p.thickness},
+                            {"stretch", p.stretch}, {"shear", p.shear}, {"bending", p.bending}};
+    }
+    return info;
 }
 
 }
@@ -67,14 +77,14 @@ Json memberInfo(const LayerPair& pair, unsigned i)
 Json layer_io::describe(const LayerPair& pair)
 {
     const auto& spec = pair.simulation.spec;
-    return {{"schemaVersion", 1},
+    return {{"schemaVersion", spec.physics->secondMaterial ? 2 : 1},
             {"groupId", pair.simulation.directory.parent_path().filename().u8string()},
             {"combinedInputHash", pair.simulation.inputHash},
             {"combinedTopologyHash", pair.simulation.topologyHash},
             {"startFrame", spec.start},
             {"endFrame", spec.end},
             {"fps", spec.fps},
-            {"thickness", spec.physics->thickness},
+            {"thickness", spec.physics->layerGap()},
             {"initialGap", pair.initial.distance},
             {"members", Json::array({memberInfo(pair, 0), memberInfo(pair, 1)})}};
 }
@@ -99,13 +109,29 @@ void match(const Json& member, const Json& mapping, unsigned i)
     for (auto field : {"startFrame", "endFrame", "fps"})
         require(member.at(field) == mapping.at(field), "Wrong timeline in layer result");
     const auto& physics = member.at("physics");
-    require(physics.at("selfContact") == true &&
-                physics.at("material").at("thickness") == mapping.at("thickness"),
+    require(physics.at("selfContact") == true && !physics.contains("secondMaterial") &&
+                !physics.contains("initialization"),
             "Incompatible layer contact settings");
+    auto material = physics.at("material");
+    if(mapping.at("schemaVersion") == 2)
+    {
+        material.erase("bendPlasticity");
+        require(expected.at("material") == material, "Layer material differs from its capture");
+        auto friction = Json::object();
+        for(const auto& body : physics.value("colliders", Json::array()))
+        {
+            require(!body.contains("secondFriction"), "Unexpected nested collider settings");
+            friction[body.at("id").get<std::string>()] = body.at("friction");
+        }
+        require(expected.value("friction", Json::object()) == friction, "Layer friction differs from its capture");
+    }
+    else
+        require(!expected.contains("material") && material.at("thickness") == mapping.at("thickness"),
+                "Incompatible uniform layer thickness");
     require(expected.at("channelCount") == (physics.contains("drives") ? physics.at("drives").size() : 0),
             "Wrong layer channel count");
     const int schema = member.at("layers").at("memberSchema").get<int>();
-    require(member.at("schemaVersion") == 7 && (schema == 5 || schema == 6), "Expected a paired result");
+    require(member.at("schemaVersion") == 7 && (schema == 5 || schema == 6 || schema == 10), "Expected a paired result");
 }
 
 Json receipt(const std::string& groupId, const std::string& mapHash,
@@ -166,7 +192,8 @@ Peer verify(const fs::path& manifest, const Json& doc, const std::string& rawHas
     require(proof == receipt(groupId, mapHash, list) && hash(rawHash) && rawHash == list[i],
             "Invalid layer completion record");
     const auto mapping = checkedJson(group / "mapping.json", mapHash);
-    require(mapping.at("schemaVersion") == 1 && mapping.at("groupId") == groupId &&
+    const bool mixed = mapping.at("schemaVersion") == 2;
+    require((mixed || mapping.at("schemaVersion") == 1) && mapping.at("groupId") == groupId &&
                 mapping.at("combinedInputHash") == combined && mapping.at("members").size() == 2 &&
                 mapping.at("members").at(0).at("clothId") < mapping.at("members").at(1).at("clothId"),
             "Invalid layer mapping");
@@ -182,7 +209,18 @@ Peer verify(const fs::path& manifest, const Json& doc, const std::string& rawHas
     auto sibling = checkedJson(other, list[1 - i]);
     const auto& p = doc.at("physics");
     const auto& q = sibling.at("physics");
-    for (auto field : {"substeps", "gravityY", "solver", "material", "colliders"})
+    const auto& left = p.at("material");
+    const auto& right = q.at("material");
+    auto bodies = p.value("colliders", Json::array());
+    auto peers = q.value("colliders", Json::array());
+    const bool different = left != right || bodies != peers;
+    for(auto& body : bodies) body.erase("friction");
+    for(auto& body : peers) body.erase("friction");
+    require(bodies == peers && different == mixed && left.contains("bendPlasticity") == right.contains("bendPlasticity") &&
+                (!left.contains("bendPlasticity") || left.at("bendPlasticity") == right.at("bendPlasticity")) &&
+                mapping.at("thickness") == .5 * (left.at("thickness").get<double>() + right.at("thickness").get<double>()),
+            "Inconsistent layer materials or contact distance");
+    for (auto field : {"substeps", "gravityY", "solver"})
         require(p.contains(field) == q.contains(field) &&
                     (!p.contains(field) || p.at(field) == q.at(field)),
                 "Mismatched layer physics");
@@ -267,13 +305,16 @@ struct LayerOutput::State
     const LayerPair& pair;
     fs::path group;
     std::array<std::unique_ptr<Output>, 2> outputs;
+    const bool record;
     std::array<std::unique_ptr<IndexedSurface>, 2> surfaces;
     std::unique_ptr<GapTrace> gaps, steps;
+    std::unique_ptr<layer_io::ProbeTrace> probe;
+    LayerOutput::Timing timing;
     std::uint64_t frames = 0, samples = 0;
     bool failed = false;
 
     State(const LayerPair& input, LayerSampling sampling, const Checkpoint& claim)
-        : pair(input), group(pair.simulation.directory.parent_path())
+        : pair(input), group(pair.simulation.directory.parent_path()), record(sampling == LayerSampling::recordEveryStep)
     {
         const auto root = group.parent_path();
         identifier(group.filename().u8string());
@@ -293,24 +334,28 @@ struct LayerOutput::State
             require(!fs::exists(group / name), "Layer group was already attempted");
         poll(claim);
         for (unsigned i = 0; i < 2; ++i)
-            outputs[i] = std::make_unique<Output>(pair.inputs[i]);
+            outputs[i] = std::make_unique<Output>(pair.inputs[i], record);
         gaps = std::make_unique<GapTrace>(group / "layers.csv", "frame");
-        if (sampling == LayerSampling::everyStep)
+        if (sampling == LayerSampling::everyStep || record)
             steps = std::make_unique<GapTrace>(group / "substeps.csv", "step");
     }
 
-    void append(const Positions& points, const std::vector<ContactFrame>* bodies, std::uint64_t step)
+    void append(const Positions& points, const std::vector<ContactFrame>& bodies, std::uint64_t step,
+                bool integerFrame)
     {
         const auto& spec = pair.simulation.spec;
         require(!failed && frames < spec.frames(), "Unexpected layer frame");
         failed = true;
         const auto substeps = spec.physics->substeps;
         const int frame = spec.start + static_cast<int>(frames);
-        if (bodies)
+        if (integerFrame)
             step = frames * substeps;
         else
             require(steps && step % substeps != 0, "Expected an intermediate layer sample");
         require(!steps || samples == step, "Missing or out-of-order layer sample");
+        using Clock = std::chrono::steady_clock;
+        using Seconds = std::chrono::duration<double>;
+        const auto begin = Clock::now();
         std::array<Positions, 2> parts;
         for (unsigned i = 0; i < 2; ++i)
         {
@@ -324,26 +369,41 @@ struct LayerOutput::State
             else
                 surfaces[i]->refit(parts[i]);
         }
+        const auto prepared = Clock::now();
         auto gap = surfaces[0]->distanceTo(*surfaces[1]);
+        const auto measured = Clock::now();
         if (steps) steps->add(step, gap);
-        if (!std::isfinite(gap.distance) || gap.distance < spec.physics->thickness - contactTolerance)
+        if (!std::isfinite(gap.distance) || gap.distance < spec.physics->layerGap() - contactTolerance)
         {
             std::ostringstream message;
             message << "Layer separation below thickness at frame " << std::setprecision(12)
                     << (spec.start + static_cast<double>(step) / substeps) << ", step " << step << ": "
-                    << gap.distance * 1000 << " mm, required " << spec.physics->thickness * 1000 << " mm, "
+                    << gap.distance * 1000 << " mm, required " << spec.physics->layerGap() * 1000 << " mm, "
                     << pair.inputs[0].spec.clothId << " face " << gap.firstFace << " / "
                     << pair.inputs[1].spec.clothId << " face " << gap.secondFace;
             throw std::runtime_error(message.str());
         }
-        if (bodies)
+        const auto probing = Clock::now();
+        if (probe) probe->add(step, parts, surfaces, bodies);
+        const auto writing = Clock::now();
+        if (integerFrame)
         {
             gaps->add(frame, gap);
             for (unsigned i = 0; i < 2; ++i)
-                outputs[i]->append(parts[i], *bodies);
+                outputs[i]->append(parts[i], bodies);
             ++frames;
         }
+        else if (record)
+        {
+            for (unsigned i = 0; i < 2; ++i)
+                outputs[i]->intermediate(step, parts[i]);
+        }
         ++samples;
+        timing.samples = samples;
+        timing.prepare += Seconds(prepared-begin).count();
+        timing.distance += Seconds(measured-prepared).count();
+        if (probe) timing.probe += Seconds(writing-probing).count();
+        timing.write += Seconds(probing-measured).count() + Seconds(Clock::now()-writing).count();
         failed = false;
     }
 };
@@ -354,14 +414,24 @@ LayerOutput::LayerOutput(const LayerPair& pair, LayerSampling sampling, const Ch
 }
 LayerOutput::~LayerOutput() = default;
 
-void LayerOutput::append(const Positions& points, const std::vector<ContactFrame>& bodies)
+void LayerOutput::enableProbe(const LayerProbeOptions& options)
 {
-    state->append(points, &bodies, 0);
+    require(!state->failed && state->steps && !state->probe && !state->samples,
+            "Enable the probe before the first substep");
+    state->probe = std::make_unique<layer_io::ProbeTrace>(state->pair, options);
 }
 
-void LayerOutput::intermediate(std::uint64_t step, const Positions& points)
+LayerOutput::Timing LayerOutput::timing() const { return state->timing; }
+
+void LayerOutput::append(const Positions& points, const std::vector<ContactFrame>& bodies)
 {
-    state->append(points, nullptr, step);
+    state->append(points, bodies, 0, true);
+}
+
+void LayerOutput::intermediate(std::uint64_t step, const Positions& points,
+                               const std::vector<ContactFrame>& bodies)
+{
+    state->append(points, bodies, step, false);
 }
 
 void LayerOutput::finish(const std::string& backendVersion, const Checkpoint& cancel)
@@ -380,6 +450,7 @@ void LayerOutput::finish(const std::string& backendVersion, const Checkpoint& ca
                          pair.simulation.directory, cancel);
         require(layer_io::describe(verified) == mapping, "Layer inputs changed before publication");
     }
+    if (s.probe) mapping["probe"] = s.probe->close();
     mapping["minimum"] = s.gaps->close("frame");
     mapping["gapHash"] = s.gaps->checksum;
     if (s.steps)
@@ -420,6 +491,7 @@ void LayerOutput::finish(const std::string& backendVersion, const Checkpoint& ca
     }
     s.gaps->verify(cancel);
     if (s.steps) s.steps->verify(cancel);
+    if (s.probe) s.probe->verify(cancel);
     layer_io::publish(group / "complete.json", receipt(groupId, mapHash, results), cancel);
 }
 }

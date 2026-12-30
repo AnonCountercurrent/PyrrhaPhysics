@@ -15,7 +15,7 @@ struct Environment
     double velocityTolerance = pyrrha::velocityTolerance;
     double linearTolerance = legacyLinearTolerance;
     int minimumIterations = 0;
-    int maximumIterations = 100;
+    int maximumIterations = pyrrha::defaultNewtonLimit;
     Preconditioner preconditioner = Preconditioner::diagonal;
     bool sagFree = false;
     bool laggedMembrane = false; // only to rerun sag-free-v1 captures
@@ -41,8 +41,10 @@ struct Sheet
     Positions reference;
     BendPlasticity plasticity;
     std::size_t slideCount = 0;
+    std::size_t holdCount = 0; // subset of the normal-bearing targets
     std::vector<Stitch> stitches;
     int stitchSubsteps = 1;
+    std::optional<LayerMaterial> secondMaterial;
 };
 
 // A missing target function denotes an ordinary simulated (or fixed) mesh.
@@ -53,9 +55,17 @@ struct Body
     std::function<Positions(int)> target;
     double friction = defaultFriction; // only the fabric-to-body pair
     bool selfContact = true;
+    std::optional<double> secondFriction;
 };
 
 using BodyState = ContactFrame;
+
+struct IterationStats
+{
+    std::uint64_t linearIterations = 0, lineSearchTrials = 0;
+    // Host wall intervals, not exclusive device kernel or transfer time.
+    double advance = 0, sync = 0, retrieve = 0, readback = 0;
+};
 
 struct Step
 {
@@ -64,6 +74,7 @@ struct Step
     double seconds;
     const std::vector<BodyState>& bodies;
     const DriveField& goals;
+    IterationStats work{};
 };
 
 using OnStep = std::function<void(const Step&, const Positions&)>;
@@ -71,6 +82,7 @@ using OnStep = std::function<void(const Step&, const Positions&)>;
 struct Runtime
 {
     double setup = 0;
+    double initialize = 0;
     double advance = 0;
     std::uint64_t linearIterations = 0;
     std::uint64_t lineSearchTrials = 0;

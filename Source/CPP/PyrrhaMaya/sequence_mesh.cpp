@@ -95,7 +95,7 @@ void matchOutput(const MObject& data, const SequenceMesh& layout,
 }
 
 SequenceMesh sampleSequenceMesh(const Network& target, const MObject& wrap, const MString& uvSet,
-                                bool objectSpace, SequenceFrame& sample, bool includeUv)
+                                bool objectSpace, SequenceFrame& sample, bool includeUv, const MPlug& approved)
 {
     const auto shape = sample.reference ? target.input : target.result;
     auto data = plug(shape,"outMesh").asMObject();
@@ -115,6 +115,7 @@ SequenceMesh sampleSequenceMesh(const Network& target, const MObject& wrap, cons
     if(!sample.reference)
     {
         auto upstream = wrap.isNull() ? MPlug(target.cache,Cache::output) : MPlug(wrap,WrapNode::output);
+        if(!approved.isNull()) upstream = approved;
         matchOutput(upstream.asMObject(),layout,points,sample.triangles);
     }
     const auto matrix = worldMatrix(plug(target.parent,"worldMatrix").elementByLogicalIndex(0));

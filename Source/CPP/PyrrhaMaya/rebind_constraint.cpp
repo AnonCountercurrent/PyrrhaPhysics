@@ -76,7 +76,7 @@ Preview inspect(const MObject& node)
     if (!channel.followsInput() && MPlug(node, Constraint::kind).asShort() == Constraint::Surface)
         throw std::runtime_error("Pick the surface again to renew its binding.");
     if (channel.followsInput() || MPlug(node, Constraint::kind).asShort() == Constraint::Goal)
-        throw std::runtime_error("Choose a pin, attach or grab constraint.");
+        throw std::runtime_error("Choose a pin, attach, grab or hold constraint.");
     const auto n = weightMeshes(channel);
     Binding binding;
     binding.node = node;
@@ -125,11 +125,18 @@ Preview inspect(const MObject& node)
     {
         Mounted mounted;
         mounted.read(n, false);
-        mounted.verifyFrame(n, frame);
+        const auto sample = mounted.verifyFrame(n, frame);
         mounted.verify(n);
         doc["job"] = mounted.result.spec.jobId;
         doc["outputHash"] = mounted.result.outputHash;
-        doc["sampleFrame"] = static_cast<int>(std::floor(frame + 1e-9));
+        doc["sampleFrame"] = sample.first;
+        if (sample.weight > 0.)
+        {
+            doc["nextFrame"] = sample.second;
+            doc["blend"] = sample.weight;
+        }
+        if (!mounted.result.substepIndexHash.empty())
+            doc["substepIndexHash"] = mounted.result.substepIndexHash;
         doc["cacheSubsteps"] = mounted.result.spec.physics ? mounted.result.spec.physics->substeps : 0;
         doc["sceneSubsteps"] = MPlug(n.solver, Solver::substeps).asInt();
     }
@@ -143,6 +150,7 @@ Preview inspect(const MObject& node)
     if (before.length() != count || after.length() != count)
         throw std::runtime_error("Invalid binding position count. Recreate the constraint.");
 
+    const auto normal = binding.hold ? holdNormal(target) : MVector();
     Error active, full, all, current, proposed;
     for (unsigned i = 0; i < count; ++i)
     {
@@ -153,8 +161,12 @@ Preview inspect(const MObject& node)
         if (w == 1.) full.add(i, mm, w);
         // Drive sampling applies the original inverse even if the transform was reanimated.
         // Compare actual targets separately from untransformed stored world points.
-        current.add(i, distance((a * inverse) * target, b), w);
-        proposed.add(i, distance((b * inverse) * target, b), w);
+        auto error = [&](const MPoint& base) {
+            const auto anchor = (base * inverse) * target;
+            return distance(binding.hold ? holdProjection(b, anchor, normal) : anchor, b);
+        };
+        current.add(i, error(a), w);
+        proposed.add(i, error(b), w);
         const double values[] = {a.x, a.y, a.z, b.x, b.y, b.z, w};
         hash.update(values, sizeof(values));
     }

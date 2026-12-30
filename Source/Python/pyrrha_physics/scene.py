@@ -132,6 +132,8 @@ def guidance(message):
         ("Unlock the surface binding", tr("请解锁表面绑定数据并重新拾取目标。")),
         ("Collapsed wrap triangle", tr("请检查目标面的三角形，避免在动画中压扁或折叠到零面积。")),
         ("Invalid surface slide radius", tr("请检查限滑半径和法线偏移。")),
+        ("One-sided Hold requires", tr("单向托举需要更新 Pyrrha CUDA 后端。")),
+        ("A reference cannot", tr("参考体及其上级只能平移和旋转。请移除缩放、镜像和错切。")),
         ("Surface sliding requires", tr("请更新 Pyrrha CUDA 后端，或将限滑半径设为 0。")),
         ("Goal topology", tr("请检查目标与布料的顶点编号和三角形顺序。")),
         ("Missing constraint target", tr("在约束页选中对应约束，选择控制器后点「使用当前选择」。")),
@@ -238,8 +240,8 @@ def validate_initialization(doc, fields):
 def validate_summary(path, doc, cloth_id, schema):
     if type(schema) is not int:
         raise ValueError("Invalid result schema")
-    backend = "diagnostic.offset" if schema == 1 else ("uipc.cuda" if schema in (2, 3, 4, 5, 6, 8) else None)
-    if schema in (5, 6, 8):
+    backend = "diagnostic.offset" if schema == 1 else ("uipc.cuda" if schema in (2, 3, 4, 5, 6, 8, 10) else None)
+    if schema in (5, 6, 8, 10):
         fields = doc["physics"]["solver"]
         if not isinstance(fields, dict) or (schema == 6 and fields.get("femPreconditioner") != "mas"):
             raise ValueError("Invalid solver metadata")
@@ -247,11 +249,18 @@ def validate_summary(path, doc, cloth_id, schema):
             raise ValueError("Invalid velocity prediction setting")
         if schema == 5 and "femPreconditioner" in fields:
             raise ValueError("Unexpected solver metadata")
-        if schema == 8:
+        if ("secondMaterial" in doc["physics"] or
+                fields.get("velocityTolerance") != (.00025 if schema == 10 else .005) or
+                (schema == 10 and fields.get("femPreconditioner", "mas") != "mas")):
+            raise ValueError("Invalid convergence or material settings")
+        if schema == 8 or (schema == 10 and "initialization" in doc["physics"]):
             validate_initialization(doc, fields)
-        elif ("initialization" in doc["physics"] or "animatedColliderStrainRate" in fields
-              or "newtonLimit" in fields):
+        elif "initialization" in doc["physics"] or "animatedColliderStrainRate" in fields:
             raise ValueError("Unexpected initialization metadata")
+        elif "newtonLimit" in fields and (schema not in (5, 6)
+                                         or type(fields["newtonLimit"]) is not int
+                                         or fields["newtonLimit"] != 320):
+            raise ValueError("Invalid Newton limit")
     if (not backend or doc.get("backend") != backend or doc.get("clothId") != cloth_id
             or doc.get("jobId") != path.parent.name):
         raise ValueError("Different result identity")
@@ -261,6 +270,9 @@ def validate_summary(path, doc, cloth_id, schema):
         raise ValueError("Invalid cache dimensions")
     expected = dict(path="output/positions.bin", type="float32", shape=[frames, count, 3],
                     bytes=frames * count * 12)
+    if "subframePositions" in doc:
+        from . import subframes
+        subframes.validate(path, doc)
     if doc["positions"] != expected:
         raise ValueError("Invalid cache descriptor")
     if (path.parent / expected["path"]).stat().st_size != expected["bytes"]:

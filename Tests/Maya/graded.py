@@ -41,10 +41,14 @@ def children(mask,points):
     return max(choices,key=lambda pattern:min(altitude([points[i] for i in t]) for t in pattern))
 
 
-def plan(base,points,minimum):
+def plan(base,points,minimum,selected=None):
     """Select shared edges globally. Tie every UV copy to the same local split."""
     if not math.isfinite(minimum) or minimum<=0:
         raise ValueError("Expected a positive reference altitude")
+    if selected is not None:
+        selected = set(selected)
+        if any(type(i) is not int or not 0<=i<len(base.faces) for i in selected):
+            raise ValueError("Invalid face on the intermediate mesh")
     xyz = base.vectors(points)
     incident = defaultdict(list)
     eligible = []
@@ -57,7 +61,10 @@ def plan(base,points,minimum):
             incident[edge].append(i)
             if len(incident[edge])>2:
                 raise ValueError("Nonmanifold split edge")
-    split = {e for e,faces in incident.items() if all(eligible[i] for i in faces)}
+    # The selection seeds edges, including those on its boundary. Both
+    # incident triangles still share a single split decision and height test.
+    split = {e for e,faces in incident.items() if all(eligible[i] for i in faces)
+             and (selected is None or not selected.isdisjoint(faces))}
     initial = len(split)
     while True:
         patterns = []
@@ -123,14 +130,17 @@ class Graded(Refinement):
                 self.faces.append(result)
                 if record:
                     self.cells.append((parent,*(w for v in result for w in bary(v)[1:])))
+        # In insertion order, after the unchanged intermediate vertices.
+        self.midpoints = list(midpoints)
 
 
-def refine_pair(points,faces,uv_count,uv_faces,segments,minimum):
+def refine_pair(points,faces,uv_count,uv_faces,segments,minimum,selected=None):
+    """Select triangle indices on the half-resolution mesh. None selects all."""
     if type(segments) is not int or not 2<=segments<=64 or segments%2:
         raise ValueError("For local refinement use an even segment count from 2 to 64")
     mesh = Refinement(len(points),faces,segments//2)
     uv = Refinement(uv_count,uv_faces,segments//2)
-    patterns,counts = plan(mesh,points,minimum)
+    patterns,counts = plan(mesh,points,minimum,selected)
     refined = Graded(mesh,faces,patterns)
     refined.stats = counts
     refined.base_faces = faces
@@ -204,6 +214,17 @@ def test_patterns():
         assert altitude([pts[i] for i in tri])>=0.35
         for a,b in zip(tri,ids):
             assert pts[a]==mapped[b]
+    empty,_ = refine_pair(xyz,faces,6,uv_faces,2,0.1,[])
+    assert not empty.midpoints and empty.faces==faces
+    local,seam = refine_pair(xyz,faces,6,uv_faces,2,0.1,[0])
+    assert check_map(local)==4 and len(local.faces)==len(seam.faces)==6
+    assert len(local.midpoints)==3 and len(seam.midpoints)==4
+    for selection in ([-1],[2],[True]):
+        try:
+            refine_pair(xyz,faces,6,uv_faces,2,0.1,selection)
+        except ValueError:
+            continue
+        raise AssertionError("Invalid face selection accepted")
     for n,h in ((4,5),(4,-1),(3,0.2),(6,float("nan"))):
         try:
             refine_pair(xyz,faces,6,uv_faces,n,h)

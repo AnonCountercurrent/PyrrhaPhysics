@@ -1,6 +1,10 @@
 #pragma once
 
 #include "backend.h"
+#ifdef PYRRHA_UIPC_VERSION
+#include "solve.h"
+#include <pyrrha/layers.h>
+#endif
 #include <windows.h>
 #include <chrono>
 #include <iostream>
@@ -44,8 +48,34 @@ struct Task
     Log log;
     std::uint64_t completed = 0, total = 0;
     Clock::time_point next = Clock::now();
+    const Clock::time_point start = next;
+    Clock::time_point loaded, ready, finished;
+    std::string device;
+#ifdef PYRRHA_UIPC_VERSION
+    backend::SolveTiming timing;
+    void summarize(const Job& job, LayerOutput::Timing layers = {}) noexcept;
+#endif
 
     explicit Task(const fs::path& path) : directory(path), log(directory) {}
+
+    void initialize()
+    {
+        loaded = Clock::now();
+        device = backend::check();
+        ready = Clock::now();
+        log.line(device);
+    }
+
+    void compute(const Job& job, const backend::Append& append, const Checkpoint& cancel,
+                 const backend::Intermediate& between = {})
+    {
+#ifdef PYRRHA_UIPC_VERSION
+        timing = backend::compute(job, append, cancel, between);
+#else
+        backend::compute(job, append, cancel);
+#endif
+        finished = Clock::now();
+    }
 
     void check() const
     {
@@ -72,6 +102,6 @@ struct Task
 
 #ifdef PYRRHA_UIPC_VERSION
 void checkLayerDirectory(const fs::path& file);
-void computeLayers(Task& task);
+void computeLayers(Task& task, bool recordSubsteps);
 #endif
 }

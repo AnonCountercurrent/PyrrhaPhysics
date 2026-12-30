@@ -14,7 +14,7 @@ class Contacts
     const bool captureFailure;
     std::vector<physics::Body> entries;
     std::vector<std::size_t> offsets;
-    std::optional<IndexedSurface> garment;
+    std::optional<ContactSurface> garment;
     std::vector<IndexedSurface> colliders;
     Positions current;
     int stepIndex = -1;
