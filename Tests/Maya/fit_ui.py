@@ -11,7 +11,7 @@ from sleeve_correct import close, points
 
 
 def checks(root, log, trigger):
-    from pyrrha_physics import manager, tasks
+    from pyrrha_physics import i18n, manager, tasks
     from pyrrha_physics.locate import selected_vertices
     controller = tasks.instance()
     job = controller.fit
@@ -167,6 +167,13 @@ def checks(root, log, trigger):
         assert dialog.apply.isEnabled(),dialog.note.text()
         yield 250
         snap(dialog,"confirmed")
+        approval, settings = dialog.approved, dialog.settings()
+        for code in ("ar", "es", "zh"):
+            view.language.setCurrentIndex(view.language.findData(code))
+            yield 180
+            assert dialog.settings() == settings and dialog.approved == approval
+            assert dialog.apply.isEnabled() and dialog.apply.text() == i18n.tr("确认安装修正")
+            assert i18n.tr("原低模、无约束、最终 P95（mm）") in dialog.report.text()
         previous = controller.bake.snapshot
         dialog.apply.click()
         yield 600

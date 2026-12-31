@@ -8,10 +8,11 @@ from . import clip_meta as meta, clip_peek, clip_report as report
 from .clip_run import LABELS
 from .clip_settings import Settings
 from .fit_dialog import ERRORS, info
-from .widgets import button, combo, row
+from .i18n import current_text, tr
+from .widgets import LocalizedDialog, ModeTabs, button, combo, fit_caption, row
 
 
-class ClipDialog(QtWidgets.QDialog):
+class ClipDialog(LocalizedDialog):
     def __init__(self, page):
         super().__init__(page)
         self.setWindowTitle("Pyrrha · 连续拟合与预览")
@@ -27,6 +28,7 @@ class ClipDialog(QtWidgets.QDialog):
         self.refs = []
         self.skipped = 0
         self._build()
+        self.bind_language()
         self._bind()
         self._load()
         resume = (self.controller.clipping and self.job.request is None
@@ -45,12 +47,19 @@ class ClipDialog(QtWidgets.QDialog):
         self._select()
         self.refresh()
 
+    def translate_controls(self):
+        self.mode.set_titles(tr("新建片段"), tr("工程片段"))
+        self.settings.translate_controls()
+        self._shown_key = None
+        self.metrics.doc = None
+        self._validate()
+        self.refresh()
+
     def _build(self):
         outer = QtWidgets.QVBoxLayout(self)
-        self.mode = QtWidgets.QTabBar()
-        self.mode.addTab("新建片段")
-        self.mode.addTab("工程片段")
+        self.mode = ModeTabs(tr("新建片段"), tr("工程片段"))
         outer.addWidget(self.mode)
+        outer.addWidget(self.mode.picker)
         self.scroll = QtWidgets.QScrollArea()
         self.scroll.setFrameShape(QtWidgets.QFrame.NoFrame)
         self.scroll.setWidgetResizable(True)
@@ -101,7 +110,7 @@ class ClipDialog(QtWidgets.QDialog):
             item.setDefault(False)
         bounds = QtWidgets.QApplication.desktop().availableGeometry(self.page)
         font = self.fontMetrics()
-        self.resize(min(max(445, font.horizontalAdvance("连续拟合")*8), int(bounds.width()*.9)),
+        self.resize(min(max(445, font.horizontalAdvance("0"*60)), int(bounds.width()*.9)),
                     min(max(665, font.height()*40), int(bounds.height()*.86)))
 
     def _bind(self):
@@ -198,10 +207,10 @@ class ClipDialog(QtWidgets.QDialog):
             self.error = ""
             if self.mode.currentIndex():
                 selected = self.selected()
-                meta.require(selected and self.peek.desired == selected and self.peek.summary, "请重新选择片段。")
+                meta.require(selected and self.peek.desired == selected and self.peek.summary, tr("请重新选择片段。"))
                 self.controller.verify_clip(selected)
             else:
-                meta.require(self._current(), "请重新采集并检查独立低模。")
+                meta.require(self._current(), tr("请重新采集并检查独立低模。"))
                 self.controller.fit_clip(**self.settings.values())
                 self.settings.more.setChecked(False)
         except ERRORS as exc:
@@ -209,7 +218,7 @@ class ClipDialog(QtWidgets.QDialog):
 
     def audit(self):
         try:
-            meta.require(self._same(), "选择或输入已改变，请重新核对。")
+            meta.require(self._same(), tr("选择或输入已改变，请重新核对。"))
             self.error = ""
             self.controller.audit_clip(self.shown)
         except ERRORS as exc:
@@ -217,7 +226,7 @@ class ClipDialog(QtWidgets.QDialog):
 
     def install(self):
         try:
-            meta.require(self._same(), "选择或输入已改变，请重新核对。")
+            meta.require(self._same(), tr("选择或输入已改变，请重新核对。"))
             self.error = ""
             self.controller.preview_clip(self.approved)
         except ERRORS as exc:
@@ -226,14 +235,14 @@ class ClipDialog(QtWidgets.QDialog):
     def locate(self, stat, side):
         try:
             meta.require(not self.controller.active and self._same() and not self.job.stale,
-                         "请先核对当前场景和已复核片段。")
+                         tr("请先核对当前场景和已复核片段。"))
             doc = self.job.result
             mesh = report.mesh_name(doc[side]["shapeId"]) if side else None
-            meta.require(not side or mesh, "当前场景中未找到对应网格。")
+            meta.require(not side or mesh, tr("当前场景中未找到对应网格。"))
             cmds.currentTime(report.at_frame(stat, doc["substeps"]))
             if mesh:
                 meta.require(cmds.polyEvaluate(mesh, vertex=True) == doc[side]["vertices"],
-                             "当前网格的点数不同。")
+                             tr("当前网格的点数不同。"))
                 cmds.select("{}.vtx[{}]".format(mesh, stat["vertex"]), replace=True)
             self.error = ""
             self.refresh()
@@ -245,15 +254,15 @@ class ClipDialog(QtWidgets.QDialog):
             if self.catalog_error:
                 return self.catalog_error
             if not self.selected():
-                return "当前工程没有可选片段，请先从已采集的独立低模新建片段。"
+                return tr("当前工程没有可选片段，请先从已采集的独立低模新建片段。")
             if self.peek.error:
                 return report.problem(self.peek.error)
             if not self.peek.summary:
-                return "正在读取片段信息…"
+                return tr("正在读取片段信息…")
             return ""
         if not active and not self._current():
-            return ("请在输出页选择独立低模，填入连续帧段（如 24-143），再点击“采集并检查”。"
-                    " 也可以到“工程片段”选择已有结果。")
+            return (tr("请在输出页选择独立低模，填入连续帧段（如 24-143），再点击“采集并检查”。"
+                    " 也可以到“工程片段”选择已有结果。"))
         return self.invalid
 
     def _show_report(self, doc, verified, interactive):
@@ -272,26 +281,26 @@ class ClipDialog(QtWidgets.QDialog):
     def _status(self, running, history, guide, same, verified):
         job = self.job
         if running:
-            return "正在取消…" if job.cancel_pending else "    ".join(
-                s for s in (LABELS.get(job.phase, job.phase), job.message) if s)
+            return tr("正在取消…") if job.cancel_pending else "    ".join(
+                s for s in (tr(LABELS.get(job.phase, job.phase)), current_text(job.message)) if s)
         if self.error:
             return report.problem(self.error)
         if self.controller.active:
-            return "请等待当前任务结束。"
+            return tr("请等待当前任务结束。")
         if same and job.stale:
-            return "场景或工程已切换，请重新复核。"
+            return tr("场景或工程已切换，请重新复核。")
         if same and job.phase in ("failed", "cancelled", "clipRejected"):
-            return report.problem(job.message)
+            return report.problem(current_text(job.message))
         if verified:
             if job.preview:
-                return "已创建 {}。区间外隐藏，原网格仍保留。".format(job.preview["transform"])
+                return tr("已创建 {}。区间外隐藏，原网格仍保留。").format(job.preview["transform"])
             if self.approved:
-                return "确认后新建独立网格，保留原网格。预览在区间外隐藏。"
-            return "请检查误差，再核对当前场景。"
+                return tr("确认后新建独立网格，保留原网格。预览在区间外隐藏。")
+            return tr("请检查误差，再核对当前场景。")
         if history:
-            skipped = " 已跳过 {} 个异常目录。".format(self.skipped) if self.skipped else ""
-            return ("从当前工程选择片段。" if guide else "仅显示文件摘要。使用前须独立重算。")+skipped
-        return "新建片段会逐帧拟合并独立重算。" if not guide else "需要连续的整数帧。"
+            skipped = tr(" 已跳过 {} 个异常目录。").format(self.skipped) if self.skipped else ""
+            return (tr("从当前工程选择片段。") if guide else tr("仅显示文件摘要。使用前须独立重算。"))+skipped
+        return tr("新建片段会逐帧拟合并独立重算。") if not guide else tr("需要连续的整数帧。")
 
     def refresh(self):
         job, owner = self.job, self.controller
@@ -325,8 +334,8 @@ class ClipDialog(QtWidgets.QDialog):
         doc = job.result if verified else self.peek.summary if history else None
         self._show_report(doc, verified, idle and current)
         self.run.setVisible(not running)
-        self.run.setText(("重新复核" if history else "重新拟合并复核") if verified else
-                         ("独立重算并复核" if history else "拟合并复核"))
+        self.run_caption = ((tr("重新复核") if history else tr("重新拟合并复核")) if verified else
+                            (tr("独立重算并复核") if history else tr("拟合并复核")))
         self.run.setEnabled(bool(idle and not guide))
         self.progress.setVisible(running)
         self.cancel.setVisible(running)
@@ -343,8 +352,8 @@ class ClipDialog(QtWidgets.QDialog):
         self.maps.setVisible(bool(verified and job.verified()))
         note = self._status(running, history, guide, same, verified)
         self.note.setToolTip(self.error or (job.message if same and job.phase == "failed" else note))
-        if len(note)>108:
-            note = note[:105]+"…"
+        if len(note) > 360:
+            note = note[:357]+"…"
         if note != self.note.text():
             self.note.setText(note)
         self._resize(self.width())
@@ -356,7 +365,10 @@ class ClipDialog(QtWidgets.QDialog):
         super().closeEvent(event)
 
     def _resize(self, width):
+        self.mode.arrange(width - 24)
         available = width - self.scroll.verticalScrollBar().sizeHint().width() - 30
+        fit_caption(self.run, available, getattr(self, "run_caption", None))
+        fit_caption(self.maps, width - 24)
         self.metrics.arrange(available)
         self.settings.arrange(available)
         need = self.check.minimumSizeHint().width()+self.apply.minimumSizeHint().width()+36

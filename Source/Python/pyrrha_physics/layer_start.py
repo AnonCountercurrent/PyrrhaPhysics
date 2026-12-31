@@ -81,12 +81,16 @@ def name(item):
 def faces(report, item):
     a, b = report["members"]
     if item["member"] is None:
-        return tr("{} 面 {} 和 {} 面 {}").format(a["cloth"], report["firstFace"], b["cloth"], report["secondFace"])
-    if item["member"] == "self":
-        return tr("{} 面 {} 和 {} 面 {}").format(item["collider"], item["firstFace"],
-                                               item["collider"], item["secondFace"])
-    cloth = (a, b)[item["member"]]
-    return tr("{} 面 {} 和 {} 面 {}").format(cloth["cloth"], item["clothFace"], item["collider"], item["colliderFace"])
+        first = a["cloth"], report["firstFace"]
+        second = b["cloth"], report["secondFace"]
+    elif item["member"] == "self":
+        first = item["collider"], item["firstFace"]
+        second = item["collider"], item["secondFace"]
+    else:
+        first = (a, b)[item["member"]]["cloth"], item["clothFace"]
+        second = item["collider"], item["colliderFace"]
+    face = tr("{} 面 {}")
+    return tr("{} 与 {}").format(face.format(*first), face.format(*second))
 
 
 def distance(value):

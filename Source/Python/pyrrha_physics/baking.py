@@ -11,7 +11,7 @@ from .delivery import owner
 from .environment import identity
 from .locate import handle, node_name
 from .watch import InputWatch
-from .i18n import tr
+from .i18n import StatusText, tr
 
 
 def executable():
@@ -169,7 +169,7 @@ class Baking(QtCore.QObject):
             if self.completed < self.total:
                 self.frame = job.info["frames"][self.completed]
                 self.completed = job.step()
-                self.message = tr("第 {} 帧").format(self.frame)
+                self.message = StatusText("第 {} 帧", self.frame)
                 self.changed.emit()
                 return
             path = job.finish()
@@ -227,7 +227,7 @@ class Baking(QtCore.QObject):
                 self.completed = max(0, min(self.total, int(record["completed"])))
                 if phase in ("inspecting", "rendering", "verifying"):
                     self.frame = int(record["frame"])
-                    self.message = tr("第 {} 帧").format(self.frame)
+                    self.message = StatusText("第 {} 帧", self.frame)
                 else:
                     self.message = ""
                     self.frame = None
@@ -249,7 +249,7 @@ class Baking(QtCore.QObject):
         if self.operation == "inspect":
             self.review = review
             self.report = report
-            self._end("reviewed", tr("请核对低模和各帧风险后再烘焙。"))
+            self._end("reviewed", StatusText("请核对低模和各帧风险后再烘焙。"))
             return
         folder = self.snapshot.parent / "textures"
         batch = digest(result["batchSha256"])
@@ -258,7 +258,7 @@ class Baking(QtCore.QObject):
             raise ValueError(tr("交付的贴图与已检查快照不一致。"))
         self.output = folder
         self.batch = batch
-        self._end("baked", tr("已核对 {} 组姿势贴图").format(self.total))
+        self._end("baked", StatusText("已核对 {} 组姿势贴图", self.total))
 
     def _finished(self, code, status):
         if self.process is None:

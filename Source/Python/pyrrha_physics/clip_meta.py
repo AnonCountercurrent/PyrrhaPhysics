@@ -6,14 +6,15 @@ import math
 from pathlib import Path
 
 from .atlas_meta import current, integer, plain, require, token
+from .i18n import tr
 
 
 def stamp(root, path):
     plain(root, path)
-    require(path.is_file() and path.stat().st_size == 65, "校验文件大小有变。")
+    require(path.is_file() and path.stat().st_size == 65, tr("校验文件大小有变。"))
     with path.open("rb") as fp:
         raw = fp.read(66)
-    require(len(raw) == 65 and raw[-1:] == b"\n", "校验文件不完整。")
+    require(len(raw) == 65 and raw[-1:] == b"\n", tr("校验文件不完整。"))
     return token(raw[:-1].decode("ascii"))
 
 
@@ -28,9 +29,9 @@ class Ref:
         return self.project / "data" / "pyrrha" / "fitClips" / token(self.id, 32)
 
     def check(self):
-        require(self.project == current(), "请选择当前工程的连续片段。")
+        require(self.project == current(), tr("请选择当前工程的连续片段。"))
         require(stamp(self.project, self.folder / "clip.sha256") == token(self.stamp),
-                "片段已变更，请重新选择并复核。")
+                tr("片段已变更，请重新选择并复核。"))
 
 
 def inspect_args(ref):
@@ -66,21 +67,21 @@ def discover(branch, name, reference):
 def snapshot(root, key, expected):
     path = root / "data" / "pyrrha" / "bakes" / token(key, 32) / "snapshot.json"
     require(stamp(root, path.with_suffix(".sha256")) == token(expected),
-            "采集快照已改变，请重新采集。")
+            tr("采集快照已改变，请重新采集。"))
     return plain(root, path)
 
 
 def options(info, first, last, correction=1.5, **settings):
     from .fit_run import options as single
-    require(info["source"]["backend"] == "uipc.cuda", "请使用已挂载的物理解算结果。")
-    require(1 <= integer(last) - integer(first) < 4096, "请选择 2 至 4096 个连续整数帧。")
+    require(info["source"]["backend"] == "uipc.cuda", tr("请使用已挂载的物理解算结果。"))
+    require(1 <= integer(last) - integer(first) < 4096, tr("请选择 2 至 4096 个连续整数帧。"))
     frames = info["frames"]
     require(first in frames and frames[frames.index(first):frames.index(first)+last-first+1]
-            == list(range(first, last+1)), "请先采集完整的连续区间，不能跳帧。")
+            == list(range(first, last+1)), tr("请先采集完整的连续区间，不能跳帧。"))
     require(type(correction) in (int, float) and .001 <= correction <= 1.5,
-            "子步修正上限应为 0.001 至 1.5 毫米。")
+            tr("子步修正上限应为 0.001 至 1.5 mm。"))
     params = single(info, first, **settings)
-    require(min(params["clearanceMm"], params["budgetMm"]) >= .001, "间隙和位移预算至少为 0.001 毫米。")
+    require(min(params["clearanceMm"], params["budgetMm"]) >= .001, tr("间隙和位移预算至少为 0.001 mm。"))
     params.pop("frame")
     params.setdefault("refinement", "none")
     params.update(schemaVersion=2, firstFrame=first, lastFrame=last, maxCorrectionMm=correction)
@@ -105,28 +106,28 @@ def receipt(doc, verified):
 def check_summary(doc, ref):
     require(doc["phase"] == "summary" and doc["id"] == ref.id and doc["manifestSha256"] == ref.stamp
             and integer(doc["version"]) == 2 and doc["source"]["backend"] == "uipc.cuda"
-            and doc["receiver"]["kind"] == "mesh", "当前片段版本、摘要或接收方式不匹配。")
+            and doc["receiver"]["kind"] == "mesh", tr("当前片段版本、摘要或接收方式不匹配。"))
     req = doc["request"]
     first, last = integer(req["firstFrame"]), integer(req["lastFrame"])
     steps = integer(doc["substeps"])
     require(integer(req["schemaVersion"]) == 2 and 1 <= steps <= 128 and 1 <= last-first < 4096
             and steps*(last-first) <= 16384 and req["refinement"] in ("none", "bind-area")
             and 0 <= integer(req["lockedCount"]) <= integer(doc["receiver"]["vertices"]),
-            "连续片段的帧数、子步或参数无效。")
+            tr("连续片段的帧数、子步或参数无效。"))
     token(req["lockedSha256"])
     bad = doc["firstRejectedFrame"]
     require(doc["accepted"] is (bad is None) and (bad is None or first <= integer(bad) <= last),
-            "拟合报告的拒绝帧有误。")
+            tr("拟合报告的拒绝帧有误。"))
     stats = doc["metrics"]
 
     def point(item, substep=False):
         require(first <= integer(item["frame"]) <= last-int(substep)
                 and type(item["mm"]) in (int, float) and 0 <= item["mm"] and math.isfinite(item["mm"])
-                and (not substep or 1 <= integer(item["substep"]) <= steps), "误差报告不完整。")
+                and (not substep or 1 <= integer(item["substep"]) <= steps), tr("误差报告不完整。"))
 
     for name in ("p95", "beforeP95", "maximum", "movement"):
         point(stats[name])
-    require(("motion" in stats) == doc["accepted"], "连续片段检查结果不完整。")
+    require(("motion" in stats) == doc["accepted"], tr("连续片段检查结果不完整。"))
     if doc["accepted"]:
         motion = stats["motion"]
         point(motion["correction"], True)
@@ -148,22 +149,22 @@ class Timeline:
 
     def feed(self, row):
         phase = row["phase"]
-        require(phase == self.next, "连续拟合进度乱序。")
+        require(phase == self.next, tr("连续拟合进度乱序。"))
         if phase == "checking":
             self.next = "targets"
         elif phase == "targets":
             self.next = "fitting"
         elif phase == "fitting":
             require(integer(row["total"]) == self.total and
-                    integer(row["completed"]) == self.completed+1, "拟合帧数异常。")
+                    integer(row["completed"]) == self.completed+1, tr("拟合帧数异常。"))
             self.completed += 1
             if self.completed:
                 require(integer(row["frame"]) == self.first+self.completed-1
-                        and type(row["accepted"]) is bool, "拟合帧号或结果有误。")
+                        and type(row["accepted"]) is bool, tr("拟合帧号或结果有误。"))
                 if not row["accepted"] and self.rejected is None:
                     self.rejected = row["frame"]
             else:
-                require(1 <= integer(row["workers"]) <= min(4, self.total), "拟合并行数异常。")
+                require(1 <= integer(row["workers"]) <= min(4, self.total), tr("拟合并行数异常。"))
             if self.completed == self.total:
                 self.next = "comparing" if self.replay else "publishing"
         elif phase == "complete":
@@ -171,7 +172,7 @@ class Timeline:
                     and row["verified"] is self.replay and row["accepted"] is (self.rejected is None)
                     and integer(row["firstFrame"]) == self.first and integer(row["lastFrame"]) == self.last
                     and (row["firstRejectedFrame"] is None if self.rejected is None
-                         else integer(row["firstRejectedFrame"]) == self.rejected), "片段回执与拟合进度不符。")
+                         else integer(row["firstRejectedFrame"]) == self.rejected), tr("片段回执与拟合进度不符。"))
             token(row["manifestSha256"])
             self.next = None
         else:

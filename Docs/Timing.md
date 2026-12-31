@@ -99,6 +99,32 @@ strength values. Missing, changed or unreadable inputs may leave the
 location unavailable. Always compare the current hash against the result
 and verify the reference hash before displaying a location.
 
+## Why can identical inputs give different results?
+
+A matching fingerprint establishes that the captured inputs agree. Small
+differences in the order of floating-point operations can grow as a
+garment releases, folds or makes contact. Keep the preferred result.
+[Compare a local selection](SubstepPlayback.md#compare-a-vertex-selection)
+on the released edge and inspect the first sample above your tolerance.
+If both runs recorded substeps, include their
+[common sample times](SubstepPlayback.md#compare-shared-substeps).
+The first visible difference can occur much later than the change in
+the inputs.
+
+Fixed-order execution is experimental. The Maya module has no fixed-order
+switch. Increasing the Newton limit and tightening convergence change
+different [solver settings](PhysicalJobs.md#tighter-convergence-and-two-block-simulations).
+Neither guarantees bitwise repeatability.
+
+## Can a solve continue from the first changed frame?
+
+Start a new solve from the beginning. For example, after editing the
+release curve beyond frame 95, inspect the preceding interval for changes
+to the curve tangents. Even if all inputs through frame 95 agree, the
+playback positions omit internal state such as the prediction history.
+Checkpoint recovery remains experimental. Maya cannot resume a solve from
+a mounted result, a recorded substep or a failure snapshot.
+
 ## Reproducing the measurements
 
 Use the `Turnaround` suite of `Tests/Maya/run_gui.ps1` with a test Maya

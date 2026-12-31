@@ -10,7 +10,7 @@ from .environment import identity
 from .fit_dialog import FitDialog
 from .locate import handle, node_name
 from .pose_report import Details, hint, label, summary
-from .widgets import button, combo, description, row
+from .widgets import ButtonRow, button, combo, description, fit_caption, row
 from .i18n import tr
 
 
@@ -91,6 +91,7 @@ class PosePage(QtWidgets.QWidget):
         self.options = ()
         self._previous = None
         self.compact = True
+        self.available = None
         self._loading = True
         self.source = description()
         self.target = combo()
@@ -116,6 +117,8 @@ class PosePage(QtWidgets.QWidget):
         self.distance.setToolTip("标记高低模间的距离，不改变几何和法线。")
         self.flip = QtWidgets.QCheckBox("翻转绿通道")
         self.more = QtWidgets.QToolButton()
+        # Maya draws this arrow on the left even in a right-to-left dock.
+        self.more.setLayoutDirection(QtCore.Qt.LeftToRight)
         self.more.setToolButtonStyle(QtCore.Qt.ToolButtonTextBesideIcon)
         self.more.setAutoRaise(True)
         self.more.setSizePolicy(QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Fixed)
@@ -173,7 +176,7 @@ class PosePage(QtWidgets.QWidget):
         form.addLayout(row(self.uv_label, self.uv))
         self.frame_label = QtWidgets.QLabel("帧")
         self.add.setToolTip("添加时间滑块的当前整数帧。")
-        form.addLayout(row(self.frame_label, self.frames, self.add))
+        form.addLayout(ButtonRow(self.frame_label, self.frames, self.add))
         form.addWidget(self.more)
         settings = self.settings = QtWidgets.QFormLayout(self.extra)
         settings.setRowWrapPolicy(QtWidgets.QFormLayout.WrapAllRows)
@@ -192,7 +195,7 @@ class PosePage(QtWidgets.QWidget):
         layout.addWidget(self.inspect)
         layout.addWidget(self.note)
         layout.addWidget(self.status)
-        self.actions = row(self.details, self.confirm)
+        self.actions = ButtonRow(self.details, self.confirm)
         layout.addLayout(self.actions)
         layout.addWidget(self.fit)
         layout.addWidget(self.clip)
@@ -208,23 +211,23 @@ class PosePage(QtWidgets.QWidget):
         self.more.setArrowType(QtCore.Qt.DownArrow if opened else QtCore.Qt.RightArrow)
         self.format_text()
 
-    def resizeEvent(self, event):
-        super().resizeEvent(event)
-        if not hasattr(self, "settings"):
-            return
-        self.fit_layout()
-
-    def fit_layout(self):
-        width = self.width()
-        self.compact = width < self.fontMetrics().horizontalAdvance("1024 × 1024 · RGB16 · 8 px") + 52
+    def fit_layout(self, width):
+        # Use the dock's available width. A long translation can make the
+        # actual page wider than its viewport before the first resize.
+        self.available = width
+        for button in (self.pick, self.inspect, self.details, self.confirm, self.atlas,
+                       self.fit, self.clip, self.maps):
+            fit_caption(button, width)
+        frame_width = (self.frame_label.fontMetrics().horizontalAdvance(tr("代表帧"))
+                       + self.add.fontMetrics().horizontalAdvance(tr("加当前帧"))
+                       + self.frames.fontMetrics().horizontalAdvance("0000-0000") + 36)
+        summary = self.fontMetrics().horizontalAdvance("1024 × 1024 · RGB16 · 8 px") + 52
+        self.compact = width < max(frame_width, summary)
         self.settings.setRowWrapPolicy(QtWidgets.QFormLayout.WrapAllRows if self.compact else
                                        QtWidgets.QFormLayout.DontWrapRows)
         self.uv_label.setText("UV" if self.compact else tr("目标 UV"))
         self.frame_label.setText(tr("帧") if self.compact else tr("代表帧"))
         self.add.setText(tr("添加") if self.compact else tr("加当前帧"))
-        needed = self.details.minimumSizeHint().width()+self.confirm.minimumSizeHint().width()+10
-        self.actions.setDirection(QtWidgets.QBoxLayout.TopToBottom if width < needed else
-                                  QtWidgets.QBoxLayout.LeftToRight)
         self.format_text()
 
     def format_text(self):
@@ -256,7 +259,6 @@ class PosePage(QtWidgets.QWidget):
     def translate_controls(self):
         self._previous = None
         self.denominator.setSpecialValueText(tr("自动"))
-        self.fit_layout()
         for index, (_, name, _, _, kind) in enumerate(self.options):
             self.target.setItemText(index, target_label(kind, name))
         if self.doc:
@@ -462,12 +464,12 @@ class PosePage(QtWidgets.QWidget):
         direct = self.chosen()[2] == "mesh"
         pending = fitting.active and fitting.request is job.request
         self.fit.setVisible(bool(self.doc and not (show and job.output)))
-        self.fit.setText(tr("查看单帧拟合…") if pending else tr("单帧拟合…"))
+        fit_caption(self.fit, self.available, tr("查看单帧拟合…") if pending else tr("单帧拟合…"))
         mapping = self.controller.maps.active or self.controller.material.active
         self.maps.setEnabled(idle or mapping)
-        self.maps.setText(tr("查看贴图任务…") if mapping else tr("连续贴图…"))
+        fit_caption(self.maps, self.available, tr("查看贴图任务…") if mapping else tr("连续贴图…"))
         self.clip.setEnabled(idle or self.controller.clip.active)
-        self.clip.setText(tr("查看连续任务…") if self.controller.clip.active else tr("连续拟合与预览…"))
+        fit_caption(self.clip, self.available, tr("查看连续任务…") if self.controller.clip.active else tr("连续拟合与预览…"))
         self.fit.setEnabled(bool(direct and (self.review or (pending and show))))
         self.fit.setToolTip(tr("先采集并检查同源三角低模，修正单帧轮廓。") if direct else
                             tr("回绑网格无法直接安装修正，请切换到独立低模。"))

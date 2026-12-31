@@ -3,6 +3,7 @@ import math
 from maya import cmds
 from maya.api import OpenMaya as om
 
+from .i18n import tr
 from . import scene
 
 
@@ -98,7 +99,7 @@ class Targets:
     def act(self, uid, frame=None):
         node = self.resolve(uid)
         if not node:
-            raise RuntimeError("场景、衣件或对象已变更，请刷新后重新检查。")
+            raise RuntimeError(tr("场景、衣件或对象已变更，请刷新后重新检查。"))
         if frame is None:
             cmds.select(node,replace=True)
         else:

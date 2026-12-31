@@ -48,8 +48,8 @@ Keep the original scene frame rate during review.
 ### Between recorded poses
 
 Start with the default held pose. If the garment lags behind a moving
-hand, mount the substep version and enable **Cache → Blend substeps**. For a joint version, switch both garments to their caches
-and use **Blend substeps (pair)**. The change is undoable.
+hand, mount the substep version and enable **Cache → Linear substep interpolation**. For a joint version, switch both garments to their caches
+and use **Linear interpolation (pair)**. The change is undoable.
 It is stored with the scene and resets when you mount a version again.
 A version without recorded substeps always holds its whole frames.
 

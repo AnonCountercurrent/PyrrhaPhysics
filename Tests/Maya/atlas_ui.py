@@ -10,7 +10,7 @@ from pose_fit_test import fixture, xyz
 
 
 def checks(root, log, trigger):
-    from pyrrha_physics import atlas_dialog, manager, tasks
+    from pyrrha_physics import atlas_dialog, i18n, manager, tasks
     controller = tasks.instance()
     job = controller.atlas
     project = root / "GUI Test"
@@ -81,6 +81,15 @@ def checks(root, log, trigger):
     compose.check.click()
     yield from wait("atlasReview")
     snap("review")
+    approval, row = compose.approved, compose.layers.currentRow()
+    for code in ("ar", "hi", "zh"):
+        i18n.set_language(code)
+        yield 150
+        assert dialog.isRightToLeft() == (code in i18n.RIGHT_TO_LEFT)
+        assert compose.publish.isEnabled() and compose.approved == approval
+        assert compose.layers.item(0, 0).text() == i18n.tr("中立")
+        assert compose.layers.item(1, 1).text() == "屈肘" and compose.layers.currentRow() == row
+        assert i18n.tr("核对中立层、来源和旋转风险后再发布。") in dialog.status.text()
     compose.details.click()
     yield 100
     assert dialog.detail.isVisible() and job.review
@@ -106,6 +115,15 @@ def checks(root, log, trigger):
     mix.export.click()
     assert not job.active and "有限数字" in dialog.status.text()
     mix.model.setData(cell, "0.75")
+    # Reopen a hidden project window without resetting editable cells.
+    dialog.close()
+    i18n.set_language("pnb")
+    assert atlas_dialog.show() is dialog
+    yield 200
+    assert mix.model.frames == [-1, 2] and mix.model.data(cell) == "0.75"
+    assert mix.frame.prefix().strip() == i18n.tr("帧号")
+    assert mix.export.text() == i18n.tr("输出混合贴图")
+    i18n.set_language("zh")
     mix.export.click()
     yield from wait("mixed")
     assert mix.reread.isEnabled() and job.report["request"]["samples"][1]["coefficients"] == [[.75]]

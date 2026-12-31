@@ -7,6 +7,7 @@ from uuid import UUID
 
 from . import clip_meta
 from .atlas_meta import current, integer, require, token
+from .i18n import tr
 
 
 @dataclass(frozen=True)
@@ -20,9 +21,9 @@ class Ref:
         return self.project / "data" / "pyrrha" / "clipMaps" / token(self.id, 32)
 
     def check(self):
-        require(self.project == current(), "请选择当前工程的连续贴图。")
+        require(self.project == current(), tr("请选择当前工程的连续贴图。"))
         require(clip_meta.stamp(self.project, self.folder / "motion.sha256") == token(self.stamp),
-                "贴图清单已变更，请重新选择并复算。")
+                tr("贴图清单已变更，请重新选择并复算。"))
 
 
 def catalog():
@@ -49,7 +50,7 @@ def inspect_args(ref):
 def receiver(project, key, expected):
     folder = project / "data" / "pyrrha" / "clipReceivers" / token(key, 32)
     require(clip_meta.stamp(project, folder / "receiver.sha256") == token(expected),
-            "预览采集已变更，请重新检查。")
+            tr("预览采集已变更，请重新检查。"))
     return folder
 
 
@@ -67,7 +68,7 @@ def report_check(doc):
             and steps*(count-1) <= 16384 and doc["source"]["backend"] == "uipc.cuda"
             and doc["template"]["kind"] == "mesh" and doc["template"]["uvSet"]
             and type(doc["fps"]) in (float, int) and 0 < doc["fps"] < 100000,
-            "贴图采样区间、来源或格式无效。")
+            tr("贴图采样区间、来源或格式无效。"))
     for key in ("snapshot", "receiver", "clip"):
         token(doc[key+"Id"], 32)
         token(doc[key+"Sha256"])
@@ -75,9 +76,9 @@ def report_check(doc):
     token(doc["source"]["jobId"], 32)
     for value in (doc["previewId"], doc["readerId"], doc["template"]["shapeId"],
                   doc["source"]["shapeId"], doc["source"]["clothId"], doc["source"]["cacheId"]):
-        require(type(value) is str and str(UUID(value)) == value.lower(), "场景节点编号无效。")
+        require(type(value) is str and str(UUID(value)) == value.lower(), tr("场景节点编号无效。"))
     require(type(doc["template"]["uvSet"]) is str and len(doc["template"]["uvSet"]) <= 1024,
-            "UV 集名称无效。")
+            tr("UV 集名称无效。"))
     tex = doc["texture"]
     w, h, bits = (integer(tex[k]) for k in ("width", "height", "bits"))
     green = "negativeBitangent" if tex["invertGreen"] else "bitangent"
@@ -90,28 +91,28 @@ def report_check(doc):
             and doc["normalChannels"] == ["tangent", green, "normal"]
             and doc["riskChannels"] == ["covered", "nonPositiveZ", "beyondThreshold"]
             and doc["deviationBytes"] == w*h*count*4
-            and doc["uncompressedBytes"] == w*h*count*(7 + 3*bits//8), "贴图通道或尺寸不匹配。")
+            and doc["uncompressedBytes"] == w*h*count*(7 + 3*bits//8), tr("贴图通道或尺寸不匹配。"))
     covered = integer(doc["mapping"]["covered"])
-    require(0 < covered <= w*h, "贴图覆盖像素无效。")
+    require(0 < covered <= w*h, tr("贴图覆盖像素无效。"))
     if "seamPadding" in doc:
         seam = doc["seamPadding"]
         require(type(seam) is dict and set(seam) == {"algorithm", "version", "pixels"}
                 and seam["algorithm"] == "cutLinear" and integer(seam["version"]) == 1
                 and tex["padding"] > 0 and integer(doc["mapping"]["seams"]) > 0
                 and 0 < integer(seam["pixels"]) <= integer(doc["mapping"]["padded"]) <= w*h-covered,
-                "无法核对 UV 切缝补样方式或像素数量。")
+                tr("无法核对 UV 切缝补样方式或像素数量。"))
     for name in ("beyondThreshold", "nonPositiveZ", "opposedNormals", "maxAngleDegrees", "maxDistanceMm"):
         peak = doc["peaks"][name]
         value = peak["value"]
         require(first <= integer(peak["frame"]) <= last and type(value) in (int, float)
                 and isfinite(value) and value >= 0 and
                 (value <= 180 if name == "maxAngleDegrees" else
-                 name == "maxDistanceMm" or integer(value) <= covered), "风险统计不完整。")
+                 name == "maxDistanceMm" or integer(value) <= covered), tr("风险统计不完整。"))
 
 
 def check_summary(row, ref):
     require(row["phase"] == "summary" and row["verified"] is False
-            and row["id"] == ref.id and row["batchSha256"] == ref.stamp, "贴图摘要与所选记录不符。")
+            and row["id"] == ref.id and row["batchSha256"] == ref.stamp, tr("贴图摘要与所选记录不符。"))
     token(row["reviewSha256"])
     report_check(row["report"])
     return sources(ref.project, row["report"])
@@ -143,16 +144,16 @@ class Timeline:
 
     def feed(self, row):
         expected = next(self._rows, None)
-        require(not self.done, "连续贴图任务重复完成。")
+        require(not self.done, tr("连续贴图任务重复完成。"))
         if expected is None:
             require(row["phase"] == "complete" and row["verified"] is (self.mode == "verify"),
-                    "连续贴图回执不完整。")
+                    tr("连续贴图回执不完整。"))
             token(row["reviewSha256"])
             if self.mode != "inspect":
                 token(row["id"], 32)
                 token(row["batchSha256"])
-                require(type(row["bytes"]) is int and row["bytes"] > 0, "贴图文件大小错误。")
+                require(type(row["bytes"]) is int and row["bytes"] > 0, tr("贴图文件大小错误。"))
             self.done = True
             return
         actual = (row["phase"], integer(row["completed"]), integer(row["total"]), integer(row["frame"]))
-        require(expected == actual, "连续贴图进度与采样区间不符。")
+        require(expected == actual, tr("连续贴图进度与采样区间不符。"))

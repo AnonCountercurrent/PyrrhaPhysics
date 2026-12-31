@@ -49,7 +49,13 @@ def body_pixels(dpi):
     return max(13, int(9.3 * dpi / 72 + .5))
 
 
-def text_family(families):
+def text_family(families, language="zh"):
+    if language == "zh-TW":
+        for name in ("Microsoft JhengHei", "微軟正黑體", "Noto Sans TC"):
+            if name in families:
+                return name
+    if language not in ("zh", "ja", "en", "zh-TW") and "Segoe UI" in families:
+        return "Segoe UI"
     # Qt 5 can list the same Windows font under either its local or English name.
     return next((name for name in ("Microsoft YaHei", "微软雅黑", "Microsoft YaHei UI", "Noto Sans SC")
                  if name in families), None)
@@ -76,7 +82,7 @@ class ManagerStyle:
     def __init__(self, manager, automatic):
         # Derive spacing from Maya just once. The Chinese font has a taller line box.
         unit = manager.fontMetrics().height()
-        self.family = text_family(QtGui.QFontDatabase().families())
+        self.families = QtGui.QFontDatabase().families()
         native = QtGui.QFontInfo(manager.font()).pixelSize()
         self.automatic = automatic
         self.pixels = native + 2
@@ -89,21 +95,23 @@ class ManagerStyle:
         role(manager, "manager")
         self.fit(manager, manager.width())
 
-    def fit(self, manager, width):
+    def fit(self, manager, width, language="zh"):
         # Maya rounds the automatic scale to a preset. Use the window's logical
         # DPI directly in that mode. An explicit Maya scale already sizes native.
         self.dpi = manager.logicalDpiY()
         if self.automatic:
             self.pixels = body_pixels(self.dpi)
         # Reserve room for sixteen glyphs and the tab separators in a narrow dock.
-        size = min(self.pixels, max(12, width // 17)) if self.family else 0
-        if self.applied == (size, self.pixels):
+        family = text_family(self.families, language)
+        size = min(self.pixels, max(12, width // 17)) if family else 0
+        if self.applied == (family, size, self.pixels):
             return False
-        self.applied = size, self.pixels
+        self.family = family
+        self.applied = family, size, self.pixels
         rules = self.rules
-        if self.family:
+        if family:
             detail = max(12, round(size * .9))
-            rules += _TYPE % dict(family=self.family, size=size, detail=detail, dialog=self.pixels)
+            rules += _TYPE % dict(family=family, size=size, detail=detail, dialog=self.pixels)
         manager.setStyleSheet(rules)
         return True
 

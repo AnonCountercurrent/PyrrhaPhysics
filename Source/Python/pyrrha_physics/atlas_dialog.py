@@ -12,7 +12,8 @@ from . import atlas, tasks
 from .atlas_compose import Compose
 from .atlas_mixer import Mixer
 from .atlas_run import LABELS
-from .widgets import button, row
+from .i18n import current_text, load_language, tr
+from .widgets import LocalizedDialog, button, row
 
 
 _window = None
@@ -23,6 +24,7 @@ def show(*_):
     global _window
     if _window is None or not shiboken2.isValid(_window):
         parent = shiboken2.wrapInstance(int(OpenMayaUI.MQtUtil.mainWindow()), QtWidgets.QWidget)
+        load_language()
         _window = AtlasDialog(parent)
     _window.show()
     _window.raise_()
@@ -53,13 +55,16 @@ def line():
     return label
 
 
-class AtlasDialog(QtWidgets.QDialog):
+class AtlasDialog(LocalizedDialog):
     def __init__(self, parent):
         super().__init__(parent)
         self.controller = tasks.instance()
         self.job = self.controller.atlas
         self.key = self.mailbox = self.prefer = self.detail = None
         self.skipped = ()
+        self.counts = None
+        self.status_key = None
+        self.showing_task = False
         self.setWindowTitle("Pyrrha  ·  褶皱图层")
         self.setWindowFlag(QtCore.Qt.WindowContextHelpButtonHint, False)
         self.project = line()
@@ -68,13 +73,14 @@ class AtlasDialog(QtWidgets.QDialog):
         self.errors.setEnabled(False)
         self.tabs = QtWidgets.QTabWidget()
         self.status = line()
+        self.waiting = False
         self.progress = QtWidgets.QProgressBar()
         self.cancel = button("取消任务", self.controller.cancel)
         self.open_folder = button("任务目录", self.open_path)
         self.compose = Compose(self)
         self.mixer = Mixer(self)
-        self.tabs.addTab(self.compose, "组装图层")
-        self.tabs.addTab(self.mixer, "混合输出")
+        self.tabs.addTab(self.compose, tr("组装图层"))
+        self.tabs.addTab(self.mixer, tr("混合输出"))
         box = QtWidgets.QVBoxLayout(self)
         header = row(self.project, self.errors, self.refresh)
         header.setStretch(0, 1)
@@ -88,6 +94,7 @@ class AtlasDialog(QtWidgets.QDialog):
         self.status.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
         for widget in self.findChildren(QtWidgets.QPushButton):
             widget.setAutoDefault(False)
+        self.bind_language()
         self.controller.changed.connect(self.task_changed)
         self.controller.ended.connect(self.finished)
         self.timer = QtCore.QTimer(self)
@@ -100,6 +107,28 @@ class AtlasDialog(QtWidgets.QDialog):
             available = QtWidgets.QApplication.desktop().availableGeometry(parent)
             self.resize(min(self.width(), available.width()-32), min(self.height(), available.height()-64))
 
+    def translate_controls(self):
+        self.tabs.setTabText(0, tr("组装图层"))
+        self.tabs.setTabText(1, tr("混合输出"))
+        self.compose.translate_controls()
+        self.mixer.translate_controls()
+        self._project_text()
+        if self.status_key:
+            self.notice_key(self.status_key, self.waiting)
+        elif self.showing_task:
+            self.task_changed()
+
+    def _project_text(self):
+        if not self.key:
+            return
+        self.errors.setText(tr("跳过 {} 项").format(len(self.skipped)))
+        if self.mailbox:
+            self.project.setText(tr("正在读取工程中的清单…"))
+        elif self.counts is None:
+            self.project.setText(tr("读取工程失败"))
+        else:
+            self.project.setText(tr("{}  ·  {} 个候选帧  ·  {} 份图层").format(self.key[0].name, *self.counts))
+
     def showEvent(self, event):
         super().showEvent(event)
         self.timer.start(220)
@@ -111,7 +140,14 @@ class AtlasDialog(QtWidgets.QDialog):
         self.timer.stop()
         super().hideEvent(event)
 
-    def notice(self, message):
+    def notice_key(self, source, waiting=False):
+        self.notice(tr(source), waiting)
+        self.status_key = source
+
+    def notice(self, message, waiting=False):
+        self.status_key = None
+        self.showing_task = False
+        self.waiting = waiting
         self.status.setText(message)
         self.status.setToolTip(message)
 
@@ -137,17 +173,17 @@ class AtlasDialog(QtWidgets.QDialog):
         self.compose.reset()
         self.mixer.load(())
         self.tabs.setCurrentIndex(0)
-        self.notice("请从当前工程选择已烘焙帧或已发布图层。")
+        self.notice_key("请从当前工程选择已烘焙帧或已发布图层。")
         self.scan()
         return False
 
     def scan(self, *_):
         if not self.key or self.mailbox:
             return
-        self.project.setText("正在读取工程中的清单…")
         self.project.setToolTip(str(self.key[0]))
         self.refresh.setEnabled(False)
         self.mailbox = Queue()
+        self._project_text()
         Thread(target=_scan, args=(self.key[0], self.mailbox), daemon=True).start()
 
     def tick(self):
@@ -158,17 +194,15 @@ class AtlasDialog(QtWidgets.QDialog):
             self.mailbox = None
             self.refresh.setEnabled(True)
             self.skipped = data.skipped if data else ()
-            self.errors.setText("跳过 {} 项".format(len(self.skipped)))
+            self.counts = (len(data.poses), len(data.atlases)) if data else None
+            self._project_text()
             self.errors.setEnabled(bool(self.skipped))
             self.compose.load(data.poses if data else ())
             self.mixer.load(data.atlases if data else (), self.prefer)
             self.prefer = None
             if error:
-                self.project.setText("读取工程失败")
                 self.notice(error)
                 return
-            self.project.setText("{}  ·  {} 个候选帧  ·  {} 份图层".format(
-                self.key[0].name, len(data.poses), len(data.atlases)))
             if self.controller.active:
                 self.task_changed()
         except Empty:
@@ -191,13 +225,15 @@ class AtlasDialog(QtWidgets.QDialog):
         self.controls()
         job = self.job
         if self.controller.active and not job.active:
-            self.notice("管理器正在处理其他任务。")
+            self.notice_key("管理器正在处理其他任务。", waiting=True)
         elif job.phase == "detached" and self.controller.is_atlas:
-            self.notice("场景或工程已变，文件可能已发布，请刷新并重新核验。")
+            self.notice_key("场景或工程已变，文件可能已发布，请刷新并重新核验。")
         elif job.request is not None and self.key == (job.request.project, job.epoch) and not job.stale:
-            heading = "等待取消" if job.cancel_pending else LABELS.get(job.phase, {
-                "starting": "启动程序", "failed": "失败", "cancelled": "已取消"}.get(job.phase, job.phase))
-            self.notice("  ·  ".join(x for x in (heading, job.message) if x))
+            heading = tr("等待取消") if job.cancel_pending else tr(LABELS.get(job.phase, job.phase))
+            if not job.cancel_pending and job.phase in ("starting", "failed", "cancelled"):
+                heading = {"starting": tr("启动程序"), "failed": tr("失败"), "cancelled": tr("已取消")}[job.phase]
+            self.notice("  ·  ".join(x for x in (heading, current_text(job.message)) if x))
+            self.showing_task = True
             self.progress.setRange(0, job.total)
             self.progress.setValue(job.completed)
 
@@ -207,7 +243,7 @@ class AtlasDialog(QtWidgets.QDialog):
                 if self.controller.baking and self.controller.phase == "baked":
                     self.scan()
                 self.controls()
-                if not self.controller.active and self.status.text() == "管理器正在处理其他任务。":
+                if not self.controller.active and self.waiting:
                     self.notice("")
                 return
             job = self.job
@@ -235,7 +271,7 @@ class AtlasDialog(QtWidgets.QDialog):
             self.notice(str(exc))
 
     def show_errors(self):
-        self.show_details("未列入的目录", "\n\n".join(
+        self.show_details(tr("未列入的目录"), "\n\n".join(
             "{}/{}\n{}".format(*item) for item in self.skipped))
 
     def show_details(self, title, data):

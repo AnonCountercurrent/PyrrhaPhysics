@@ -3,7 +3,7 @@ from maya import cmds
 from PySide2 import QtWidgets
 
 from .locate import handle, node_name
-from .widgets import button, description, row
+from .widgets import ButtonRow, button, description
 from .i18n import tr
 
 
@@ -45,7 +45,7 @@ class ConfirmRemoval(QtWidgets.QWidget):
         box.addWidget(self.notes)
         self.cancel = button("返回",cancel)
         self.confirm = button("确认解除",commit)
-        box.addLayout(row(self.cancel,self.confirm))
+        box.addLayout(ButtonRow(self.cancel,self.confirm))
         self.hide()
 
     def review(self,node):

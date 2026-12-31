@@ -6,7 +6,7 @@ from . import paint, scene, wrap_remove, wrap_scene as graph
 from .appearance import role
 from .environment import identity, write
 from .locate import handle, node_name
-from .widgets import button, combo, description, fields, row
+from .widgets import ButtonRow, button, combo, description, fields, row
 from .i18n import tr
 
 STATES = {
@@ -86,7 +86,6 @@ class Wraps(QtWidgets.QWidget):
         self.items = combo()
         self.items.activated[int].connect(self.changed)
         self.add = compact("新建",lambda: self.begin("new"))
-        self.add.setMaximumWidth(self.fontMetrics().horizontalAdvance("新建")+32)
         self.items.setSizePolicy(QtWidgets.QSizePolicy.Expanding,QtWidgets.QSizePolicy.Fixed)
         box.addLayout(row(self.items,self.add))
         self.message = description()
@@ -101,7 +100,8 @@ class Wraps(QtWidgets.QWidget):
         self.value = number(1,0,1)
         self.selected = compact("设选点",lambda:self.fill(False))
         self.all_points = compact("填全部",lambda:self.fill(True))
-        settings.addLayout(row(QtWidgets.QLabel("权重"),self.value,self.selected,self.all_points))
+        settings.addLayout(row(QtWidgets.QLabel("权重"), self.value))
+        settings.addLayout(ButtonRow(self.selected, self.all_points))
         settings.addWidget(description("0 保留目标动画，1 跟随驱动。混合总量作用于整张图。"))
         actions,buttons = section()
         self.palette = paint.Palette(self.notify,lambda e:self.notify(str(e)),[controls,actions],
@@ -174,7 +174,7 @@ class Wraps(QtWidgets.QWidget):
         self.commit = role(button("创建回绑",lambda:self.bind(False)), "primary")
         self.pick = button("选问题顶点",self.pick_issues)
         self.back = button("返回结果",self.cancel)
-        box.addLayout(row(self.probe,self.commit))
+        box.addLayout(ButtonRow(self.probe,self.commit))
         box.addWidget(self.pick)
         box.addWidget(self.back)
         self.pick.hide()
@@ -190,18 +190,19 @@ class Wraps(QtWidgets.QWidget):
         self.amount_dirty = False
         self.amount.valueChanged.connect(lambda _:setattr(self,"amount_dirty",True))
         self.amount.editingFinished.connect(lambda:self.edit("envelope",self.amount.value()))
-        box.addLayout(row(self.enabled,QtWidgets.QLabel("混合"),self.amount))
+        box.addWidget(self.enabled)
+        box.addLayout(row(QtWidgets.QLabel("混合"), self.amount))
         self.original = compact("原目标",lambda:self.locate("inMesh"))
         self.result = compact("选结果",lambda:self.locate("resultShape"))
         self.ae = compact("属性",lambda:self.locate("node"))
-        box.addLayout(row(self.original,self.result,self.ae))
+        box.addLayout(ButtonRow(self.original,self.result,self.ae))
         self.details = description()
         box.addWidget(self.details)
         self.export_result = QtWidgets.QPushButton("输出此回绑…")
         box.addWidget(self.export_result)
         self.rebind = button("重新绑定…",lambda:self.begin("rebind"))
         self.detach = button("解除回绑…",self.preview_removal)
-        box.addLayout(row(self.rebind,self.detach))
+        box.addLayout(ButtonRow(self.rebind,self.detach))
         line = QtWidgets.QFrame()
         line.setFrameShape(QtWidgets.QFrame.HLine)
         box.addWidget(line)
@@ -231,7 +232,7 @@ class Wraps(QtWidgets.QWidget):
         box = buttons
         box.addWidget(self.obstacles)
         box.addWidget(self.gap_label)
-        box.addLayout(row(self.target_face,self.body_face))
+        box.addLayout(ButtonRow(self.target_face,self.body_face))
         self.mode = combo()
         self.mode.addItem("已登记的网格","known")
         self.mode.addItem("已启用碰撞体","active")
@@ -245,7 +246,7 @@ class Wraps(QtWidgets.QWidget):
         self.correct = button("限幅修正",lambda:self.configure("correct"))
         self.off = button("关闭检查与修正",lambda:self.configure("off"))
         self.correct.setToolTip("仅调整回绑结果。确认身体表面法线朝外、衣片位于外侧。")
-        box.addLayout(row(self.inspect,self.correct))
+        box.addLayout(ButtonRow(self.inspect,self.correct))
         box.addWidget(self.off)
         box.addWidget(description("修正要求碰撞面朝外。只检查当前时刻和登记表面，未检查自穿插。"))
 
@@ -299,7 +300,7 @@ class Wraps(QtWidgets.QWidget):
             original = self.removal.apply(self.node)
             self.form_mode = None
             self.update_scene(force=True)
-            self.notify(tr("已恢复 ")+label(original)+tr("。可用 Maya 撤销。"))
+            self.notify(tr("已恢复 {}。可用 Maya 撤销。").format(label(original)))
         except RuntimeError as exc:
             self.form_mode = None
             self.update_scene(force=True)

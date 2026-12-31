@@ -178,6 +178,7 @@ class Manager(QtWidgets.QWidget):
         self.locate = button("定位", self.select_solver)
         self.locate.setToolTip("在场景中选择当前解算器。")
         self.language = QtWidgets.QComboBox()
+        self.language.setMaxVisibleItems(16)
         for key, name in i18n.LANGUAGES.items():
             self.language.addItem(name, key)
         self.language.setCurrentIndex(self.language.findData(code))
@@ -231,11 +232,11 @@ class Manager(QtWidgets.QWidget):
         controls.addWidget(self.status)
         self.jump = button("跳到问题帧",lambda:self.locate_issue(True))
         self.pick_issue = button("定位输入",lambda:self.locate_issue(False))
-        controls.addLayout(row(self.jump,self.pick_issue))
+        controls.addLayout(ButtonRow(self.jump,self.pick_issue))
         self.inspect_issue = button("复核首错子步…", self.open_failure)
         controls.addWidget(self.inspect_issue)
         controls.addWidget(self.progress)
-        controls.addLayout(row(self.log, self.cancel))
+        controls.addLayout(ButtonRow(self.log, self.cancel))
         layout.addWidget(footer)
         self.tabs.currentChanged.connect(self.tab_changed)
         self.controller.changed.connect(self.task_changed)
@@ -266,6 +267,8 @@ class Manager(QtWidgets.QWidget):
         self.task_changed()
 
     def translate_controls(self):
+        rtl = self.language.currentData() in i18n.RIGHT_TO_LEFT
+        self.setLayoutDirection(QtCore.Qt.RightToLeft if rtl else QtCore.Qt.LeftToRight)
         self.captions.apply()
         self.record_substeps.setText(tr("记录子步位置"))
         self.record_substeps.setToolTip(tr("将每个实际子步的布料位置另存到新版本。默认沿用上一姿态，可在缓存页开启插值。文件会增大，整帧输出不变。"))
@@ -285,7 +288,6 @@ class Manager(QtWidgets.QWidget):
             self.quality.setItemText(index, tr("{} · {} 子步").format(tr(label), count))
         self.output.translate_controls()
         align_labels(self.simulation_form, self.forces.form)
-        self.fit_tree_header()
         self.fit_layout()
 
     def resizeEvent(self, event):
@@ -295,16 +297,23 @@ class Manager(QtWidgets.QWidget):
 
     def fit_layout(self):
         width = self.width()
-        if self.appearance.fit(self, width):
+        if self.appearance.fit(self, width, self.language.currentData()):
             self.emblem.fit(self.heading)
             align_labels(self.simulation_form, self.forces.form)
-            self.fit_tree_header()
-        header_width = (self.emblem.width() + self.heading.fontMetrics().horizontalAdvance("pyrSolver1")
+        self.fit_tree_header()
+        header_width = (self.emblem.width() + self.heading.fontMetrics().horizontalAdvance(tr("解算器") + "   pyrSolver1")
                         + self.locate.sizeHint().width() + self.language.sizeHint().width() + 10 * self.gap)
         box = QtWidgets.QBoxLayout
         self.header_row.setDirection(box.TopToBottom if width < header_width else box.LeftToRight)
         bar = self.style().pixelMetric(QtWidgets.QStyle.PM_ScrollBarExtent)
-        available = width - 4 * self.gap - bar
+        # Keep room for the captions of controls in a narrow, high-DPI dock.
+        inset = min(2 * self.gap, max(3, width // 60))
+        for index in range(self.tabs.count()):
+            layout = self.tabs.widget(index).widget().layout()
+            if layout.contentsMargins().left() != inset:
+                layout.setContentsMargins(inset, 2 * self.gap, inset, 2 * self.gap)
+        available = width - 2 * inset - bar
+        self.output.fit_layout(available)
         for actions in self.findChildren(ButtonRow):
             actions.fit(available)
         full = [tr(name) for name in self.PAGE_NAMES]
@@ -346,7 +355,11 @@ class Manager(QtWidgets.QWidget):
         header = self.tree.header()
         header.ensurePolished()
         title = self.tree.headerItem().text(0)
-        self.tree.setColumnWidth(0, header.fontMetrics().horizontalAdvance(title) + 4 * self.gap)
+        metrics = self.tree.fontMetrics()
+        widths = [header.fontMetrics().horizontalAdvance(title)]
+        widths.extend(metrics.horizontalAdvance(item.text(0)) for item in self.tree_items.values())
+        # Leave space for the unchanged Maya node name in a narrow dock.
+        self.tree.setColumnWidth(0, min(max(widths) + 4 * self.gap, self.width() // 2))
 
     def _setup_page(self):
         page = self.page()
@@ -410,7 +423,7 @@ class Manager(QtWidgets.QWidget):
         self.check_label = description("创建布料后检查场景。")
         page.addWidget(self.check_label)
         self.check_button = button("检查", self.validate)
-        page.addLayout(row(self.range_button, self.check_button))
+        page.addLayout(ButtonRow(self.range_button, self.check_button))
         self.support_dialog = None
         self.support_button = button("初始承托检查…", self.open_support)
         self.support_button.setToolTip("仅测起始帧的间隙、合力和力矩。可以定位接触候选点。")
@@ -431,7 +444,7 @@ class Manager(QtWidgets.QWidget):
         self.joint = button("联合解算两件…", self.open_layers)
         self.joint.setToolTip("选另一件衣服，检查起始间距，在同一次解算中处理相互碰撞。")
         self.layer_dialog = None
-        page.addLayout(row(self.run_button, self.joint))
+        page.addLayout(ButtonRow(self.run_button, self.joint))
         self.device = role(description(), "note")
         page.addWidget(self.device)
         page.addStretch(1)
@@ -722,6 +735,12 @@ class Manager(QtWidgets.QWidget):
             self.versions.reload()
         else:
             review.stop()
+        # In Qt 5 a hidden page can retain the old font's minimum width
+        # after a dock resize, even when the scroll area reports no overflow.
+        if index >= 0:
+            layout = self.tabs.widget(index).widget().layout()
+            layout.invalidate()
+            layout.activate()
 
     def inspected_face(self):
         # Selecting a peer's face in a report must not invalidate the report.
@@ -780,10 +799,12 @@ class Manager(QtWidgets.QWidget):
             for kind, node in nodes.items():
                 item = QtWidgets.QTreeWidgetItem([i18n.scene_role(kind), node or tr("缺失")])
                 item.setData(0, QtCore.Qt.UserRole, kind)
+                item.setToolTip(0, item.text(0))
                 if node:
                     item.setToolTip(1, node)
                 self.tree.addTopLevelItem(item)
                 self.tree_items[kind] = item
+            self.fit_tree_header()
             if values:
                 self.start.setValue(values[0])
                 self.end.setValue(values[1])
@@ -961,9 +982,10 @@ class Manager(QtWidgets.QWidget):
         status = tr("取消待确认" if task.cancel_pending else labels[task.phase])
         from .diagnostics import single_line
         self.issue_actions()
-        detail = task.issue.text if task.issue else single_line(task.message)
-        self.status.setToolTip(single_line(task.message))
-        heading = " · ".join(x for x in (task.target,status) if x)
+        message = single_line(i18n.current_text(task.message))
+        detail = task.issue.text if task.issue else message
+        self.status.setToolTip(message)
+        heading = " · ".join(x for x in (i18n.current_text(task.target), status) if x)
         self.status.setText(heading + ("\n" + detail if detail else ""))
         done,total = (task.fit_steps if task.phase in ("support","factorize","equilibrium")
                       else (task.completed,task.total))

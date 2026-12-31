@@ -1,6 +1,6 @@
 # PyrrhaPhysics
 
-English | [Japanese](README.ja.md) | [Simplified Chinese](README.zh-CN.md)
+English | [Japanese](Docs/Readme/README.ja.md) | [Simplified Chinese](Docs/Readme/README.zh-CN.md) | [Traditional Chinese](Docs/Readme/README.zh-TW.md) | [All languages](Docs/Readme/README.md)
 
 An open-source GPU-accelerated physics simulation framework for high-fidelity cloth animation and offline production workflows.
 
@@ -90,7 +90,8 @@ Alternatively, use `./Tools/Open-Maya2022.ps1 -Project "<project root>"`.
 It opens an isolated Maya session with the staged module and Manager.
 Add `-Scene "scenes/example.mb"` for a trusted scene in that project.
 Use `-Textured -Camera PortraitCam` to open a saved view if the scene has
-that camera transform. Choose `-Language en`, `ja` or `zh` for this session.
+that camera transform. Use a [panel language code](Docs/Localization.md),
+for example `-Language zh-TW`, to set the language for this session.
 Use `-Frame 60` to inspect an integer frame inside the scene's playback range.
 If the scene includes lights, add `-SceneLights` to use them in the viewport.
 For dark fabric, try `-ViewTransform "Un-tone-mapped (sRGB)" -Exposure 1.35`
@@ -104,15 +105,18 @@ removed the Custom shelf, use the menu instead.
 
 #### Panel language
 
-Open **Pyrrha > Physics Manager**. Use the language selector in the upper
-right to switch between English, Japanese and Simplified Chinese. The panel
-initially follows Maya's UI language and uses English for other locales.
-Maya remembers your choice across sessions. Narrow docks use shorter tabs
-or a page selector. Hover over a short tab for its full name.
+Open **Pyrrha > Physics Manager**. The language selector at the top lists
+[24 choices](Docs/Localization.md), including Simplified and Traditional Chinese.
+The first time you open the panel, it follows Maya's UI language and falls back
+to English for unsupported locales. Maya remembers your selection. Narrow docks
+use shorter tabs or a page selector. Hover over a short tab for its full name.
 
-The setting applies to the eight Manager pages. Maya menus, the Attribute
+The setting applies to the eight Manager pages. The fit, clip preview, clip
+map and wrinkle layer windows update immediately. Switching languages
+preserves your selection and any pending confirmations.
+Maya menus, the Attribute
 Editor, separate tools and raw worker messages may use a different language.
-Scene names, commands and cache paths stay unchanged.
+Scene names, commands, cache paths and unit symbols stay unchanged.
 
 ### 3. Optional native worker
 
@@ -188,7 +192,7 @@ choose **Smallest gap** or **Other face** and click **Find worst**.
 Use **Go to sample and select** to locate the corresponding face.
 Switching meshes reuses the same scan.
 
-On **Cache**, try **Blend substeps** for a mounted substep version.
+On **Cache**, try **Linear substep interpolation** for a mounted substep version.
 This linearly interpolates recorded positions without another solve. A
 joint version switches both garments together. Inspect contacts again.
 A straight path can cut across an obstacle. Mounting a version turns the
@@ -251,22 +255,22 @@ and Debug.
    6/s, **Yield curvature** 30/m and **Max angle change** 85°. Fold with a
    Goal and key its strength down to zero. A rate of 0 keeps the cloth
    elastic. **Flow duration** 0 allows the natural angles to evolve
-   throughout the shot. Enter a duration in seconds to retain those angles
+   throughout the shot. Enter a duration in s to retain those angles
    after an initial shaping pass. [Bending plasticity](Docs/PhysicalJobs.md#bending-plasticity)
    requires the patched CUDA build.
 4. Optionally select a separate animated triangle mesh and use **Create
-   Collider**. Leave clearance for the sum of both radii. The worker drives
-   a compliant contact surface toward the target at every substep. It checks
-   tracking and sample distances to the visible mesh. Discrete distance
-   checks cannot certify the space between samples. In Setup, choose a
+   Collider**. The starting gap must exceed the sum of the two contact radii.
+   At each substep the worker drives a compliant surface toward the target and
+   checks tracking and distances to the visible mesh. These checks cannot
+   guarantee clearance between samples. In Setup, choose a
    collider to edit the radius in mm or its friction coefficient (default
    0.35, zero for frictionless contact). Clear **Enabled** to omit the model
    from capture without deleting it. **Select Mesh** selects its input.
-   Leave **Self-contact** enabled by default. For a densely sampled animated
-   hand with verified finger clearance, you can turn it off on that collider.
-   Cloth contact, cloth self-contact and contact with other colliders stay
-   independent. Check finger motion across the full shot before and after solving.
-5. Choose **Cloth Simulation · CUDA** in Simulation, check, run and explicitly mount
+   Leave **Self-contact** enabled by default. For a dense animated hand mesh,
+   verify finger clearance throughout the shot before disabling self-contact
+   on that collider alone. Contact with the cloth, cloth self-contact and
+   contact with other colliders remain independent. Check finger motion again after solving.
+5. Choose **Cloth Solve · CUDA** in Simulation, check, run and explicitly mount
    the desired output under Cache. Changing bending, thickness or
    editing shared parameters requires a new solve to see the new motion.
    Old versions remain available without recalculation. A frame change
@@ -285,7 +289,7 @@ check marks previous solver settings as stale because new captures also
 use a tighter linear solve tolerance. See [physical jobs](Docs/PhysicalJobs.md).
 
 **Simulation → Velocity prediction** defaults to **Auto · Large meshes**.
-Prediction runs when the solve includes at least 32,768 cloth vertices.
+Prediction runs when the solve includes at least 32768 cloth vertices.
 A pair counts both garments together. Colliders do not count.
 Use **Always on** or **Always off** to override the default for the solver
 group. **Always off** restores the original solver path.
@@ -309,7 +313,7 @@ CUDA solves with the same initial shape, material, motion and gravity.
    soft targets, then disable stitches. This gives a stress-free baseline with contact.
 2. Select **Sag-free**. Use **Check Initial Support…** to inspect the
    gaps and select candidate vertices. With self contact enabled, use
-   **Select Closest Cloth Pair** to inspect nearby layers. Separate any
+   **Select Closest Cloth Faces** to inspect nearby layers. Separate any
    pairs with nonpositive margin. Run again. The worker computes internal stress
    once before advancing. It keeps the first positions and mass unchanged.
    Free vertices can still slide, lift and fall when support moves away.
@@ -317,9 +321,9 @@ CUDA solves with the same initial shape, material, motion and gravity.
    **Select Component** on a peak row. After changing inputs, run
    **Check Inputs** and solve again to update the material state.
 
-Each disconnected part must be supported. For body support, keep the
-start distance strictly above the sum of radii and within 0.5 mm of it
-at suitable contacts. The fit assumes compressive normal reactions,
+Each disconnected part needs support. At load-bearing contacts with the
+body, the starting distance must exceed the sum of both radii by less
+than 0.5 mm. The fit assumes compressive normal reactions,
 without relying on friction. Explicit pins are also supported in Sag-free.
 Use Standard for a joint solve. See [setup, diagnostics and limits](Docs/SagFree.md).
 
@@ -454,12 +458,12 @@ Manager and resets when you open or create a scene.
 Choose a Pin, Attach, Grab or Hold on **Constraints**. Use **Go to Bind Frame** to go
 to its original frame. Select input animation or mount a suitable cache,
 then click **Check Binding**. Check the source, sample frame and substeps.
-By default fractional times hold the most recent recorded substep or, on an
-ordinary cache, the preceding whole frame. With blending on, check both
-source times and their mix before using the displayed pose. A cache from an
-earlier solve can still be useful if you want that specific pose.
+At a recorded time you see that sample. Between samples the default is to
+hold the preceding substep, or the preceding whole frame on an ordinary cache.
+With interpolation on, check both sample times and the blend factor before
+using the displayed pose. You can use an older cache if it contains the pose you need.
 
-The table reports distances in millimetres from stored world positions
+The table reports distances in mm from stored world positions
 to the displayed cloth, including the vertex with the largest change.
 RMS uses the painted weights except on the whole-cloth row. The last two
 rows compare the displayed pose with current and proposed targets before
@@ -511,7 +515,7 @@ Viewport 2.0. The version label on the button identifies the recording.
 Pick a collider and an integer frame. Magenta shows the animation as
 sampled during the job. Cyan shows the solved surface. Yellow lines
 show the optionally magnified difference from target to solved position.
-Both surfaces and the reported maximum in millimeters keep their true
+Both surfaces and the reported maximum in mm keep their true
 scale. In dual mode each edge is split between the two surfaces.
 Use **Peak Only** to isolate the largest vector. Press **Q** to leave.
 Missing or corrupt contact data does not invalidate the cloth result.
@@ -525,7 +529,7 @@ Constraints page. The tool draws temporary grayscale weights over the
 simulation output in Viewport 2.0. It does not change a mesh color set,
 material or construction history.
 
-- The outer ring indicates radius in centimeters. The inner ring is the
+- The outer ring indicates radius in cm. The inner ring is the
   full-opacity region. The falloff follows the mesh edges from the hit
   triangle. Use **Selected Vertices Only** to restrict edits to vertices selected
   on this garment before entering the tool.
@@ -581,7 +585,7 @@ for the corresponding viewport images. Use the same command with
 and cleanup tests.
 
 For a denser simulation, add `--segments 4 --pair` to the mayapy invocation.
-This divides each edge into four segments in the rest shape (12,462
+This divides each edge into four segments in the rest shape (12462
 vertices with the default profile) and runs the free and lift variants.
 Use `--method mas` to opt in to MAS for all variants of a new demo.
 The original garment vertices retain their IDs. Triangle ancestry,
@@ -609,7 +613,7 @@ NumPy is not distributed or loaded into Maya by this project.
 - For the opt-in GUI test use a fresh PowerShell process and run
   `./Tests/Maya/run_gui.ps1 -Project "<test project>" -Scale 1`.
   This launches and closes its own Maya session. Repeat with `-Scale 1.5`
-  to inspect a scaled display. Use `-Suite Languages` to check all three panel
+  to inspect a scaled display. Use `-Suite Languages` to check all panel
   languages, narrow layouts and saved preferences.
   Use `-Physics -Suite Environment` to test gravity, contact controls and comparison against recorded settings.
   Add `-Physics` to the full suite to include CUDA and contact
@@ -617,7 +621,7 @@ NumPy is not distributed or loaded into Maya by this project.
   and large-mesh checks. Logs and captures stay in the test project.
 - Run `Tests/Maya/benchmark.py` with Maya 2022 mayapy and the staged module
   on `MAYA_MODULE_PATH`. An optional argument names a new JSON file for the
-  report. It measures the 100,000-point diagnostic path including host I/O.
+  report. It measures the 100000-point diagnostic path including host I/O.
 
 ## Source layout
 

@@ -84,6 +84,12 @@ def checks(root, log, shot):
     assert abs(dialog.report["gapMm"] - 24) < .001 and cmds.currentTime(q=True) == 22
     assert not task.active and snapshot(parts) == before
     shot(dialog, "joint-ready")
+    # The result and garment prefix alone do not identify the collider.
+    table = dialog.contacts
+    for index in range(table.topLevelItemCount()):
+        for column in range(table.columnCount()):
+            text = table.topLevelItem(index).text(column)
+            assert table.fontMetrics().horizontalAdvance(text) + 6 <= table.columnWidth(column), text
     assert dialog.info.height() >= dialog.info.heightForWidth(dialog.info.width()), dialog.info.size()
     cmds.setAttr(b + ".selfContact", False)
     dialog.start.click()

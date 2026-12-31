@@ -3,6 +3,7 @@ import math
 
 from PySide2 import QtCore, QtGui, QtWidgets
 
+from .i18n import tr
 from .section import line_distance
 
 
@@ -46,11 +47,11 @@ class SectionPlot(QtWidgets.QWidget):
         self.setMouseTracking(True)
         self.setFocusPolicy(Qt.StrongFocus)
         self.setSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Expanding)
-        self.setAccessibleName("首错局部剖面")
+        self.setAccessibleName(tr("首错局部剖面"))
 
     def set_section(self, data, names=None, faces=None, focus=None):
         self.data = data
-        self.labels = list(LABELS)
+        self.labels = [tr(label) for label in LABELS]
         self.fabric_color = CLOTH
         joint = faces and faces.info
         if joint:
@@ -73,10 +74,10 @@ class SectionPlot(QtWidgets.QWidget):
                         for i, lines in enumerate(groups):
                             self.layers.append(((0, PEER)[i], faces.names[i], lines))
                         continue
-                    style, name = 0, "布面"
+                    style, name = 0, self.labels[0]
                 else:
                     style = (1 if identity == uid else 3) + int(surface["type"] == "proxy")
-                    name = names.get(identity, identity[:8]) + " · " + LABELS[1 if style in (1, 3) else 2]
+                    name = names.get(identity, identity[:8]) + " · " + self.labels[1 if style in (1, 3) else 2]
                 self.layers.append((style, name, surface["lines"]))
             self.layers.sort(key=lambda layer: (layer[0] in (3, 4), layer[0] in (0, PEER), layer[0]%2),
                              reverse=True)
@@ -166,7 +167,10 @@ class SectionPlot(QtWidgets.QWidget):
             self.constrain()
             self.update()
         if self.data:
-            self.hovered.emit(self.identify(event.pos()))
+            if event.pos().y() < self.area().top():
+                self.hovered.emit(" · ".join(self.labels[i] for i in self.legend_indices()))
+            else:
+                self.hovered.emit(self.identify(event.pos()))
 
     def leaveEvent(self, event):
         self.hovered.emit("")
@@ -181,11 +185,11 @@ class SectionPlot(QtWidgets.QWidget):
             for line in lines:
                 distance = line_distance(x, y, line)
                 if distance <= threshold:
-                    matches.append((distance, "{} · {}号三角面 · {}".format(name, line[0], CUTS[line[1]])))
+                    matches.append((distance, tr("{} · {}号三角面 · {}").format(name, line[0], tr(CUTS[line[1]]))))
         if not matches:
             return ""
         matches.sort()
-        extra = "  等 {} 项".format(len(matches)) if len(matches)>2 else ""
+        extra = tr("  等 {} 项").format(len(matches)) if len(matches)>2 else ""
         return "    /    ".join(v for d, v in matches[:2]) + extra
 
     def grid(self, painter, box, origin, step):
@@ -237,26 +241,44 @@ class SectionPlot(QtWidgets.QWidget):
             painter.drawEllipse(point, 4.8*unit, 4.8*unit)
         painter.setBrush(Qt.NoBrush)
 
+    def legend_indices(self):
+        visible = list(range(5 if self.others else 3))
+        if len(self.labels) > PEER:
+            visible.insert(1, PEER)
+        return visible
+
     def legend(self, painter):
         fm = self.fontMetrics()
         unit = self.unit()
-        visible = list(range(5 if self.others else 3))
+        visible = self.legend_indices()
         labels = list(self.labels)
-        if len(labels) > PEER:
-            visible.insert(1, PEER)
-            space = self.width() - unit*(37*len(visible)+10) - sum(fm.horizontalAdvance(labels[i])
-                                                                  for i in visible[2:])
-            for i in (0, PEER):
-                labels[i] = fm.elidedText(labels[i], Qt.ElideRight, max(22, int(space/2)))
-        total = sum(37*unit + fm.horizontalAdvance(labels[i]) for i in visible)
-        x = max(10*unit, (self.width()-total)/2)
-        y = 17*unit
-        for i in visible:
-            painter.setPen(pen(COLORS[i], 2*unit, i in (2, 4)))
-            painter.drawLine(Point(x, y), Point(x+15*unit, y))
-            painter.setPen(QtGui.QColor("#ebeff4"))
-            painter.drawText(Point(x+21*unit, y+fm.ascent()*.36), labels[i])
-            x += 37*unit + fm.horizontalAdvance(labels[i])
+
+        # There is space for two text rows above the plot. Keep the two
+        # garment names together and shorten only labels that cannot fit.
+        available = self.width() - 12*unit
+        padding = 37*unit
+        widths = {i:fm.horizontalAdvance(labels[i]) for i in visible}
+        rows = [visible]
+        if sum(widths.values()) + padding*len(visible) > available:
+            split = (len(visible)+1)//2
+            rows = [visible[:split], visible[split:]]
+        for index, row in enumerate(rows):
+            space = available - padding*len(row)
+            for n, i in enumerate(sorted(row, key=widths.get)):
+                limit = max(0, int(space/(len(row)-n)))
+                if widths[i] > limit:
+                    labels[i] = fm.elidedText(labels[i], Qt.ElideRight, limit)
+                    widths[i] = fm.horizontalAdvance(labels[i])
+                space -= widths[i]
+            total = sum(padding + widths[i] for i in row)
+            x = max(6*unit, (self.width()-total)/2)
+            y = (17 if len(rows)==1 else 9+16*index)*unit
+            for i in row:
+                painter.setPen(pen(COLORS[i], 2*unit, i in (2, 4)))
+                painter.drawLine(Point(x, y), Point(x+15*unit, y))
+                painter.setPen(QtGui.QColor("#ebeff4"))
+                painter.drawText(Point(x+21*unit, y+fm.ascent()*.36), labels[i])
+                x += padding + widths[i]
 
     def ruler(self, painter, length, pixels):
         u = self.unit()
@@ -265,9 +287,9 @@ class SectionPlot(QtWidgets.QWidget):
         painter.drawLine(Point(x,y), Point(x+pixels,y))
         for where in (x,x+pixels):
             painter.drawLine(Point(where,y-4*u), Point(where,y+4*u))
-        painter.drawText(Point(x+pixels+9*u,y+4*u), "{:g} mm / 格".format(length))
+        painter.drawText(Point(x+pixels+9*u,y+4*u), tr("{:g} mm / 格").format(length))
         painter.drawText(Rect(x, y-11*u, self.width()-2*x, 22*u), Qt.AlignRight | Qt.AlignVCenter,
-                         "横纵等比例    ·    视图 ×{:.2f}".format(self.zoom))
+                         tr("横纵等比例    ·    视图 ×{:.2f}").format(self.zoom))
 
     def paintEvent(self, event):
         p = QtGui.QPainter(self)

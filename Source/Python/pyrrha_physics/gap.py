@@ -3,6 +3,7 @@ import json
 import math
 import struct
 
+from .i18n import tr
 from . import failure
 from .failure import integer, number, require
 from .section import cross, dot, vector
@@ -159,10 +160,16 @@ def validate(event, source, parent, request):
 
 class Review(failure.Review):
     mode = "contact-gap"
-    invalid = INVALID
     limit = 2 << 20
-    verifying = "正在核对失败记录与原始拓扑…"
     live = set()
+
+    @property
+    def invalid(self):
+        return tr(INVALID)
+
+    @property
+    def verifying(self):
+        return tr("正在核对失败记录与原始拓扑…")
 
     def __init__(self, source, parent, request):
         super().__init__(source)
@@ -174,7 +181,7 @@ class Review(failure.Review):
 
     def describe(self, item):
         if item["phase"] == "measuring":
-            return "正在测量两条最短线和沿线布面…"
+            return tr("正在测量两条最短线和沿线布面…")
         return super().describe(item)
 
     def validate(self, result):

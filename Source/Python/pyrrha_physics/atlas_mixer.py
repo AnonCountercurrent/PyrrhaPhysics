@@ -2,6 +2,7 @@
 from PySide2 import QtCore, QtWidgets
 
 from . import atlas
+from .i18n import left_to_right, tr
 from .widgets import button, combo, description, row
 
 
@@ -24,7 +25,8 @@ class Coefficients(QtCore.QAbstractTableModel):
         if side == QtCore.Qt.Horizontal:
             return self.ref.poses[section+1]
         k, r = divmod(section, len(self.ref.regions))
-        return "{} → {:04d}  ·  {}".format(self.frames[k], k+1, self.ref.regions[r])
+        pair = left_to_right("{} → {:04d}".format(self.frames[k], k+1))
+        return pair + "  ·  " + self.ref.regions[r]
 
     def flags(self, index):
         return super().flags(index) | QtCore.Qt.ItemIsEditable
@@ -49,9 +51,9 @@ class Coefficients(QtCore.QAbstractTableModel):
 
     def append(self, frame):
         if self.frames and frame <= self.frames[-1]:
-            raise ValueError("请添加比当前末帧更大的帧号。")
+            raise ValueError(tr("请添加比当前末帧更大的帧号。"))
         if len(self.frames) >= 4096:
-            raise ValueError("一份序列最多 4096 帧。")
+            raise ValueError(tr("一份序列最多 4096 帧。"))
         n = len(self.ref.regions)
         self.beginInsertRows(QtCore.QModelIndex(), self.rowCount(), self.rowCount()+n-1)
         self.frames.append(frame)
@@ -86,7 +88,7 @@ class Coefficients(QtCore.QAbstractTableModel):
                     if not sum(abs(x) for x in values[-1]) <= 16:
                         raise ValueError
                 except (ValueError, OverflowError):
-                    raise ValueError("请检查第 {} 帧的 {}。填入有限数字，各项绝对值之和不超过 16。"
+                    raise ValueError(tr("请检查第 {} 帧的 {}。填入有限数字，各项绝对值之和不超过 16。")
                                      .format(f, region))
             samples.append((f, values))
         return atlas.Mix(self.ref, samples)
@@ -96,7 +98,7 @@ class Mixer(QtWidgets.QWidget):
     def __init__(self, owner):
         super().__init__()
         self.host = owner
-        self.ref = self.output = None
+        self.ref = self.output = self.peaks = None
         self.model = None
         self.packages = combo()
         self.packages.setSizePolicy(QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Fixed)
@@ -106,7 +108,7 @@ class Mixer(QtWidgets.QWidget):
         self.frame = QtWidgets.QSpinBox()
         self.frame.setRange(-(2**31), 2**31-1)
         self.frame.setValue(1)
-        self.frame.setPrefix("帧  ")
+        self.frame.setPrefix(tr("帧号")+"  ")
         self.add = button("追加帧", self.append)
         self.add.setToolTip("首帧全部为零。后续帧复制前一帧系数。")
         self.remove = button("删除选中帧", self.drop)
@@ -142,11 +144,19 @@ class Mixer(QtWidgets.QWidget):
         self.packages.currentIndexChanged.connect(self.select)
         self.load(())
 
+    def translate_controls(self):
+        self.frame.setPrefix(tr("帧号")+"  ")
+        self.packages.setItemText(0, tr("选择工程中的图层包"))
+        if self.model.rowCount():
+            self.model.headerDataChanged.emit(QtCore.Qt.Vertical, 0, self.model.rowCount()-1)
+        self._risk_text()
+        self.controls()
+
     def load(self, entries, prefer=None):
         selected = prefer or self.ref
         self.packages.blockSignals(True)
         self.packages.clear()
-        self.packages.addItem("选择工程中的图层包", None)
+        self.packages.addItem(tr("选择工程中的图层包"), None)
         for ref in entries:
             label = "{}  ·  {} × {}  ·  {}".format(
                 ref.id[:10], ref.width, ref.height, " / ".join(ref.poses))
@@ -173,7 +183,7 @@ class Mixer(QtWidgets.QWidget):
         self.controls()
 
     def forget_result(self):
-        self.output = None
+        self.output = self.peaks = None
         self.risk.setText("")
         self.controls()
 
@@ -182,7 +192,7 @@ class Mixer(QtWidgets.QWidget):
         self.host.submit(lambda: self.host.controller.verify_atlas(self.ref))
 
     def edited(self, *_):
-        self.output = None
+        self.output = self.peaks = None
         self.risk.setText("")
         self.host.notice("")
         self.controls()
@@ -221,7 +231,7 @@ class Mixer(QtWidgets.QWidget):
 
     def show_report(self):
         if self.output:
-            self.host.show_details("混合贴图与风险", self.output.check())
+            self.host.show_details(tr("混合贴图与风险"), self.output.check())
 
     def result(self):
         job = self.host.job
@@ -232,10 +242,14 @@ class Mixer(QtWidgets.QWidget):
                 return
             self.output = job.mixed
             frames = job.report["outputs"]
-            self.risk.setText("{} 帧  ·  每帧最大非正 Z {:,}  ·  最大超半圈 {:,}".format(
-                len(frames), max(f["nonPositiveZ"] for f in frames),
-                max(f["beyondHalfTurn"] for f in frames)))
+            self.peaks = (len(frames), max(f["nonPositiveZ"] for f in frames),
+                          max(f["beyondHalfTurn"] for f in frames))
+            self._risk_text()
         self.controls()
+
+    def _risk_text(self):
+        if self.peaks:
+            self.risk.setText(tr("{} 帧  ·  每帧最大非正 Z {:,}  ·  最大超半圈 {:,}").format(*self.peaks))
 
     def controls(self, *_):
         ready = self.host.job.can_mix(self.ref)
@@ -250,9 +264,9 @@ class Mixer(QtWidgets.QWidget):
         self.details.setEnabled(bool(self.output))
         if self.ref:
             ref = self.ref
-            self.source.setText("{} · 中立 {} · UV {} · {} 个区域".format(
-                "已核验" if ready else "待核验", ref.poses[0], ref.uv, len(ref.regions)))
-            self.source.setToolTip("{}\n{}\n区域  {}".format(ref.path, ref.stamp, " / ".join(ref.regions)))
+            self.source.setText(tr("{} · 中立 {} · UV {} · {} 个区域").format(
+                tr("已核验") if ready else tr("待核验"), ref.poses[0], ref.uv, len(ref.regions)))
+            self.source.setToolTip(tr("{}\n{}\n区域  {}").format(ref.path, ref.stamp, " / ".join(ref.regions)))
         else:
-            self.source.setText("先选择图层包并核验。名称顺序和分区取自发布记录。")
+            self.source.setText(tr("先选择图层包并核验。名称顺序和分区取自发布记录。"))
             self.source.setToolTip("")

@@ -3,6 +3,7 @@ from hashlib import sha256
 import math
 from typing import NamedTuple
 
+from .i18n import tr
 from .layer_result import require, _direct
 from .subframes import frame_at
 
@@ -59,7 +60,7 @@ class Table:
             checksum.update(header)
             for i in range(self.count):
                 line = stream.readline(256)
-                require(line.endswith(b"\n") and len(line) < 256, "层间距记录中断。")
+                require(line.endswith(b"\n") and len(line) < 256, tr("层间距记录中断。"))
                 checksum.update(line)
                 value, gap, a, b = line.split(b",")
                 gap, faces = float(gap), (int(a), int(b))
@@ -69,12 +70,12 @@ class Table:
                 self.series.add(point, i+1 == self.count)
                 yield point
             require(not stream.read(1) and checksum.hexdigest() == self.digest,
-                    "层间距表摘要不符，请使用原始记录。")
+                    tr("层间距表摘要不符，请使用原始记录。"))
         point = self.series.minimum
         low = self.minimum
         faces = (low["firstFace"], low["secondFace"])
         require(point.step == (low[self.axis]-self.begin)*self.stride and point.gap == low["distance"]
-                and point.faces == (faces[::-1] if self.reverse else faces), "层间距最小值与记录不符。")
+                and point.faces == (faces[::-1] if self.reverse else faces), tr("层间距最小值与记录不符。"))
 
 
 class Trace:
@@ -98,7 +99,7 @@ class Trace:
         try:
             for i, point in enumerate(samples if samples else frames):
                 if samples and point.step % self.substeps == 0:
-                    require(next(frames, None) == point, "整帧与子步记录不符。")
+                    require(next(frames, None) == point, tr("整帧与子步记录不符。"))
                 if i == 0:
                     require(point.gap == self.record.mapping["initialGap"])
                 if i % 512 == 511:

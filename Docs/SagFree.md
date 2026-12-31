@@ -71,7 +71,7 @@ support can be intentional and the inspection is optional.
   adjust the input, then use **Recheck Support**.
 - With self contact enabled, the dialog also reports unordered pairs of
   garment triangles that share no vertex and lie within the full thickness
-  plus the activation distance. **Select Closest Cloth Pair** selects the
+  plus the activation distance. **Select Closest Cloth Faces** selects the
   nearest such pair if any. Separate layers with zero or negative margin.
   Pairs with positive margin can still produce initial pressure. Inspect
   the fold and triangle spacing before increasing the mesh density. The

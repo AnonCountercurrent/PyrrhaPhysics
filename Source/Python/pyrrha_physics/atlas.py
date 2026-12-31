@@ -3,6 +3,7 @@ from dataclasses import dataclass
 
 from .atlas_meta import (AtlasRef, Candidate, MixRef, atlas_info, candidates, catalog, current,
                          integer, names, require, write)
+from .i18n import tr
 
 
 def _number(v, lo, hi):
@@ -22,25 +23,25 @@ class Selection:
         names((label for _, label in poses), 2, 65)
         regions = names(self.regions)
         weights = tuple(self.weights)
-        require(type(self.allow_distinct_nodes) is bool, "请显式确认节点来源。")
-        require(all(isinstance(p, Candidate) for p, _ in poses), "请从工程选择已烘焙的帧。")
+        require(type(self.allow_distinct_nodes) is bool, tr("请显式确认节点来源。"))
+        require(all(isinstance(p, Candidate) for p, _ in poses), tr("请从工程选择已烘焙的帧。"))
         base = poses[0][0]
         seen = set()
         for p, _ in poses:
             key = p.id, integer(p.frame)
-            require(key not in seen, "请勿重复添加同一帧。")
+            require(key not in seen, tr("请勿重复添加同一帧。"))
             seen.add(key)
-            require(p.project == base.project, "请在同一工程内选择烘焙批次。")
-            require(p.bits == 16 and not p.contested, "需要 RGB16 且扩边没有争用的贴图。")
+            require(p.project == base.project, tr("请在同一工程内选择烘焙批次。"))
+            require(p.bits == 16 and not p.contested, tr("需要 RGB16 且扩边没有争用的贴图。"))
             require((p.layout, p.uv, p.width, p.height, p.green, p.padding, p.vertices) ==
                     (base.layout, base.uv, base.width, base.height, base.green, base.padding, base.vertices),
-                    "绑定布局、UV 或贴图设置不一致。")
-            require(self.allow_distinct_nodes or p.nodes == base.nodes, "来源节点不同，请先确认对应关系。")
+                    tr("绑定布局、UV 或贴图设置不一致。"))
+            require(self.allow_distinct_nodes or p.nodes == base.nodes, tr("来源节点不同，请先确认对应关系。"))
         n = len(regions)
-        require(len(weights) == (0 if n == 1 else n * base.vertices), "区域权重与顶点数不符。")
+        require(len(weights) == (0 if n == 1 else n * base.vertices), tr("区域权重与顶点数不符。"))
         require(all(_number(w, 0, 1) for w in weights) and
                 all(abs(sum(weights[i:i+n])-1) <= 1e-6 for i in range(0, len(weights), n)),
-                "每个顶点的区域权重须非负且合计为 1。")
+                tr("每个顶点的区域权重须非负且合计为 1。"))
         object.__setattr__(self, "poses", poses)
         object.__setattr__(self, "regions", regions)
         object.__setattr__(self, "weights", weights)
@@ -56,12 +57,12 @@ class Selection:
                     allowDistinctNodes=self.allow_distinct_nodes)
 
     def save(self):
-        require(self.project == current(), "请切回原工程。")
+        require(self.project == current(), tr("请切回原工程。"))
         batches = {}
         for item, label in self.poses:
             if item.id not in batches:
                 batches[item.id] = {p.frame: p for p in candidates(self.project, item.id)}
-            require(item == batches[item.id].get(item.frame), "烘焙批次已改变，请刷新候选列表。")
+            require(item == batches[item.id].get(item.frame), tr("烘焙批次已改变，请刷新候选列表。"))
         return write(self.project, "atlases", "selection.json", self.data(), 32)
 
 
@@ -72,19 +73,19 @@ class Mix:
     samples: tuple
 
     def __post_init__(self):
-        require(isinstance(self.atlas, AtlasRef), "请选择已核验的图层。")
+        require(isinstance(self.atlas, AtlasRef), tr("请选择已核验的图层。"))
         samples = []
         for frame, table in self.samples:
             require(len(samples) < 4096 and (not samples or integer(frame) > samples[-1][0]),
-                    "最多 4096 帧，帧号必须严格递增。")
+                    tr("最多 4096 帧，帧号必须严格递增。"))
             rows = tuple(tuple(row) for row in table)
-            require(len(rows) == len(self.atlas.regions), "区域数量不符。")
+            require(len(rows) == len(self.atlas.regions), tr("区域数量不符。"))
             for row in rows:
-                require(len(row) == len(self.atlas.poses)-1, "系数列不包括中立层。")
+                require(len(row) == len(self.atlas.poses)-1, tr("系数列不包括中立层。"))
                 require(all(_number(v, -16, 16) for v in row) and sum(map(abs, row)) <= 16,
-                        "每个区域的系数绝对值之和不能超过 16。")
+                        tr("每个区域的系数绝对值之和不能超过 16。"))
             samples.append((integer(frame), rows))
-        require(samples, "请至少提供一帧。")
+        require(samples, tr("请至少提供一帧。"))
         object.__setattr__(self, "samples", tuple(samples))
 
     @property
@@ -99,6 +100,6 @@ class Mix:
                              for f, table in self.samples])
 
     def save(self):
-        require(self.project == current(), "请切回原工程。")
+        require(self.project == current(), tr("请切回原工程。"))
         self.atlas.check()
         return write(self.project, "mixes", "mix.json", self.data(), 16, version=2)

@@ -8,13 +8,14 @@ from PySide2 import QtCore, QtWidgets
 from . import clip_peek, map_meta as meta, map_report as report
 from .atlas_meta import require
 from .clip_maps import LABELS
+from .i18n import current_text, tr
 from .material_panel import Panel
 from .material_task import LABELS as MATERIAL_LABELS
 from .fit_dialog import ERRORS, info
-from .widgets import button, combo, row
+from .widgets import LocalizedDialog, ModeTabs, button, combo, fit_caption, row
 
 
-class MapDialog(QtWidgets.QDialog):
+class MapDialog(LocalizedDialog):
     def __init__(self, page):
         super().__init__(page)
         self.page, self.controller = page, page.controller
@@ -28,6 +29,7 @@ class MapDialog(QtWidgets.QDialog):
         self.setWindowTitle("Pyrrha · 连续贴图")
         self.setAttribute(QtCore.Qt.WA_DeleteOnClose)
         self._build()
+        self.bind_language()
         self._load()
         self._previews()
         existing = ((self.controller.mapping or self.controller.shading) and not self.job.clip_ref and self.job.ref)
@@ -45,12 +47,16 @@ class MapDialog(QtWidgets.QDialog):
         self._select()
         self.refresh()
 
+    def translate_controls(self):
+        self.mode.set_titles(tr("从拟合预览烘焙"), tr("工程贴图"))
+        self.doc = self.risks.doc = None
+        self.refresh()
+
     def _build(self):
         outer = QtWidgets.QVBoxLayout(self)
-        self.mode = QtWidgets.QTabBar()
-        self.mode.addTab("从拟合预览烘焙")
-        self.mode.addTab("工程贴图")
+        self.mode = ModeTabs(tr("从拟合预览烘焙"), tr("工程贴图"))
         outer.addWidget(self.mode)
+        outer.addWidget(self.mode.picker)
         self.list, self.previews = combo(), combo()
         for box in (self.list, self.previews):
             box.setMinimumContentsLength(3)
@@ -98,7 +104,7 @@ class MapDialog(QtWidgets.QDialog):
             item.setAutoDefault(False)
         bounds = QtWidgets.QApplication.desktop().availableGeometry(self.page)
         font = self.fontMetrics()
-        self.resize(min(max(464, font.horizontalAdvance("连续贴图")*8), int(bounds.width()*.9)),
+        self.resize(min(max(464, font.horizontalAdvance("0"*60)), int(bounds.width()*.9)),
                     min(max(592, font.height()*37), int(bounds.height()*.85)))
 
     def selected(self):
@@ -201,7 +207,7 @@ class MapDialog(QtWidgets.QDialog):
             self.error = ""
             if self.mode.currentIndex():
                 ref = self.selected()
-                require(ref and ref == self.peek.desired and self.peek.summary, "请重新选择连续贴图。")
+                require(ref and ref == self.peek.desired and self.peek.summary, tr("请重新选择连续贴图。"))
                 self.controller.verify_maps(ref)
             else:
                 self.controller.inspect_maps(self.shape(), seam_padding=self.seams.isChecked())
@@ -212,7 +218,7 @@ class MapDialog(QtWidgets.QDialog):
         try:
             self.error = ""
             require(not self.mode.currentIndex() and self._same() and self.job.reviewed(),
-                    "预览或场景已改变，请重新检查。")
+                    tr("预览或场景已改变，请重新检查。"))
             self.controller.render_maps(self.approved)
         except ERRORS as exc:
             self.fail(exc)
@@ -220,7 +226,7 @@ class MapDialog(QtWidgets.QDialog):
     def folder(self):
         try:
             ref = self.job.ref
-            require(self.job.ready() and self._same(), "请先复核所选贴图。")
+            require(self.job.ready() and self._same(), tr("请先复核所选贴图。"))
             ref.check()
             os.startfile(str(ref.folder))
         except ERRORS as exc:
@@ -230,16 +236,16 @@ class MapDialog(QtWidgets.QDialog):
         try:
             doc = self.doc
             require(doc and not self.controller.active and self.root == meta.current()
-                    and not cmds.play(q=True, state=True), "请先停止播放并确认工程。")
+                    and not cmds.play(q=True, state=True), tr("请先停止播放并确认工程。"))
             if self.mode.currentIndex():
                 ref = self.selected()
-                require(ref and ref.id == self.list.currentData(), "请选择当前结果。")
+                require(ref and ref.id == self.list.currentData(), tr("请选择当前结果。"))
                 ref.check()
             else:
-                require(self._same() and (self.job.reviewed() or self.job.ready()), "请重新采集并检查预览。")
+                require(self._same() and (self.job.reviewed() or self.job.ready()), tr("请重新采集并检查预览。"))
             _, reader = report.scene_match(doc)
             cmds.currentTime(stat["frame"])
-            require(cmds.getAttr(reader+".outValid"), "该帧的拟合预览不可用，请核对原始片段。")
+            require(cmds.getAttr(reader+".outValid"), tr("该帧的拟合预览不可用，请核对原始片段。"))
             self.error = ""
             self.refresh()
         except ERRORS as exc:
@@ -254,53 +260,53 @@ class MapDialog(QtWidgets.QDialog):
             if self.catalog_error:
                 return self.catalog_error
             if not self.selected():
-                return "此工程暂无连续贴图，可从拟合预览新建。"
+                return tr("此工程暂无连续贴图，可从拟合预览新建。")
             if self.peek.error:
                 return report.problem(self.peek.error)
-            return "" if self.peek.summary else "正在读取贴图摘要…"
+            return "" if self.peek.summary else tr("正在读取贴图摘要…")
         if not current:
-            return "先到“连续拟合与预览”复核片段。若场景中已有独立预览，可直接使用。"
+            return tr("先到“连续拟合与预览”复核片段。若场景中已有独立预览，可直接使用。")
         if not self.shape():
-            return "已复核片段。请核对当前场景并创建独立预览，再返回这里。"
+            return tr("已复核片段。请核对当前场景并创建独立预览，再返回这里。")
         return ""
 
     def _content(self, history, ready, review, guide):
         if ready:
-            return "已独立复核", self.job.result["report"], self.job.result["bytes"]
+            return tr("已独立复核"), self.job.result["report"], self.job.result["bytes"]
         if history:
             fetched = self.peek.summary
-            return "历史摘要 · 尚未复核", fetched and fetched["report"], None
+            return tr("历史摘要 · 尚未复核"), fetched and fetched["report"], None
         if review:
-            return "已检查 · 待确认", self.job.inspection["report"], None
-        return ("准备采集" if not guide else "选择拟合预览"), None, None
+            return tr("已检查 · 待确认"), self.job.inspection["report"], None
+        return (tr("准备采集") if not guide else tr("选择拟合预览")), None, None
 
     def _note(self, history, running, same, guide, ready, review):
         if running:
             job = self.material.task if self.material.task.active else self.job
-            step = MATERIAL_LABELS.get(job.phase) or LABELS.get(job.phase, job.phase)
-            return "正在取消…" if job.cancel_pending else "    ".join(s for s in (step, job.message) if s)
+            step = tr(MATERIAL_LABELS.get(job.phase) or LABELS.get(job.phase, job.phase))
+            return tr("正在取消…") if job.cancel_pending else "    ".join(s for s in (step, current_text(job.message)) if s)
         if self.error:
             return report.problem(self.error)
         if self.controller.active:
-            return "请等待当前任务结束。"
+            return tr("请等待当前任务结束。")
         if self.controller.mapping and not self.job.stale and self.job.phase in ("failed", "cancelled") and (
                 same or not history and not self.job.ref):
-            return report.problem(self.job.message)
+            return report.problem(current_text(self.job.message))
         if same and self.job.stale:
-            return "已切换场景或工程，请重新检查。"
+            return tr("已切换场景或工程，请重新检查。")
         if ready:
             if (self.controller.shading and self.material.task.ref == self.job.ref
                     and self.material.task.phase in ("failed", "cancelled")):
-                return report.problem(self.material.task.message)
+                return report.problem(current_text(self.material.task.message))
             return self.material.note
         if history:
-            suffix = " 已跳过 {} 个异常目录。".format(self.skipped) if self.skipped else ""
-            return ("复核将重算像素与拟合轨迹。" if not guide else "请选择完整的贴图包。")+suffix
+            suffix = tr(" 已跳过 {} 个异常目录。").format(self.skipped) if self.skipped else ""
+            return (tr("复核将重算像素与拟合轨迹。") if not guide else tr("请选择完整的贴图包。"))+suffix
         if review:
-            return "确认后写入全新目录并自动复算。请为临时文件预留空间。"
+            return tr("确认后写入全新目录并自动复算。请为临时文件预留空间。")
         if same and self.job.approval and not self.job.reviewed():
-            return "输入已变更，请重新检查。"
-        return "第一步仅采集并检查。完成后可查看风险和预计大小。"
+            return tr("输入已变更，请重新检查。")
+        return tr("第一步仅采集并检查。完成后可查看风险和预计大小。")
 
     def refresh(self):
         history = bool(self.mode.currentIndex())
@@ -334,7 +340,7 @@ class MapDialog(QtWidgets.QDialog):
         self.guide.setToolTip(self.peek.error if history else guide)
         self.fit.setVisible(not history and bool(guide))
         heading, doc, actual = self._content(history, ready, review, guide)
-        self.heading.setText(heading if idle else "任务进行中")
+        self.heading.setText(heading if idle else tr("任务进行中"))
         if doc is not self.doc or actual != self.output:
             self.doc, self.output = doc, actual
             if doc:
@@ -343,10 +349,10 @@ class MapDialog(QtWidgets.QDialog):
                 self.summary.setToolTip(tip)
                 self.risks.show_result(doc)
                 number = report.image_number(doc, doc["lastFrame"])
-                details = ["序列  0001 至 {}    ·    每帧包含法线、风险和毫米偏差".format(number)]
+                details = [tr("序列  0001 至 {}    ·    每帧包含法线、风险和偏差（mm）").format(number)]
                 if self.job.proof and not history:
                     facts = self.job.proof
-                    details.append("现场已核对 {:,} 个采样点和 {:,} 个中点样本。".format(
+                    details.append(tr("现场已核对 {:,} 个采样点和 {:,} 个中点样本。").format(
                         facts["total"], facts["midpoints"]["samples"]))
                 self.sample.setText("\n".join(details))
         for item in (self.summary, self.risks, self.sample):
@@ -355,8 +361,8 @@ class MapDialog(QtWidgets.QDialog):
         self.risks.setEnabled(idle)
         self.run.setEnabled(idle and not guide)
         self.run.setVisible(not running)
-        self.run.setText(("重新复核" if ready else "独立重算并复核") if history else
-                         ("重新采集并检查" if ready or review else "采集并检查"))
+        self.run.setText((tr("重新复核") if ready else tr("独立重算并复核")) if history else
+                         (tr("重新采集并检查") if ready or review else tr("采集并检查")))
         self.apply.setVisible(review)
         self.apply.setEnabled(review)
         self.open.setVisible(ready)
@@ -368,12 +374,16 @@ class MapDialog(QtWidgets.QDialog):
             self.progress.setValue(task.completed)
             self.progress.setFormat("%v / %m    %p%")
         message = self._note(history, running, same, guide, ready, review)
-        self.note.setText(message[:105]+"…" if len(message) > 108 else message)
+        self.note.setText(message[:357]+"…" if len(message) > 360 else message)
         self.note.setToolTip(self.error or (self.job.message if same and self.job.phase == "failed" else message))
         self._resize(self.width())
 
     def _resize(self, width):
-        self.risks.arrange(width-self.scroll.verticalScrollBar().sizeHint().width()-32)
+        self.mode.arrange(width - 24)
+        available = width - self.scroll.verticalScrollBar().sizeHint().width() - 32
+        fit_caption(self.fit, available)
+        fit_caption(self.seams, available - self.fontMetrics().height())
+        self.risks.arrange(available)
         need = 38+sum(w.minimumSizeHint().width() for w in (self.apply, self.run, self.open)
                       if not w.isHidden())
         self.actions.setDirection(QtWidgets.QBoxLayout.TopToBottom if width < need else

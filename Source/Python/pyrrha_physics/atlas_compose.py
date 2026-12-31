@@ -2,12 +2,12 @@
 from PySide2 import QtCore, QtWidgets
 
 from . import atlas
+from .i18n import tr
 from .widgets import button, description, row
 
 
-def table(headers, stretch=0):
-    view = QtWidgets.QTableWidget(0, len(headers))
-    view.setHorizontalHeaderLabels(headers)
+def table(columns, stretch=0):
+    view = QtWidgets.QTableWidget(0, columns)
     view.setSelectionBehavior(view.SelectRows)
     view.setSelectionMode(view.SingleSelection)
     view.verticalHeader().hide()
@@ -38,12 +38,12 @@ def cell(view, i, k, value, tip="", editable=False):
 
 
 def pose_info(p):
-    return ("批次  {}\n接收形状  {}\n原始形状  {}\n"
+    return tr("批次  {}\n接收形状  {}\n原始形状  {}\n"
             "{}   {} × {}   RGB{}   扩边 {} px   绿通道{}\n"
             "覆盖 {:,}    非正 Z {:,}    超距 {:,}    扩边争用 {:,}\n"
             "快照  {}\n烘焙  {}").format(
         p.id, p.shape, p.nodes[0], p.uv, p.width, p.height, p.bits, p.padding,
-        "翻转" if p.green else "原向", p.covered, p.back, p.beyond, p.contested, p.snapshot, p.batch)
+        tr("翻转") if p.green else tr("原向"), p.covered, p.back, p.beyond, p.contested, p.snapshot, p.batch)
 
 
 class Compose(QtWidgets.QWidget):
@@ -55,12 +55,13 @@ class Compose(QtWidgets.QWidget):
         self.approved = None
         self.search = QtWidgets.QLineEdit()
         self.search.setPlaceholderText("筛选批次、接收形状、帧号或 UV")
-        self.recent = button("本次烘焙", self.last_bake)
+        self.recent = button("上次烘焙", self.last_bake)
         self.recent.setToolTip("按当前 Maya 会话中最近一次成功烘焙的编号筛选")
-        self.pool = table(["批次", "接收形状", "帧", "UV", "尺寸 / 位深", "覆盖", "非正 Z", "超距"])
+        self.pool = table(8)
         self.name = QtWidgets.QLineEdit()
         self.add = button("加入图层", self.insert)
-        self.layers = table(["用途", "姿势名 · 双击编辑", "批次", "帧", "非正 Z", "近反向", "翻面"], 1)
+        self.layers = table(7, 1)
+        self._headers()
         self.up = button("上移", lambda: self.move(-1))
         self.down = button("下移", lambda: self.move(1))
         self.remove = button("移除", self.drop)
@@ -91,6 +92,29 @@ class Compose(QtWidgets.QWidget):
         self.allow.toggled.connect(self.changed)
         self.changed()
 
+    def _headers(self):
+        self.pool.setHorizontalHeaderLabels([tr("批次"), tr("接收形状"), tr("帧号"), "UV", tr("尺寸 / 位深"),
+                                             tr("覆盖"), tr("非正 Z"), tr("超距")])
+        self.layers.setHorizontalHeaderLabels([tr("用途"), tr("姿势名 · 双击编辑"), tr("批次"), tr("帧号"),
+                                               tr("非正 Z"), tr("近反向"), tr("翻面")])
+
+    def translate_controls(self):
+        self._headers()
+        # Rebuilding a table would throw away the editor, selection and review.
+        # Even changing a tooltip can emit itemChanged on an editable name.
+        for view, poses in ((self.pool, self.visible), (self.layers, [p for p, _ in self.items])):
+            blocked = view.blockSignals(True)
+            try:
+                for i, pose in enumerate(poses):
+                    tip = pose_info(pose)
+                    for column in range(view.columnCount()):
+                        view.item(i, column).setToolTip(tip)
+                    if view is self.layers:
+                        view.item(i, 0).setText(self._role(i))
+            finally:
+                view.blockSignals(blocked)
+        self._hint()
+
     def reset(self):
         self.items = []
         self.search.clear()
@@ -104,7 +128,6 @@ class Compose(QtWidgets.QWidget):
         self.filter()
         if any(p not in candidates for p, _ in self.items):
             self.changed()
-            self.info.setText("所选批次已变或缺失，请移除后重新选择。")
         self.controls()
 
     def filter(self, *_):
@@ -138,10 +161,10 @@ class Compose(QtWidgets.QWidget):
         p = self.visible[i]
         label = self.name.text().strip()
         if p.bits != 16 or p.contested:
-            self.host.notice("需要 RGB16 贴图，请先处理扩边争用。")
+            self.host.notice_key("需要 RGB16 贴图，请先处理扩边争用。")
             return
         if any(p == chosen or label == name for chosen, name in self.items):
-            self.host.notice("姿势名和来源帧均不能重复。")
+            self.host.notice_key("姿势名和来源帧均不能重复。")
             return
         self.allow.setChecked(False)
         self.items.append((p, label))
@@ -178,11 +201,25 @@ class Compose(QtWidgets.QWidget):
         self.approved = None
         self.render()
         self.host.notice("")
-        text = "首行为中立层，按全图组装。悬停查看来源和摘要。"
-        if self.distinct():
-            text = "来源节点不同，请核实绑定、衣件、接收形状与区域，再确认对应关系。"
-        self.info.setText(text)
         self.controls()
+
+    def _role(self, index):
+        return tr("图层 {}").format(index) if index else tr("中立")
+
+    def _hint(self):
+        self.name.setPlaceholderText(tr("输入姿势名") if self.items else tr("先为中立姿势命名"))
+        if any(p not in self.catalog for p, _ in self.items):
+            text = tr("所选批次已变或缺失，请移除后重新选择。")
+        elif self.matches():
+            report = self.host.job.report
+            text = tr("实测覆盖 {:,}  ·  扩边 {:,}  ·  包体 {:.2f} MiB  ·  {}").format(
+                report["covered"], report["padded"], report["archiveBytes"]/(1 << 20),
+                tr("跨节点") if report["distinctNodes"] else tr("同一组节点"))
+        elif self.distinct():
+            text = tr("来源节点不同，请核实绑定、衣件、接收形状与区域，再确认对应关系。")
+        else:
+            text = tr("首行为中立层，按全图组装。悬停查看来源和摘要。")
+        self.info.setText(text)
 
     def render(self, report=None):
         view = self.layers
@@ -194,13 +231,13 @@ class Compose(QtWidgets.QWidget):
             risk = report["poses"][i]["rotation"] if report else None
             pole = risk["nearAntipode"] if risk else "—"
             side = risk["sideChanged"] if risk else "—"
-            for k, value in enumerate((("图层 " + str(i)) if i else "中立", label, p.id[:10], p.frame,
+            for k, value in enumerate((self._role(i), label, p.id[:10], p.frame,
                                        p.back, pole, side)):
                 cell(view, i, k, value, pose_info(p), k == 1)
         if 0 <= selected < len(self.items):
             view.selectRow(selected)
         view.blockSignals(False)
-        self.name.setPlaceholderText("输入姿势名" if self.items else "先为中立姿势命名")
+        self._hint()
 
     def selection(self):
         return atlas.Selection(self.items, allow_distinct_nodes=self.allow.isChecked())
@@ -226,16 +263,12 @@ class Compose(QtWidgets.QWidget):
             self.approved = None
             self.controls()
             return
-        report = job.report
-        self.render(report)
-        self.info.setText("实测覆盖 {:,}  ·  扩边 {:,}  ·  包体 {:.2f} MiB  ·  {}".format(
-            report["covered"], report["padded"], report["archiveBytes"]/(1 << 20),
-            "跨节点" if report["distinctNodes"] else "同一组节点"))
+        self.render(job.report)
         self.controls()
 
     def show_report(self):
         if self.matches():
-            self.host.show_details("图层来源与风险", self.host.job.report)
+            self.host.show_details(tr("图层来源与风险"), self.host.job.report)
 
     def controls(self, *_):
         busy = self.host.controller.active

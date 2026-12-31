@@ -2,6 +2,7 @@
 import json
 import math
 
+from .i18n import tr
 from . import failure
 from .failure import require, integer, number
 
@@ -108,10 +109,16 @@ def validate(event, parent, request):
 
 class Review(failure.Review):
     mode = "contact-section"
-    invalid = INVALID
     limit = 8 << 20
-    verifying = "正在核对首错记录与原始拓扑…"
     live = set()
+
+    @property
+    def invalid(self):
+        return tr(INVALID)
+
+    @property
+    def verifying(self):
+        return tr("正在核对首错记录与原始拓扑…")
 
     def __init__(self, source, event, request):
         super().__init__(source)
@@ -123,7 +130,7 @@ class Review(failure.Review):
 
     def describe(self, item):
         if item["phase"] == "sectioning":
-            return "正在提取剖面…"
+            return tr("正在提取剖面…")
         return super().describe(item)
 
     def validate(self, result):

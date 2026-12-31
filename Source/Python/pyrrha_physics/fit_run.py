@@ -8,30 +8,30 @@ from maya import cmds
 from PySide2 import QtCore
 
 from . import baking, pose_fit, worker_path
-from .i18n import tr
+from .i18n import StatusText, tr
 
 
 def executable():
     path = worker_path().with_name("PyrrhaFitWorker.exe")
     if not path.is_file():
-        raise RuntimeError("请先安装配套拟合程序 PyrrhaFitWorker.exe。")
+        raise RuntimeError(tr("请先安装配套拟合程序 PyrrhaFitWorker.exe。"))
     return path
 
 
 def options(info, frame, clearance=1., budget=80., maximum=5., locked=(), refine=False):
     if info["receiver"]["kind"] != "mesh":
-        raise ValueError("只支持同源的独立三角低模，回绑网格请先换为独立低模。")
+        raise ValueError(tr("只支持同源的独立三角低模，回绑网格请先换为独立低模。"))
     if type(frame) is not int or frame not in info["frames"]:
-        raise ValueError("请选择已采集的整数帧。")
+        raise ValueError(tr("请选择已采集的整数帧。"))
     for value, limit in ((clearance, 1000), (budget, 10000), (maximum, 10000)):
         if type(value) not in (int, float) or not 0 < value <= limit or not math.isfinite(value):
-            raise ValueError("请核对间隙、位移预算和误差上限。")
+            raise ValueError(tr("请核对间隙、位移预算和误差上限。"))
     n = info["receiver"]["vertices"]
     ids = list(locked)
     if any(type(i) is not int or not 0 <= i < n for i in ids) or ids != sorted(set(ids)):
-        raise ValueError("锁定点必须来自当前接收低模，按索引递增且不重复。")
+        raise ValueError(tr("锁定点必须来自当前接收低模，按索引递增且不重复。"))
     if type(refine) is not bool:
-        raise ValueError("精细拟合选项无效。")
+        raise ValueError(tr("精细拟合选项无效。"))
     request = dict(schemaVersion=1, frame=frame, clearanceMm=clearance,
                    budgetMm=budget, maximumP95Mm=maximum, locked=ids)
     if refine:
@@ -77,12 +77,12 @@ class Fitting(QtCore.QObject):
     def begin(self, settings):
         bake = self.bake
         if self.active or not bake.ready():
-            raise RuntimeError("请先在输出页采集并检查独立低模。")
+            raise RuntimeError(tr("请先在输出页采集并检查独立低模。"))
         params = options(bake.request.capture.info, **settings)
         program = executable()
         expected = baking.digest(bake.report["snapshotSha256"])
         if baking.checksum(bake.snapshot.with_suffix(".sha256")) != expected:
-            raise ValueError("快照校验信息有变，请重新采集。")
+            raise ValueError(tr("快照校验信息有变，请重新采集。"))
         self.request = bake.request
         self.target = self.request.node
         self.snapshot, self.review, self.expected = bake.snapshot, bake.review, expected
@@ -107,7 +107,7 @@ class Fitting(QtCore.QObject):
     def _start(self, replay):
         self.replay = replay
         self.phase = "refitting" if replay else "checking"
-        self.message = tr("第 {} 帧").format(self.params["frame"])
+        self.message = StatusText("第 {} 帧", self.params["frame"])
         self._phases = ["checking", "targets", "fitting", "comparing" if replay else "publishing"]
         self._buffer, self._reply, self._error = bytearray(), None, ""
         args = ["verify" if replay else "fit", "--input", str(self.snapshot),
@@ -142,12 +142,12 @@ class Fitting(QtCore.QObject):
                 record = json.loads(line)
                 phase = record["phase"]
                 if self._reply is not None:
-                    raise ValueError("拟合程序返回了多份结果。")
+                    raise ValueError(tr("拟合程序返回了多份结果。"))
                 if phase in ("complete", "failed", "cancelled"):
                     self._reply = record
                     continue
                 if not self._phases or self._phases.pop(0) != phase:
-                    raise ValueError("无法确认拟合计算阶段。")
+                    raise ValueError(tr("无法确认拟合计算阶段。"))
                 self.phase = "refitting" if self.replay and phase != "comparing" else phase
                 self.completed = (8 if self.replay else 4) - len(self._phases) - 1
             self.changed.emit()
@@ -160,10 +160,10 @@ class Fitting(QtCore.QObject):
         try:
             self._read()
             if self.cancel_pending:
-                self._end("cancelled", tr("已取消，不使用本次结果。"))
+                self._end("cancelled", StatusText("已取消，不使用本次结果。"))
                 return
             if self._error or self._buffer:
-                raise ValueError(self._error or "拟合程序意外停止。")
+                raise ValueError(self._error or tr("拟合程序意外停止。"))
             result = self._reply or {}
             if status == QtCore.QProcess.NormalExit:
                 if code == 2 and result.get("phase") == "cancelled":
@@ -179,11 +179,11 @@ class Fitting(QtCore.QObject):
 
     def _accept(self, reply):
         if not self.current():
-            raise RuntimeError("工程、场景或输入已改变，请重新采集。")
+            raise RuntimeError(tr("工程、场景或输入已改变，请重新采集。"))
         if (self._phases or reply["id"] != self.token or reply["snapshotSha256"] != self.expected
                 or reply["frame"] != self.params["frame"] or type(reply["accepted"]) is not bool
                 or reply["verified"] is not self.replay):
-            raise ValueError("拟合返回的帧、快照或任务不一致。")
+            raise ValueError(tr("拟合返回的帧、快照或任务不一致。"))
         baking.digest(reply["manifestSha256"])
         if not self.replay:
             self.receipt = reply
@@ -193,22 +193,22 @@ class Fitting(QtCore.QObject):
             self.changed.emit()
             return
         if reply != dict(self.receipt, verified=True):
-            raise ValueError("重算结果与拟合回执不一致。")
+            raise ValueError(tr("重算结果与拟合回执不一致。"))
         self.result = self._manifest()
         self.completed = self.total
         if self.result["accepted"]:
-            self._end("fitted", tr("请查看局部误差并核对当前网格。"))
+            self._end("fitted", StatusText("请查看局部误差并核对当前网格。"))
         else:
-            self._end("rejected", tr("拟合超出误差上限，未生成可安装点列。"))
+            self._end("rejected", StatusText("拟合超出误差上限，未生成可安装点列。"))
 
     def _manifest(self):
         path = self.folder / "fit.json"
         stamp = self.receipt["manifestSha256"]
         if path.stat().st_size > 128 << 20 or baking.checksum(path.with_suffix(".sha256")) != stamp:
-            raise ValueError("拟合清单校验文件有变。")
+            raise ValueError(tr("拟合清单校验文件有变。"))
         raw = path.read_bytes()
         if sha256(raw).hexdigest() != stamp:
-            raise ValueError("拟合清单与回执不一致。")
+            raise ValueError(tr("拟合清单与回执不一致。"))
         doc = json.loads(raw)
         info = self.request.capture.info
         if (doc["format"] != "pyrrha.poseFit" or doc["version"] != 1 or doc["id"] != self.token
@@ -216,16 +216,16 @@ class Fitting(QtCore.QObject):
                 or doc["request"] != self.params or doc["accepted"] is not self.receipt["accepted"]
                 or doc["source"] != info["source"] or doc["receiver"] != info["receiver"]
                 or (doc["arrays"] is not None) != doc["accepted"]):
-            raise ValueError("拟合清单与已检查的输入不一致。")
+            raise ValueError(tr("拟合清单与已检查的输入不一致。"))
         return doc
 
     def _arguments(self, token):
         if not self.ready() or token != self.token:
-            raise RuntimeError("本次拟合已过期或未通过，请核对输入。")
+            raise RuntimeError(tr("本次拟合已过期或未通过，请核对输入。"))
         if cmds.currentTime(query=True) != self.params["frame"]:
-            raise RuntimeError("请先跳到拟合姿势帧。")
+            raise RuntimeError(tr("请先跳到拟合姿势帧。"))
         if self.result != self._manifest():
-            raise ValueError("拟合报告已改变，请重新计算。")
+            raise ValueError(tr("拟合报告已改变，请重新计算。"))
         return self.target, self.request.shape, self.token, self.receipt["manifestSha256"]
 
     def inspect(self, token):
@@ -235,14 +235,14 @@ class Fitting(QtCore.QObject):
 
     def install(self, token):
         if not self.proof or self.proof["id"] != token:
-            raise RuntimeError("请先核对当前网格。")
+            raise RuntimeError(tr("请先核对当前网格。"))
         args = self._arguments(token)
         self.proof = None
         result = pose_fit.install(*args)
         self.bake.review = None
         self.request.close()
         self.phase = "installed"
-        self.message = tr("已安装 {}，请重新采集并检查后再烘焙。").format(result["deformer"])
+        self.message = StatusText("已安装 {}，请重新采集并检查后再烘焙。", result["deformer"])
         return result
 
     def _end(self, phase, message=""):

@@ -15,7 +15,7 @@ from fixture import only
 
 
 def checks(root, log, trigger):
-    from pyrrha_physics import manager, tasks, pose_page
+    from pyrrha_physics import i18n, manager, tasks, pose_page
     from pyrrha_physics.locate import selected_vertices
     controller = tasks.instance()
     job = controller.clip
@@ -209,6 +209,18 @@ def checks(root, log, trigger):
     dialog.check.click()
     yield from wait("clipReviewed")
     grab("review")
+    # Switching captions must not look like editing the settings or selecting
+    # a different saved clip. Both operations release the inspection token.
+    proof, settings = dialog.approved, dialog.settings.values()
+    for code in ("ar", "zh-TW", "zh"):
+        view.language.setCurrentIndex(view.language.findData(code))
+        yield 160
+        assert dialog.approved == proof and dialog.apply.isEnabled()
+        assert dialog.settings.values() == settings and page.frames.text() == text
+        assert dialog.mode.tabText(0) == dialog.mode.picker.itemText(0) == i18n.tr("新建片段")
+        assert i18n.tr("拟合前 P95") == dialog.metrics.entries[0][0].text()
+        assert i18n.tr("请检查报告，再确认创建独立预览。") in view.status.text()
+        assert dialog.apply.text() == i18n.tr("确认创建预览")
     initial = dialog.size()
     dialog.resize(332, 466)
     yield 350
@@ -235,6 +247,12 @@ def checks(root, log, trigger):
     dialog.check.click()
     yield from wait("clipReviewed")
     assert dialog.apply.isEnabled()
+    # Project history has its own selection and approval.
+    proof = dialog.approved
+    for code in ("fr", "zh"):
+        view.language.setCurrentIndex(view.language.findData(code))
+        yield 120
+        assert dialog.selected().id == key and dialog.approved == proof and dialog.apply.isEnabled()
     def undo_state(stage):
         log("{} undo {} top {!r} redo {!r}".format(stage, cmds.undoInfo(q=True,state=True),
             cmds.undoInfo(q=True, undoName=True), cmds.undoInfo(q=True, redoName=True)))

@@ -5,7 +5,7 @@ from maya import cmds
 from . import collider_check, layer_capture, layer_result, layer_scene, layer_start, scene
 from .appearance import role, section
 from .locate import handle, node_name
-from .widgets import button, combo, description, fields, row
+from .widgets import button, combo, description, fields, fit_report_table, row
 from .i18n import tr
 
 
@@ -29,6 +29,7 @@ def sentence(label, text, positive=None):
 class JointDialog(QtWidgets.QDialog):
     def __init__(self, parent, controller, first):
         super().__init__(parent)
+        self.setLayoutDirection(parent.layoutDirection())
         self.setAttribute(QtCore.Qt.WA_DeleteOnClose)
         self.setWindowTitle(tr("联合解算 · 两件布料"))
         self.controller = controller
@@ -73,10 +74,10 @@ class JointDialog(QtWidgets.QDialog):
         self.contacts.setHeaderLabels([tr("起始检查"), tr("间距 mm"), tr("需大于 mm"), tr("余量 mm"), tr("摩擦")])
         self.contacts.setAccessibleName(tr("按余量排列的起始接触检查"))
         head = self.contacts.header()
-        head.setStretchLastSection(False)
-        head.setSectionResizeMode(0, QtWidgets.QHeaderView.Stretch)
-        for i in (1, 2, 3, 4):
-            head.setSectionResizeMode(i, QtWidgets.QHeaderView.ResizeToContents)
+        head.setSectionResizeMode(QtWidgets.QHeaderView.ResizeToContents)
+        head.setStretchLastSection(True)
+        for column in (1, 2, 3, 4):
+            self.contacts.headerItem().setTextAlignment(column, int(QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter))
         self.contacts.currentItemChanged.connect(self.describe)
         layout.addWidget(self.contacts, 1)
         self.detail = description()
@@ -108,6 +109,8 @@ class JointDialog(QtWidgets.QDialog):
         # Respect the actual wrapped height when new detail lines appear.
         layout = self.layout()
         layout.activate()
+        if self.rows:
+            fit_report_table(self.contacts, self.contacts.header(), self.contacts.viewport())
         height = layout.totalHeightForWidth(self.width())
         if height > self.height():
             self.resize(self.width(), height)
@@ -178,6 +181,7 @@ class JointDialog(QtWidgets.QDialog):
 
     def fill_contacts(self):
         self.rows = layer_start.rows(self.report)
+        metrics = self.contacts.fontMetrics()
         for item in self.rows:
             name = layer_start.name(item)
             warn = item.get("state") == "borderline"
@@ -186,7 +190,11 @@ class JointDialog(QtWidgets.QDialog):
                 label + name,
                 *("  " + layer_start.reading(item, k) + "  " for k in ("gapMm", "requiredMm", "marginMm")),
                 "{:.6g}".format(item["friction"]) if "friction" in item else "—"])
-            line.setSizeHint(0, QtCore.QSize(0, self.contacts.fontMetrics().height() + 8))
+            # The object name at the end distinguishes two tests on the same
+            # garment. A zero width hint allows Qt to elide that entire name.
+            for column in range(self.contacts.columnCount()):
+                width = metrics.horizontalAdvance(line.text(column)) + 16
+                line.setSizeHint(column, QtCore.QSize(width, metrics.height() + 8))
             line.setToolTip(0, name + "\n" + layer_start.faces(self.report, item) + "\n" + item.get("source", ""))
             for i in (1, 2, 3, 4):
                 line.setTextAlignment(i, int(QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter))

@@ -38,7 +38,7 @@ class FixedVertices(QtWidgets.QWidget):
         self.select.setToolTip("在当前布料上选中所有已固定的顶点。")
         self.clear = button("清除固定", lambda: self.edit(clear=True))
         self.clear.setToolTip("解除这件布料的全部顶点固定，保留静止帧、跟随权重和其他约束。")
-        layout.addLayout(row(self.select, self.clear))
+        layout.addLayout(ButtonRow(self.select, self.clear))
         self.notice = role(description(), "note")
         layout.addWidget(self.notice)
 
@@ -130,12 +130,13 @@ class Constraints(QtWidgets.QWidget):
         layout = group()
         layout.addWidget(section("新建约束 · 先选顶点"))
         self.kind = combo(minimum=6)
+        self.kind.setSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Fixed)
         for label, key in (("Grab · 抓取", "grab"), ("Attach · 附着", "attach"), ("Pin · 弹性固定", "pin"),
                            ("Goal · 目标形状", "goal"), ("Surface · 表面附着", "surface"),
                            ("Hold · 单向托举", "hold")):
             self.kind.addItem(label, key)
         self.create = role(button("创建", self.create_constraint), "primary")
-        layout.addLayout(row(self.kind, self.create))
+        layout.addLayout(ButtonRow(self.kind, self.create))
         self.band_dialog = None
         self.band = button("长带分段释放…", self.open_band)
         layout.addWidget(self.band)
@@ -179,7 +180,7 @@ class Constraints(QtWidgets.QWidget):
         self.go_bind = button("到绑定帧", lambda: self.binding_action(rebind.locate))
         self.inspect_bind = button("检查绑定", lambda: self.binding_action(rebind.inspect))
         self.inspect_bind.setToolTip("比较当前布面与约束保存的位置。确认后才更新布点。")
-        layout.addLayout(row(self.go_bind, self.inspect_bind))
+        layout.addLayout(ButtonRow(self.go_bind, self.inspect_bind))
         self.pull_dialog = None
         self.pull = button("牵引与松手…", self.open_pull)
         layout.addWidget(self.pull)
@@ -200,7 +201,7 @@ class Constraints(QtWidgets.QWidget):
         layout.addLayout(fields(self, ("强度", row(self.strength, self.key)), ("填充值", self.weight)))
         self.all = button("整件填充", lambda: self.fill(False))
         self.selected = button("选区填充", lambda: self.fill(True))
-        layout.addLayout(row(self.all, self.selected))
+        layout.addLayout(ButtonRow(self.all, self.selected))
         self.reset = button("清空跟随图并绑定新拓扑", self.reset_follow)
         self.reset.hide()
         layout.addWidget(self.reset)

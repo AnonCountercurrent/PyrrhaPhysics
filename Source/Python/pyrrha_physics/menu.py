@@ -154,7 +154,7 @@ def select_related(role):
         scene.choose(selected)
     nodes = manager.scene_nodes()
     if not nodes.get(role):
-        raise RuntimeError(tr("请先选择一件布料，并检查 ") + role + tr(" 的连接。"))
+        raise RuntimeError(tr("请先选择一件布料，并检查 {} 的连接。").format(role))
     cmds.select(nodes[role], replace=True)
 
 

@@ -10,7 +10,7 @@ from .appearance import role
 from .diagnostics import single_line
 from .environment import identity
 from .pose_page import PosePage
-from .widgets import button, combo, description, fields, row
+from .widgets import ButtonRow, ModeTabs, button, combo, description, fields, row
 from .i18n import tr
 
 
@@ -82,10 +82,7 @@ class Output(QtWidgets.QWidget):
         self.versions = versions
         self.request = self.key = self.doc = None
         self.options = ()
-        self.mode = QtWidgets.QTabBar()
-        self.mode.setExpanding(True)
-        self.mode.addTab("变形序列")
-        self.mode.addTab("姿势烘焙")
+        self.mode = ModeTabs("变形序列", "姿势烘焙")
         self.poses = PosePage(controller)
         if controller.baking or controller.fitting or controller.clipping:
             self.mode.setCurrentIndex(1)
@@ -109,7 +106,7 @@ class Output(QtWidgets.QWidget):
         self.bind.setToolTip("当前场景在绑定帧的输入动画。与运动分开保存。")
         self.abc = QtWidgets.QCheckBox("同时生成 Alembic")
         self.abc.setChecked(True)
-        self.abc.setToolTip("序列含米制双精度位置。Alembic 为厘米，另启独立 Maya 回读。")
+        self.abc.setToolTip("序列位置使用双精度，单位为 m。Alembic 单位为 cm，另启独立 Maya 回读。")
         self.unchecked = QtWidgets.QCheckBox("允许未检查间隔")
         self.unchecked.setToolTip("允许导出尚未做间隔检查的回绑。已检查但未通过的回绑仍会停止。")
         self.unchecked.hide()
@@ -127,8 +124,10 @@ class Output(QtWidgets.QWidget):
         layout = QtWidgets.QVBoxLayout(self)
         layout.setContentsMargins(0,0,0,0)
         layout.addWidget(self.mode)
+        layout.addWidget(self.mode.picker)
         layout.addWidget(self.source)
-        layout.addLayout(row(self.fresh,self.cache))
+        self.cache_row = row(self.fresh, self.cache)
+        layout.addLayout(self.cache_row)
         layout.addWidget(self.form)
         layout.addWidget(self.poses)
         form = QtWidgets.QVBoxLayout(self.form)
@@ -147,7 +146,7 @@ class Output(QtWidgets.QWidget):
         form.addWidget(self.abc)
         form.addWidget(self.unchecked)
         form.addWidget(self.note)
-        form.addLayout(row(self.check,self.go))
+        form.addLayout(ButtonRow(self.check,self.go))
         layout.addWidget(self.recent)
         layout.addWidget(self.audit)
         self.links = row(self.open_sequence,self.open_abc)
@@ -165,9 +164,15 @@ class Output(QtWidgets.QWidget):
         self.form.setVisible(False)
         self.result_changed()
 
+    def fit_layout(self, width):
+        self.poses.fit_layout(width)
+        self.mode.arrange(width)
+        needed = self.cache.minimumSizeHint().width() + self.fontMetrics().horizontalAdvance(tr("输入待核对")) + 18
+        self.cache_row.setDirection(QtWidgets.QBoxLayout.TopToBottom if width < needed else
+                                    QtWidgets.QBoxLayout.LeftToRight)
+
     def translate_controls(self):
-        self.mode.setTabText(0, tr("变形序列"))
-        self.mode.setTabText(1, tr("姿势烘焙"))
+        self.mode.set_titles(tr("变形序列"), tr("姿势烘焙"))
         for index, (node, _, mesh, _, mode) in enumerate(self.options):
             self.target.setItemText(index, caption(node,mode) + " · " + label(mesh))
         if self.uv.count():

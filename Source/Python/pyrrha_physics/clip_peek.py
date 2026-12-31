@@ -3,6 +3,7 @@ from PySide2 import QtCore
 
 from . import clip_meta, fit_run
 from .clip_process import Operation
+from .i18n import tr
 
 
 class Peek(QtCore.QObject):
@@ -45,7 +46,7 @@ class Peek(QtCore.QObject):
             return
         try:
             if problem or cancelled:
-                raise ValueError(problem or "读取已取消。")
+                raise ValueError(problem or tr("读取已取消。"))
             self.current.check()
             self.meta.check_summary(process.reply, self.current)
             self.summary = process.reply

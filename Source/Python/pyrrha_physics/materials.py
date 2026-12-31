@@ -4,7 +4,7 @@ from PySide2 import QtWidgets
 
 from . import environment, scene
 from .appearance import role, section
-from .widgets import ButtonRow, button, combo, description, fields, row
+from .widgets import ButtonRow, button, combo, description, fields
 from .i18n import tr
 
 
@@ -61,7 +61,7 @@ class Materials(QtWidgets.QWidget):
         layout.addWidget(self.usage)
         self.apply = button("应用", self.assign)
         self.edit = button("编辑材质", self.open_editor)
-        layout.addLayout(row(self.apply, self.edit))
+        layout.addLayout(ButtonRow(self.apply, self.edit))
         self.save = button("另存为…", self.save_as)
         self.save.setToolTip("将当前衣件的材质另存为场景节点，保持已有引用。")
         self.separate = button("仅此件独立", self.duplicate)
@@ -73,9 +73,9 @@ class Materials(QtWidgets.QWidget):
         rows = []
         for attr, label, tip, lo, hi in (
                 ("bendPlasticity", "塑性速率 · 1/s", "0 关闭。速率越大，布料越快记住超过屈服曲率的弯折。", 0, 1000),
-                ("bendYieldCurvature", "屈服曲率 · 1/m", "越低越容易留下折痕。单位为每米的弧度变化。", 0, 1e6),
+                ("bendYieldCurvature", "屈服曲率 · 1/m", "越低越容易留下折痕。单位为 rad/m。", 0, 1e6),
                 ("bendMaxAngle", "折角变化上限 · °", "限制自然折角相对初始值的正反向变化。", 0.01, 180),
-                ("bendFlowSeconds", "塑性时长 · s", "从起始帧算起，超时后保留自然折角。0 表示全程。", 0, 1e6)):
+                ("bendFlowSeconds", "塑性时长 · s", "从起始帧算起，超过设定时长（s）后保留自然折角。0 表示全程。", 0, 1e6)):
             edit = environment.field()
             edit.setToolTip(tip)
             edit.editingFinished.connect(lambda a=attr, low=lo, high=hi: self.edit_flow(a, low, high))

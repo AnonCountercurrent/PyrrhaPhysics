@@ -86,7 +86,7 @@ class Forces(Settings):
         self.prediction.addItem("自动 · 大网格", 2)
         self.prediction.addItem("始终开启", 1)
         self.prediction.addItem("始终关闭", 0)
-        self.prediction.setToolTip("自动模式按本次解算的布料顶点数决定是否开启。合计至少 32,768 点时开启，不计碰撞体。求解组共享设置，预测可能改变局部褶皱。")
+        self.prediction.setToolTip("自动模式按本次解算的布料顶点数决定是否开启。合计至少 32768 点时开启，不计碰撞体。求解组共享设置，预测可能改变局部褶皱。")
         self.prediction.activated[int].connect(
             lambda: self.edit(self.solver, "solver", "velocityPrediction", self.prediction))
         self.startup = combo(minimum=5)
@@ -200,7 +200,7 @@ class Colliders(Settings):
         self.pair.clicked.connect(lambda: self.edit_pair(True))
         self.pair_value.editingFinished.connect(lambda: self.edit_pair(False))
         self.radius = field()
-        self.radius.setToolTip("从碰撞表面向外的接触半径，单位为毫米。")
+        self.radius.setToolTip("从碰撞表面向外的接触半径，单位为 mm。")
         self.friction = field()
         self.friction.setToolTip("此碰撞体与布料间的摩擦系数，无单位。0 表示无摩擦。")
         self.friction.editingFinished.connect(
@@ -213,9 +213,9 @@ class Colliders(Settings):
         layout.addWidget(self.count)
         layout.addWidget(self.items)
         layout.addLayout(ButtonRow(self.active, self.contact, self.locate))
-        layout.addLayout(fields(self, ("接触半径 · mm", self.radius), (tr("共用摩擦系数"), self.friction)))
+        layout.addLayout(fields(self, ("接触半径 · mm", self.radius), ("共用摩擦系数", self.friction)))
         layout.addWidget(self.pair)
-        layout.addLayout(fields(self, (tr("本件摩擦系数"), self.pair_value)))
+        layout.addLayout(fields(self, ("本件摩擦系数", self.pair_value)))
         layout.addWidget(self.note)
         self.signature = None
         self.hide()

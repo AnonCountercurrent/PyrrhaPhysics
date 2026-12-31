@@ -189,7 +189,7 @@ class Record(NamedTuple):
             require(len(matches) == 1, tr("缺少联合版本中的一件衣服。"))
             info = scene.validation_info(cmds.pyrValidate(cloth=matches[0]))
             require(info["clothId"] == doc["clothId"] and info["topologyHash"] == doc["topologyHash"],
-                    matches[0] + tr(" 的拓扑或身份与联合版本不符。"))
+                    tr("{} 的拓扑或身份与联合版本不符。").format(matches[0]))
             names.append(matches[0])
         return tuple(names)
 

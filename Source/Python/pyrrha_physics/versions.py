@@ -249,7 +249,7 @@ class Versions(QtWidgets.QWidget):
                 cmds.pyrAttachCache(path, cloth=target)
             elapsed = perf_counter() - started
             self.reload()
-            self.info.setText(self.info.text() + " · " + tr("挂载 {:.3f} 秒").format(elapsed))
+            self.info.setText(self.info.text() + " · " + tr("挂载 {:.3f} s").format(elapsed))
         except layer_result.ERRORS as exc:
             self.info.setText(tr("挂载失败 · ") + str(exc))
 
@@ -334,7 +334,7 @@ class Versions(QtWidgets.QWidget):
             self.failure_dialog = FailureDialog(self, history, job_id)
             self.failure_dialog.show()
         except failure.ERRORS as exc:
-            self.info.setText(tr("无法打开失败记录，请刷新后重试。") + str(exc))
+            self.info.setText(tr("无法打开失败记录，请刷新后重试。") + " " + failure.explain(str(exc)))
 
     def check_motion(self):
         from . import motion

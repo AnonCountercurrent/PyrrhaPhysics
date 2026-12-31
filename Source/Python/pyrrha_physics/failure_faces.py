@@ -4,6 +4,7 @@ import struct
 from maya import cmds
 from maya.api import OpenMaya as om
 
+from .i18n import tr
 from . import layer_scene, scene
 from .layer_failure import address
 from .locate import handle, incoming, node_name
@@ -31,9 +32,9 @@ class Faces:
 
     def describe(self, face):
         if not self.info:
-            return "布三角 {}".format(face)
+            return tr("布三角 {}").format(face)
         i, local = address(self.info, face)
-        return "{} · 三角面 {}".format(self.names[i], local)
+        return tr("{} · 三角面 {}").format(self.names[i], local)
 
     def local_vertices(self, hit):
         base = 0
@@ -44,7 +45,7 @@ class Faces:
 
     def legend(self):
         gap = self.info["gap"]
-        return "两件最近 {:.6f} mm    {} 面 {}    {} 面 {}".format(
+        return tr("两件最近 {:.6f} mm    {} 面 {}    {} 面 {}").format(
             gap["mm"], self.names[0], gap["firstFace"], self.names[1], gap["secondFace"])
 
     def connected(self):
@@ -59,12 +60,12 @@ class Faces:
 
     def current_meshes(self):
         if not self.connected():
-            raise ValueError("衣件或源网格已变化，只能查看原始记录。")
+            raise ValueError(tr("衣件或源网格已变化，只能查看原始记录。"))
         result = []
         for job, (ref, _) in zip(self.info["members"], self.objects):
             data = scene.validation_info(cmds.pyrValidate(cloth=node_name(ref)))
             if data["clothId"] != job["clothId"] or data["topologyHash"] != job["topologyHash"]:
-                raise ValueError("当前两件的拓扑与采集记录不同，不能定位。")
+                raise ValueError(tr("当前两件的拓扑与采集记录不同，不能定位。"))
             result.append(data)
         return result
 
@@ -80,7 +81,7 @@ class Faces:
         mesh = om.MFnMesh(path)
         if (len(raw) != 12 or local >= mesh.numPolygons or
                 tuple(mesh.getPolygonVertices(local)) != struct.unpack("<3I", raw)):
-            raise ValueError("显示网格的面序与记录不一致，无法选择。")
+            raise ValueError(tr("显示网格的面序与记录不一致，无法选择。"))
         fn = om.MFnSingleIndexedComponent()
         component = fn.create(om.MFn.kMeshPolygonComponent)
         fn.addElement(local)

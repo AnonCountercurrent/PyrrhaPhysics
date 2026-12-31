@@ -2,7 +2,7 @@
 from maya import cmds
 from PySide2 import QtWidgets
 
-from .widgets import button, combo, description, row
+from .widgets import ButtonRow, button, combo, description
 from .i18n import tr
 
 CONTEXT = "pyrWeightContext"
@@ -69,7 +69,7 @@ class Palette(QtWidgets.QWidget):
         tools.setContentsMargins(0, 0, 0, 0)
         self.finish = button("结束绘制", self.stop)
         self.discard = button("取消当前笔", self.cancel)
-        tools.addLayout(row(self.finish, self.discard))
+        tools.addLayout(ButtonRow(self.finish, self.discard))
         self.mode = combo()
         for name, key in (("替换", "replace"), ("增加 / 减少", "add"), ("平滑", "smooth")):
             self.mode.addItem(name, key)
@@ -95,9 +95,12 @@ class Palette(QtWidgets.QWidget):
         self.mask.toggled.connect(self.change)
         self.mode.currentIndexChanged.connect(self.change)
         self.update_mode()
-        hint = "黑 0 保留原动画，白 1 跟随驱动。\n混合总量仍生效。请核对接触状态。" if display else (
-            "黑 0 · 白 1　修改权重后请核对旧缓存。")
-        tools.addWidget(description(hint + "\nEsc 取消当前笔，Q 退出。"))
+        if display:
+            hint = ("黑 0 保留原动画，白 1 跟随驱动。\n混合总量仍生效。请核对接触状态。\n"
+                    "Esc 取消当前笔，Q 退出。")
+        else:
+            hint = "黑 0 · 白 1　修改权重后请核对旧缓存。\nEsc 取消当前笔，Q 退出。"
+        tools.addWidget(description(hint))
         self.options.hide()
 
     def update_mode(self):

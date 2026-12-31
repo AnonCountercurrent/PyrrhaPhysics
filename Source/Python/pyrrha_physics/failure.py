@@ -8,6 +8,7 @@ from typing import NamedTuple
 
 from maya import cmds
 
+from .i18n import tr
 from . import scene
 from .locate import handle, node_name
 from .review_process import ERRORS, ReadOnlyReview
@@ -17,6 +18,11 @@ CHANGED = "任务或现场文件已变更，请刷新失败记录。"
 MISSING = "此任务未找到首错现场。旧版、初始重叠或固定点冲突等情况可能只留有日志。"
 INVALID = "首错现场复核失败。请检查原始输入、状态与现场文件是否完整且属于同一任务。"
 RECORD = "contact-failure.bin"
+
+
+def explain(message):
+    """Translate review labels without changing worker output or object names."""
+    return tr(message) if message in (STALE, CHANGED, MISSING, INVALID) else message
 
 
 def require(ok):
@@ -40,8 +46,8 @@ class Entry(NamedTuple):
 
     def label(self):
         date = datetime.fromtimestamp(self.time_ns / 1.e9).strftime("%m-%d %H:%M:%S")
-        kind = "联合" if self.request_hash else "单件"
-        return "{}  ·  {} {}  ·  {}".format(date, kind, self.job[:8], "有现场" if self.recorded else "仅状态")
+        kind = tr("联合") if self.request_hash else tr("单件")
+        return "{}  ·  {} {}  ·  {}".format(date, kind, self.job[:8], tr("有现场") if self.recorded else tr("仅状态"))
 
 
 def discover(directory, doc, uid):
@@ -260,8 +266,14 @@ def same_record(event, parent):
 class Review(ReadOnlyReview):
     mode = "contact-failure"
     limit = 2 << 20
-    invalid = INVALID
-    verifying = "正在校验原任务与首错现场，重新测量各碰撞体…"
+
+    @property
+    def invalid(self):
+        return tr(INVALID)
+
+    @property
+    def verifying(self):
+        return tr("正在校验原任务与首错现场，重新测量各碰撞体…")
 
     def validate(self, result):
         verify_report(self.source, result)

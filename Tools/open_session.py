@@ -209,7 +209,8 @@ def open_session():
         language = os.environ.get("PYRRHA_LAUNCH_LANGUAGE")
         if language:
             from pyrrha_physics import i18n
-            i18n.set_language(language.lower())
+            language = i18n.language_for_locale(language)
+            i18n.set_language(language)
         pyrrha_physics.load_plugin()
         from pyrrha_physics import manager, scene
         project = Path(os.environ["PYRRHA_LAUNCH_PROJECT"])
@@ -229,7 +230,7 @@ def open_session():
         panel = manager.show()
         if language:
             report["language"] = panel.language.currentData()
-            if report["language"] != language.lower():
+            if report["language"] != language:
                 raise RuntimeError("The Physics Manager language did not change.")
         previews = cmds.ls(type="pyrFitClip") or []
         visible_preview = False

@@ -41,6 +41,7 @@ class ReadOnlyReview(QtCore.QObject):
         self.source = source
         self.active = False
         self.stopping = False
+        self.cancelled = False
         self.error = ""
         self.final = None
         self.buffer = b""
@@ -118,6 +119,7 @@ class ReadOnlyReview(QtCore.QObject):
         self.live.discard(self)
         result = self.final or {}
         if self.stopping or (code==2 and result.get("phase")=="cancelled"):
+            self.cancelled = True
             self.finished.emit(tr("已取消检查。"),None)
             return
         if not self.error:

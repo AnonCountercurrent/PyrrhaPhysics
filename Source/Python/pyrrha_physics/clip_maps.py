@@ -11,7 +11,7 @@ from .atlas_meta import current, plain, require, token
 from .clip_process import Operation
 from .clip_run import _find
 from .watch import InputWatch
-from .i18n import tr
+from .i18n import StatusText, tr
 
 
 LABELS = dict(mapCapture="采集拟合预览", mapReading="读取贴图摘要", mapReview="请确认贴图",
@@ -69,35 +69,35 @@ class MapTask(QtCore.QObject):
             self.cancel()
 
     def release(self):
-        require(not self.active, "请先停止当前贴图任务。")
+        require(not self.active, tr("请先停止当前贴图任务。"))
         self.watch.close()
         self.approval = None
         if self.phase == "mapReview":
-            self.phase, self.message = "idle", tr("已释放上次检查，请重新采集预览。")
+            self.phase, self.message = "idle", StatusText("已释放上次检查，请重新采集预览。")
 
     def _reset(self, project):
-        require(not self.active and project == current(), "请在同一工程中完成当前任务。")
+        require(not self.active and project == current(), tr("请在同一工程中完成当前任务。"))
         executable = meta.program()
         digest = meta.signature(executable)
         self._clear()
         self.project, self.program, self.digest = project, executable, digest
 
     def _fresh(self):
-        require(not self.stale and self.project == current(), "工程或场景已切换，请重试。")
+        require(not self.stale and self.project == current(), tr("工程或场景已切换，请重试。"))
         require(meta.program() == self.program and meta.signature(self.program) == self.digest,
-                "烘焙程序有变，请重新检查。")
+                tr("烘焙程序有变，请重新检查。"))
         if self.clip_ref:
             require(self.clip_ref == self.clip.ref and self.clip.verified() and not self.watch.changed,
-                    "片段或场景输入有改动，请重新检查。")
+                    tr("片段或场景输入有改动，请重新检查。"))
 
     def inspect(self, preview, seam_padding=False):
-        require(type(seam_padding) is bool, "请选择有效的切缝补样方式。")
-        require(self.clip.verified(), "请先复核并通过当前工程的连续片段。")
+        require(type(seam_padding) is bool, tr("请选择有效的切缝补样方式。"))
+        require(self.clip.verified(), tr("请先复核并通过当前工程的连续片段。"))
         ref, doc = self.clip.ref, self.clip.result
         ref.check()
-        cloth = _find(doc["source"]["clothId"], "pyrCloth", "衣件")
-        target = _find(doc["receiver"]["shapeId"], "mesh", "低模")
-        require(type(preview) is str and preview and cmds.objExists(preview), "请选择已创建的独立预览。")
+        cloth = _find(doc["source"]["clothId"], "pyrCloth", tr("衣件"))
+        target = _find(doc["receiver"]["shapeId"], "mesh", tr("低模"))
+        require(type(preview) is str and preview and cmds.objExists(preview), tr("请选择已创建的独立预览。"))
         self._reset(ref.project)
         self.seam_padding = seam_padding
         key = uuid4().hex
@@ -118,7 +118,7 @@ class MapTask(QtCore.QObject):
                     and info["total"] == self.total and info["completed"] == 0 and data["id"] == key
                     and data["snapshotSha256"] == doc["snapshotSha256"]
                     and all(data[k] == doc["receiver"][k] for k in ("vertices", "triangles", "uvSet")),
-                    "采集目标或采样区间不匹配。")
+                    tr("采集目标或采样区间不匹配。"))
             self._begin = info
             self._first, self._count = first, last-first+1
             self.target = data["preview"]
@@ -138,12 +138,12 @@ class MapTask(QtCore.QObject):
 
     def _tick(self):
         try:
-            require(not self.stale and self.project == current(), "场景或工程已切换。")
+            require(not self.stale and self.project == current(), tr("场景或工程已切换。"))
             if self.completed < self.total:
                 value = cmds.pyrCaptureFitClip(sample=self._capture)
-                require(value == self.completed+1, "采集进度不连续。")
+                require(value == self.completed+1, tr("采集进度不连续。"))
                 self.completed = value
-                self.message = tr("第 {} 帧").format(self._first+(value-1)/self._begin["substeps"])
+                self.message = StatusText("第 {} 帧", self._first+(value-1)/self._begin["substeps"])
                 self.changed.emit()
                 return
             self._fresh()
@@ -157,15 +157,15 @@ class MapTask(QtCore.QObject):
                     and result["sceneChecked"] is True and result["integerFrames"] == self._count
                     and result["midpoints"]["samples"] == (self.total-1)*result["targets"]
                     and 0 <= capture["maxErrorMm"] <= .001
-                    and self._first <= capture["worstFrame"] < self._first+self._count, "现场采集不完整。")
+                    and self._first <= capture["worstFrame"] < self._first+self._count, tr("现场采集不完整。"))
             self.proof = result
             self._origin = capture["id"], token(capture["sha256"])
             self.directory = meta.receiver(self.project, *self._origin)
             doc = self.clip.result
             self.watch.reset(dict(Input=capture["preview"], Reader=capture["reader"],
-                                  Template=_find(doc["receiver"]["shapeId"], "mesh", "低模"),
-                                  Source=_find(doc["source"]["shapeId"], "mesh", "高模"),
-                                  Cloth=_find(doc["source"]["clothId"], "pyrCloth", "衣件")))
+                                  Template=_find(doc["receiver"]["shapeId"], "mesh", tr("低模")),
+                                  Source=_find(doc["source"]["shapeId"], "mesh", tr("高模")),
+                                  Cloth=_find(doc["source"]["clothId"], "pyrCloth", tr("衣件"))))
             self._run("inspect")
         except Exception as exc:
             self._end("failed", str(exc))
@@ -192,15 +192,15 @@ class MapTask(QtCore.QObject):
                     and self.result["id"] == self.ref.id and self.result["batchSha256"] == self.ref.stamp)
 
     def render(self, approval):
-        require(approval and approval == self.approval, "请先确认本次检查结果。")
+        require(approval and approval == self.approval, tr("请先确认本次检查结果。"))
         self.approval = None
         try:
             self._fresh()
             data = self.proof["capture"]
-            _find(data["previewId"], "mesh", "拟合预览")
-            _find(data["readerId"], "pyrFitClip", "片段读取节点")
+            _find(data["previewId"], "mesh", tr("拟合预览"))
+            _find(data["readerId"], "pyrFitClip", tr("片段读取节点"))
             report = self.inspection["report"]
-            require(self.inspection == self._header and self._matches(report), "审核结果已改变。")
+            require(self.inspection == self._header and self._matches(report), tr("审核结果已改变。"))
             meta.sources(self.project, report)
             self._key = uuid4().hex
             self._run("render")
@@ -211,7 +211,7 @@ class MapTask(QtCore.QObject):
             raise
 
     def verify(self, ref):
-        require(isinstance(ref, meta.Ref), "请选择当前工程中的连续贴图。")
+        require(isinstance(ref, meta.Ref), tr("请选择当前工程的连续贴图。"))
         ref.check()
         self._reset(ref.project)
         self.ref, self.directory, self.target = ref, ref.folder, ref.id[:8]
@@ -241,7 +241,7 @@ class MapTask(QtCore.QObject):
             return
         self.phase = row["phase"]
         self.completed = row["completed"]
-        self.message = tr("第 {} 帧").format(row["frame"]) if row["total"] else ""
+        self.message = StatusText("第 {} 帧", row["frame"]) if row["total"] else ""
         self.changed.emit()
 
     def finished(self, process, problem, cancelled):
@@ -249,7 +249,7 @@ class MapTask(QtCore.QObject):
             return
         self.process = self._marker = None
         if self.cancel_pending or cancelled:
-            self._end("cancelled", tr("已停止，未授予复核结果。已写完的贴图包可以重新复核。"))
+            self._end("cancelled", StatusText("已停止，未授予复核结果。已写完的贴图包可以重新复核。"))
             return
         try:
             if problem:
@@ -268,19 +268,19 @@ class MapTask(QtCore.QObject):
             elif process.timeline.mode == "inspect":
                 meta.report_check(reply["report"])
                 meta.sources(self.project, reply["report"])
-                require(self._matches(reply["report"]), "回执来源与拟合预览不一致。")
+                require(self._matches(reply["report"]), tr("回执来源与拟合预览不一致。"))
                 self.inspection = reply
                 self._header = json.loads(json.dumps(reply, allow_nan=False))
                 self.approval = uuid4().hex
                 self.completed = self.total
-                self._end("mapReview", tr("请检查实际风险和文件大小，再确认整组烘焙。"))
+                self._end("mapReview", StatusText("请检查实际风险和文件大小，再确认整组烘焙。"))
                 return
             else:
                 require(reply["report"] == self._header["report"] and
-                        reply["reviewSha256"] == self._header["reviewSha256"], "贴图结果与检查内容不符。")
+                        reply["reviewSha256"] == self._header["reviewSha256"], tr("贴图结果与检查内容不符。"))
                 meta.sources(self.project, reply["report"])
                 if process.timeline.mode == "render":
-                    require(reply["id"] == self._key, "贴图输出编号不一致。")
+                    require(reply["id"] == self._key, tr("贴图输出编号不一致。"))
                     self.ref = meta.Ref(self.project, self._key, reply["batchSha256"])
                     self._issued, self.directory = reply, self.ref.folder
                     self._run("verify")
@@ -288,10 +288,10 @@ class MapTask(QtCore.QObject):
                     self.ref.check()
                     require(reply["id"] == self.ref.id and reply["batchSha256"] == self.ref.stamp and
                             (not self._issued or dict(self._issued, verified=True) == reply),
-                            "贴图复算结果与原件有差异。")
+                            tr("贴图复算结果与原件有差异。"))
                     self.result, self._verified = reply, self.ref
                     self.completed = self.total
-                    self._end("mapVerified", tr("已复核 {} 帧 · {}").format(self.total, self.ref.id[:8]))
+                    self._end("mapVerified", StatusText("已复核 {} 帧 · {}", self.total, self.ref.id[:8]))
                     return
             self.changed.emit()
         except Exception as exc:
@@ -301,10 +301,10 @@ class MapTask(QtCore.QObject):
         if not self.active or self.cancel_pending:
             return
         if self.timer.isActive():
-            self._end("cancelled", tr("已停止采集拟合预览。"))
+            self._end("cancelled", StatusText("已停止采集拟合预览。"))
             return
         self.cancel_pending = True
-        self.message = tr("等待后台程序停止。")
+        self.message = StatusText("等待后台程序停止。")
         if self._marker:
             try:
                 plain(self.project, self._marker.parent)

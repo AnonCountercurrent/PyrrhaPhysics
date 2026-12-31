@@ -171,7 +171,7 @@ class MotionDialog(QtWidgets.QDialog):
         self.jump.setEnabled(False)
         self.detail.setText(tr("选中带帧号的数据可以定位。检查本身不改变时间和选择。"))
         width = self.width_box.value()
-        self.note.setText(tr("每窗含 {} 帧，跨度 {:.4g} 秒。").format(width+1,width/self.source.fps))
+        self.note.setText(tr("每窗含 {} 帧，跨度 {:.4g} s。").format(width+1,width/self.source.fps))
         self.guard()
 
     def guard(self):

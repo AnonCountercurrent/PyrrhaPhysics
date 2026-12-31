@@ -14,7 +14,8 @@ param(
     [ValidatePattern('^[A-Za-z_][A-Za-z0-9_:]*$')][string]$Camera,
     [ValidateRange(-10,10)][double]$Exposure = 0,
     [string]$ViewTransform,
-    [ValidateSet("en","ja","zh")][string]$Language,
+    [ValidateSet("en","ja","zh","zh-TW","hi","es","ar","fr","bn","pt","ru","id",
+                 "ur","de","pcm","arz","mr","vi","te","ha","tr","pnb","sw","tl")][string]$Language,
     [switch]$SceneLights
 )
 $ErrorActionPreference = "Stop"

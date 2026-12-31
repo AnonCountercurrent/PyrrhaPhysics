@@ -11,7 +11,7 @@ from map_task import setup
 
 
 def checks(root, log, trigger):
-    from pyrrha_physics import clip_meta, manager, map_meta, tasks
+    from pyrrha_physics import clip_meta, i18n, manager, map_meta, tasks
     take = os.getenv("PYRRHA_GUI_DEMO")
     job = tasks.instance()
     maps = job.maps
@@ -262,6 +262,16 @@ def checks(root, log, trigger):
     yield from accepted()
     assert old != job.material.approval
     grab("material")
+    approval, shape = dialog.material.approval, dialog.shape()
+    for code in ("te", "ur", "zh"):
+        view.language.setCurrentIndex(view.language.findData(code))
+        yield 200
+        assert dialog.material.approval == approval and dialog.shape() == shape
+        assert dialog.material.action.text() == i18n.tr("确认安装预览材质")
+        assert dialog.risks.entries[1][0].text() == i18n.tr("非正 Z")
+        assert dialog.mode.tabText(1) == dialog.mode.picker.itemText(1) == i18n.tr("工程贴图")
+        assert i18n.tr("请确认只更换独立预览的材质。") in view.status.text()
+        assert dialog.isRightToLeft() == (code in i18n.RIGHT_TO_LEFT)
     size = dialog.size()
     dialog.resize(336, 500)
     yield 320

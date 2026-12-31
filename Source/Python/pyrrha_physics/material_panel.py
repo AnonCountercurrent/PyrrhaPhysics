@@ -3,6 +3,7 @@ from maya import cmds
 
 from . import map_material, map_report
 from .fit_dialog import ERRORS, info
+from .i18n import tr
 from .pose_report import label
 from .widgets import button
 
@@ -32,7 +33,7 @@ class Panel:
         try:
             dialog.error = ""
             if not dialog._same() or not self.controller.maps.ready() or self.ref != self.controller.maps.ref:
-                raise ValueError("请先复核所选连续贴图。")
+                raise ValueError(tr("请先复核所选连续贴图。"))
             if self.approval:
                 self.controller.install_material(self.approval)
             else:
@@ -50,7 +51,7 @@ class Panel:
         if not ready:
             return
         ref = self.controller.maps.ref
-        self.action.setText("核对预览材质")
+        self.action.setText(tr("核对预览材质"))
         try:
             shape, reader = map_report.scene_match(doc)
             linked = map_material.attached(reader)
@@ -58,11 +59,11 @@ class Panel:
                 same = (cmds.getAttr(linked+".pyrrhaMapId") == ref.id
                         and cmds.getAttr(linked+".pyrrhaMapSha256") == ref.stamp)
                 if not cmds.sets(shape, isMember=linked):
-                    self.note = "预览的材质分配已改变，请检查着色组。"
-                    self.hint.setText("保留关联  "+linked+"\n不会覆盖修改后的材质。")
+                    self.note = tr("预览的材质分配已改变，请检查着色组。")
+                    self.hint.setText(tr("保留关联  {}\n不会覆盖修改后的材质。").format(linked))
                 else:
-                    self.note = "已连接本组预览材质。" if same else "此预览已关联另一组材质。"
-                    self.hint.setText("着色组  "+linked+"\n可在视口按 6 查看纹理。仅整帧有对应贴图。")
+                    self.note = tr("已连接本组预览材质。") if same else tr("此预览已关联另一组材质。")
+                    self.hint.setText(tr("着色组  {}\n可在视口按 6 查看纹理。仅整帧有对应贴图。").format(linked))
                 self.action.hide()
                 return
             shape, _, _ = map_material.target(doc)
@@ -74,17 +75,17 @@ class Panel:
             if self.task.ref == ref and self.task.reviewed():
                 self.approval = self.task.approval
                 values = self.task.proof["capture"]
-                self.action.setText("确认安装预览材质")
+                self.action.setText(tr("确认安装预览材质"))
                 self.hint.setText(
-                    "已核对 {} 帧    ·    位置差 {:.3g} mm    ·    轴向量差 {:.3g}\n"
-                    "只更换独立预览的着色组。原始网格及其材质保持不变。".format(
+                    tr("已核对 {} 帧    ·    位置差 {:.3g} mm    ·    轴向量差 {:.3g}\n"
+                    "只更换独立预览的着色组。原始网格及其材质保持不变。").format(
                         doc["count"], values["maxPointDifferenceMm"], values["maxAxisDifference"]))
-                self.note = "{}    ·    UV {}    ·    当前 {:g} 帧 → {}\n确认后将再次核对文件，可一次撤销。".format(
+                self.note = tr("{}    ·    UV {}    ·    当前 {:g} 帧 → {}\n确认后将再次核对文件，可一次撤销。").format(
                     compact(label(shape)), compact(doc["template"]["uvSet"]), now, map_report.image_number(doc, frame))
             else:
-                self.hint.setText("材质预览    ·    {}\n将逐帧核对现场几何与切线。检查不会更换材质。".format(
+                self.hint.setText(tr("材质预览    ·    {}\n将逐帧核对现场几何与切线。检查不会更换材质。").format(
                     compact(label(shape))))
-                self.note = "已独立复核。可打开目录，或继续核对预览材质。"
+                self.note = tr("已独立复核。可打开目录，或继续核对预览材质。")
         except ERRORS as exc:
-            self.note = "已复核文件。"+map_report.problem(str(exc))
-            self.hint.setText("请在同一工程打开含原拟合预览的场景，暂停在有效帧范围内。")
+            self.note = tr("已复核文件。 {}").format(map_report.problem(str(exc)))
+            self.hint.setText(tr("请在同一工程打开含原拟合预览的场景，暂停在有效帧范围内。"))

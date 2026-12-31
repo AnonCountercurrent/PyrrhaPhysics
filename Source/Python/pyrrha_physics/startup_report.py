@@ -89,7 +89,7 @@ def fit_report(folder,doc,items):
         if fit.get("factorization")!="multifrontal-llt" or not factor<=scalar(fit["solve_s"])<=elapsed:
             raise ValueError("Invalid equilibrium factor timing")
         add("其中矩阵分解耗时","{:.3f} s".format(factor))
-    add("受力残差 RMS","{:.4g} m/s²".format(scalar(fit["rms_residual_m_s2"])))
+    add("残余加速度 RMS","{:.4g} m/s²".format(scalar(fit["rms_residual_m_s2"])))
     add("最大膜应力范数","{:.4g} N/m".format(stress),
         "f[{}]".format(face) if stress else "")
     add("最大参考弯角偏移","{:.3f}°".format(math.degrees(turn)),pair=endpoints)

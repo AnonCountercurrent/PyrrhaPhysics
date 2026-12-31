@@ -244,7 +244,7 @@ class GapDialog(QtWidgets.QDialog):
             self.plot.display(self.trace)
             data = self.trace
             series = tr("子步") if data.samples else tr("整帧")
-            legend = tr("绿线为{}间距，虚线为布厚。纵轴为毫米，横轴为帧。").format(series)
+            legend = tr("绿线为{}间距，虚线为布厚。纵轴为 mm，横轴为帧。").format(series)
             if data.series.stride > 1:
                 legend += tr(" 长段显示分组极值。")
             self.original = legend

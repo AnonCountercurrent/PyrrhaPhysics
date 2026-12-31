@@ -85,7 +85,7 @@ def detail(stage, obstacles, obstacle=None):
         lines.append(tr("{} · {:.4f} mm · 面 {} ↔ {} · 三角形 {} ↔ {}").format(
             obstacle_label(obstacles, pair["obstacle"]), pair["mm"], pair["face"], pair["obstacleFace"],
             pair["triangle"], pair["obstacleTriangle"]))
-        lines.append(tr("相交或接触 {} 面 / {} 对 · 分离但不足 {} 面 / {} 对").format(
+        lines.append(tr("相交或接触 {} 个三角面 / {} 对 · 分离但不足 {} 个三角面 / {} 对").format(
             pair["touching"], pair["touchingPairs"], pair["near"], pair["nearPairs"]))
     for a,b in (("speed","jump"), ("offset","added")):
         values = [named_metric(key)+" {:.4f} mm · v{}".format(stage[key]["mm"], stage[key]["vertex"])
@@ -308,7 +308,7 @@ class DisplayDialog(QtWidgets.QDialog):
                                      interval_percent=self.percent.value())
             rows = self.report["rows"]
             self.scrub.setRange(0, len(rows)-1)
-            self.status.setText(tr("{} 个样本 · {:.2f} 秒 · {} 个比较网格 · {}").format(
+            self.status.setText(tr("{} 个样本 · {:.2f} s · {} 个比较网格 · {}").format(
                 len(rows), self.report["seconds"], len(chosen["obstacles"]),
                 tr("检查非邻接自交") if self.self_check.isChecked() else
                 tr("未检查自交")))

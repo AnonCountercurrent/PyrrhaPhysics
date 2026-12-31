@@ -3,9 +3,10 @@ from PySide2 import QtCore, QtWidgets
 
 from . import clip_meta
 from .fit_dialog import ERRORS, distance, info
+from .i18n import left_to_right, tr
 from .locate import selected_vertices
 from .pose_report import label
-from .widgets import button, row
+from .widgets import button, fit_caption, row
 
 
 def longest(frames):
@@ -38,6 +39,8 @@ class Settings(QtWidgets.QWidget):
         self.title = info()
         self.title.setStyleSheet("font-weight: bold;")
         self.more = QtWidgets.QToolButton()
+        # Maya draws this arrow on the left even in a right-to-left dock.
+        self.more.setLayoutDirection(QtCore.Qt.LeftToRight)
         self.more.setToolButtonStyle(QtCore.Qt.ToolButtonTextBesideIcon)
         self.more.setAutoRaise(True)
         self.more.setCheckable(True)
@@ -48,7 +51,7 @@ class Settings(QtWidgets.QWidget):
         self.budget = distance(80., 10000.)
         self.maximum = distance(5., 10000.)
         self.correction = distance(1.5, 1.5)
-        self.correction.setToolTip("仅限制帧间子步相对线性插值的修正量，单位为毫米。")
+        self.correction.setToolTip("仅限制帧间子步相对线性插值的修正量，单位为 mm。")
         self.refine = QtWidgets.QCheckBox("精细拟合（耗时更长）")
         self.lock = button("锁定所选低模点", self.pick)
         self.clear = button("清空", self.forget)
@@ -61,6 +64,7 @@ class Settings(QtWidgets.QWidget):
         layout.addWidget(self.form)
         form = QtWidgets.QFormLayout(self.form)
         form.setContentsMargins(0, 0, 0, 0)
+        form.setRowWrapPolicy(QtWidgets.QFormLayout.WrapLongRows)
         form.setFieldGrowthPolicy(QtWidgets.QFormLayout.AllNonFixedFieldsGrow)
         bounds = row(self.first, QtWidgets.QLabel("至"), self.last)
         bounds.setStretch(0, 1)
@@ -89,8 +93,7 @@ class Settings(QtWidgets.QWidget):
             frames = doc["frames"]
             a, b = longest(frames)
             prior = previous or {}
-            self.title.setText("{}  →  {}    ·    已采集 {} 帧".format(
-                label(request.source), label(request.shape), len(frames)))
+            self.translate_controls()
             self.title.setToolTip("{}\n{}\n{}".format(request.source, request.shape, doc["id"]))
             self.first.setRange(frames[0], frames[-1])
             self.last.setRange(frames[0], frames[-1])
@@ -107,23 +110,29 @@ class Settings(QtWidgets.QWidget):
         finally:
             self.blockSignals(False)
 
+    def translate_controls(self):
+        if self.request:
+            self.title.setText(tr("{}  →  {}    ·    已采集 {} 帧").format(
+                label(self.request.source), label(self.request.shape), len(self.request.capture.info["frames"])))
+        self.count.setText(tr("{:,} 点").format(len(self.locked)))
+        self._caption(self.more.width())
+
     def expand(self, opened):
         self.form.setVisible(opened)
         self.more.setArrowType(QtCore.Qt.DownArrow if opened else QtCore.Qt.RightArrow)
 
     def _edit(self, *_):
-        self.count.setText("{:,} 点".format(len(self.locked)))
+        self.count.setText(tr("{:,} 点").format(len(self.locked)))
         self.count.setToolTip(", ".join(map(str, self.locked[:100])))
         self.clear.setEnabled(bool(self.locked))
-        self.more.setText("拟合设置   ·   {} 至 {} 帧".format(self.first.value(), self.last.value()))
-        self.more.setToolTip(self.more.text())
+        self._caption(self.more.width())
         self.edited.emit()
 
     def pick(self):
         try:
             req = self.request
             self.locked = tuple(selected_vertices(req.shape, req.capture.info["receiver"]["vertices"],
-                                                  "请只选当前接收低模的顶点。"))
+                                                  tr("请只选当前接收低模的顶点。")))
             self._edit()
         except ERRORS as exc:
             self.invalid.emit(str(exc))
@@ -148,9 +157,22 @@ class Settings(QtWidgets.QWidget):
                                      clearance=p["clearanceMm"], budget=p["budgetMm"], maximum=p["maximumP95Mm"],
                                      locked=p["locked"], refine=p["refinement"] == "bind-area")
 
+    def _caption(self, width):
+        first, last = self.first.value(), self.last.value()
+        title = tr("拟合设置   ·   {} 至 {} 帧").format(first, last)
+        span = left_to_right("{} – {}".format(first, last))
+        short = tr("拟合设置") + "  ·  " + span
+        metrics = self.more.fontMetrics()
+        room = width - 2 * metrics.height() - 12
+        label = next((s for s in (title, short) if metrics.horizontalAdvance(s) <= room), span)
+        self.more.setText(label)
+        self.more.setToolTip(title)
+        self.more.setAccessibleName(title)
+
     def arrange(self, width):
-        policy = QtWidgets.QFormLayout
-        self.form.layout().setRowWrapPolicy(policy.WrapAllRows if width < self.fontMetrics().horizontalAdvance(
-            "子步修正上限  10000.000 mm  ")+60 else policy.DontWrapRows)
+        if self.request:
+            self._caption(width)
+        fit_caption(self.lock, width)
+        fit_caption(self.refine, width - self.fontMetrics().height())
         need = sum(w.minimumSizeHint().width() for w in (self.lock, self.count, self.clear))+32
         self.locks.setDirection(QtWidgets.QBoxLayout.TopToBottom if width < need else QtWidgets.QBoxLayout.LeftToRight)
