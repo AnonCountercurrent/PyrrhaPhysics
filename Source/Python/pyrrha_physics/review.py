@@ -1,6 +1,6 @@
 """A transient VP2 view of the mounted recording. No scene nodes or material edits."""
 from maya import cmds
-from PySide2 import QtCore, QtWidgets
+from ._qt import QtCore, QtWidgets
 
 from . import paint, scene
 from .widgets import button, combo, description, row

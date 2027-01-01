@@ -4,7 +4,7 @@
 
 Na open-source system for physics simulation wey dey use GPU make work fast, so cloth fit move like real cloth for animation and offline production.
 
-Di test for Maya 2022 dey sample di animation, run separate worker, check di result and play back di cache from paths wey start for di project folder. E dey shift di points by fixed amount wey we sabi so we fit check whether everything correct. Di two default builds fit work without CUDA or any physics library.
+Di test for Maya 2022 and 2025 dey sample di animation, run separate worker, check di result and play back di cache from paths wey start for di project folder. E dey shift di points by fixed amount wey we sabi so we fit check whether everything correct. Di two default builds fit work without CUDA or any physics library.
 
 ## Check one shot and make am better
 
@@ -15,7 +15,7 @@ Di test for Maya 2022 dey sample di animation, run separate worker, check di res
 
 ## How to build for Windows x64
 
-Use CMake 3.21 or any newer version plus di Visual Studio desktop tools for C++. Open PowerShell for di root of di repository and run these commands.
+Use CMake 3.21 (Maya 2022) / 3.27.3 (Maya 2025) or any newer version plus di Visual Studio desktop tools for C++. Open PowerShell for di root of di repository and run these commands.
 
 ### 1. Worker wey fit run on im own (Visual Studio 2022)
 
@@ -27,20 +27,42 @@ cmake --install build/worker --config Release
 .\build\stage\PyrrhaPhysics\worker\PyrrhaWorker.exe --version
 ```
 
-### 2. Maya module (Visual Studio 2019, v142)
+### 2. Maya module
 
-Use Maya 2022 with di SDK headers and import libraries wey follow am. If Maya no dey di normal installation folder, set `MAYA_LOCATION` for di shell wey you dey use.
+Use Maya 2022 or 2025 with di SDK headers and import libraries wey follow am. If Maya no dey di normal installation folder, set `MAYA_LOCATION_2022` or `MAYA_LOCATION_2025` for di shell wey you dey use.
+
+| Maya | Python | Qt | Visual Studio | `MAYA_MODULE_PATH` |
+| --- | --- | --- | --- | --- |
+| 2022 | 3.7 | Qt 5 / PySide2 | 2019 (v142) | `build/stage/2022` |
+| 2025 | 3.11 | Qt 6 / PySide6 | 2022 (v143) | `build/stage/2025` |
+
+Build di worker only once. Run di block of commands wey match each Maya version wey you dey use. Install each `.mll` for im own module folder.
+
+**Maya 2022**
 
 ```powershell
 cmake --preset maya2022
 cmake --build --preset maya2022
+cmake --install build/worker --config Release --prefix build/stage/2022
 cmake --install build/maya2022 --config Release
 ctest --preset maya2022 --output-on-failure
 ```
 
-Di first test for Maya dey use `mayapy` load di plug-in wey you prepare, unload am and load am again. E dey compare di version with di worker wey you install. To test with Maya project wey you get already, pass `-DPYRRHA_TEST_PROJECT="<project root>"` when you dey configure `maya2022`. Make sure say `workspace.mel` dey di folder.
+**Maya 2025**
 
-To try di module for dis session, add `build/stage` to `MAYA_MODULE_PATH` before you start Maya. Run di commands below for Python Script Editor inside Maya.
+```powershell
+cmake --preset maya2025
+cmake --build --preset maya2025
+cmake --install build/worker --config Release --prefix build/stage/2025
+cmake --install build/maya2025 --config Release
+ctest --preset maya2025 --output-on-failure
+```
+
+After you edit di Python scripts, run `./Tools/Install-MayaScripts.ps1` to update both modules. Add `-MayaVersion 2025` if na only Maya 2025 you wan update.
+
+Di first test for Maya dey use `mayapy` load di plug-in wey you prepare, unload am and load am again. E dey compare di version with di worker wey you install. To test with Maya project wey you get already, pass `-DPYRRHA_TEST_PROJECT="<project root>"` when you dey configure `maya2022` or `maya2025`. Make sure say `workspace.mel` dey di folder.
+
+To try di module for dis session, add `build/stage/2022` or `build/stage/2025` to `MAYA_MODULE_PATH` before you start Maya. Run di commands below for Python Script Editor inside Maya.
 
 ```python
 import pyrrha_physics
@@ -51,7 +73,7 @@ print(pyrrha_physics.worker_path())
 
 Once you load `PyrrhaMaya` for interactive Maya, oda tools fit use `maya.cmds.pyrrha_physics_tools()` for Python or `pyrrha_physics_tools;` for MEL to open Physics Manager or bring am come front. Di command no need any argument.
 
-You fit also use `./Tools/Open-Maya2022.ps1 -Project "<project root>"`. E go open separate Maya session with di module wey you prepare and di Manager. For scene wey you trust inside dat project, add `-Scene "scenes/example.mb"`. If di camera transform dey di scene, use `-Textured -Camera PortraitCam` open di view wey you save. Use [language code for di panel](../../Docs/Localization.md) like `-Language zh-TW` to choose language for dis session. Use `-Frame 60` check one whole frame for di playback range. If di scene get lights, add `-SceneLights` to use dem for viewport. For dark cloth, try `-ViewTransform "Un-tone-mapped (sRGB)" -Exposure 1.35` with di standard colour settings for Maya 2022. Na only viewport these options dey affect. Use `-Check` to test whether everything load for separate process, then exit.
+You fit also use `./Tools/Open-Maya2022.ps1 -Project "<project root>"` or `./Tools/Open-Maya2025.ps1 -Project "<project root>"`. E go open separate Maya session with di module wey you prepare and di Manager. For scene wey you trust inside dat project, add `-Scene "scenes/example.mb"`. If di camera transform dey di scene, use `-Textured -Camera PortraitCam` open di view wey you save. Use [language code for di panel](../../Docs/Localization.md) like `-Language zh-TW` to choose language for dis session. Use `-Frame 60` check one whole frame for di playback range. If di scene get lights, add `-SceneLights` to use dem for viewport. For dark cloth, try `-ViewTransform "Un-tone-mapped (sRGB)" -Exposure 1.35` with di standard colour settings for Maya 2022. Na only viewport these options dey affect. Use `-Check` to test whether everything load for separate process, then exit.
 
 When you load di plug-in, e go add **Pyrrha** button to di **Custom** shelf for Maya. Click di red logo to open di same panel wey **Pyrrha > Physics Manager** dey open, or bring am come front. Di shelf wey you select go still dey selected. If you don remove di Custom shelf, use di menu.
 
@@ -83,7 +105,7 @@ Load di local module as we show above. For project wey Y dey point up, select on
 2. Run di diagnostic. Maya dey sample di frames small small, then restore di original time and selection. Di standalone worker dey add 1 cm along world Y for every frame wey pass since di start. E no dey change di original mesh.
 3. For **Cache**, mount di cache version wey you want. Switch between input and cache, or undo di mount. To move di time slider no dey start di worker. Compare inputs to take fresh samples for di hash without creating new job.
 
-If two cloth dey one solver, [check di starting gap between dem and run di simulation for both together](../../Docs/Layers.md#maya-2022) for di CUDA mode of **Simulation**. Mount di pair for **Cache** to check both sides of di closest contact.
+If two cloth dey one solver, [check di starting gap between dem and run di simulation for both together](../../Docs/Layers.md#maya) for di CUDA mode of **Simulation**. Mount di pair for **Cache** to check both sides of di closest contact.
 
 To see di cloth between frames, turn on **Save substeps** before you run CUDA simulation with at least two substeps per frame. Check how much space e fit use, then mount di new **Play substeps ×N** result. [Playback and storage](../../Docs/SubstepPlayback.md) cover single jobs and joint jobs. Di option dey off at first.
 
@@ -203,13 +225,13 @@ Select independent polygon mesh and bind am to cloth with `cmds.pyrBindWrap(clot
 
 ## Export how di shape dey change frame by frame
 
-Use **Pyrrha > Export Deformation…** or di **Output** page for Physics Manager. Export di cloth wey get mounted cache or di display shape with stable polygon and UV indexes, triangulation for each sample, transforms and optional bind input. See di [guide for di sequence](../../Docs/Sequence.md) for Maya commands, rules to check di result, binary layout and di standalone Python reader. Di [guide for Alembic](../../Docs/Alembic.md) explain how to convert and read di result back separately with di Python interpreter wey follow Maya 2022. Use `Tools/Preview-Alembic.ps1` check one verified delivery or put two side by side without loading di Pyrrha module for Maya.
+Use **Pyrrha > Export Deformation…** or di **Output** page for Physics Manager. Export di cloth wey get mounted cache or di display shape with stable polygon and UV indexes, triangulation for each sample, transforms and optional bind input. See di [guide for di sequence](../../Docs/Sequence.md) for Maya commands, rules to check di result, binary layout and di standalone Python reader. Di [guide for Alembic](../../Docs/Alembic.md) explain how to convert and read di result back separately with di Python interpreter wey follow Maya 2022 or 2025. Use `Tools/Preview-Alembic.ps1 -MayaVersion 2022` or `Tools/Preview-Alembic.ps1 -MayaVersion 2025` check one verified delivery or put two side by side without loading di Pyrrha module for Maya.
 
 ## Test shot wey lift di edge of di cloth
 
-Once you install di native worker, set `MAYA_MODULE_PATH` to di staging folder and `PYRRHA_TEST_PROJECT` to project wey you fit discard after di test. Run `Tests/Maya/hem_demo.py` with mayapy for Maya 2022. Di script go build skinned jersey, torso and animated proxy for di palm. Normally each run dey create four binary scenes under `scenes/HemLift_<id>` and matching folder for `data` with di job list and measurements. Di standard test dey use 30 fps, six substeps per frame and body drive strength ratio of 4000. These settings na for dis scene.
+Once you install di native worker, set `MAYA_MODULE_PATH` to di staging folder and `PYRRHA_TEST_PROJECT` to project wey you fit discard after di test. Run `Tests/Maya/hem_demo.py` with mayapy for Maya 2022 or 2025. Di script go build skinned jersey, torso and animated proxy for di palm. Normally each run dey create four binary scenes under `scenes/HemLift_<id>` and matching folder for `data` with di job list and measurements. Di standard test dey use 30 fps, six substeps per frame and body drive strength ratio of 4000. These settings na for dis scene.
 
-For frame 87, compare di lift scene with di scene wey di release happen later. For di third version, na only di area wey brush cover change. Di script dey check shared targets for every substep, motion after release, contact tracking, frame checksums and playback after e open di scenes again. Run `Tests/Maya/run_gui.ps1 -Project "<project root>" -Suite Hem -Demo HemLift_<id>` to get di matching viewport images. Use di same command with `-Suite ContactView` for di four-scene demo to test display, how to isolate failure and cleanup.
+For frame 87, compare di lift scene with di scene wey di release happen later. For di third version, na only di area wey brush cover change. Di script dey check shared targets for every substep, motion after release, contact tracking, frame checksums and playback after e open di scenes again. Run `Tests/Maya/run_gui.ps1 -Project "<project root>" -MayaVersion 2022 -Suite Hem -Demo HemLift_<id>` or `Tests/Maya/run_gui.ps1 -Project "<project root>" -MayaVersion 2025 -Suite Hem -Demo HemLift_<id>` to get di matching viewport images. Use di same command with `-Suite ContactView` for di four-scene demo to test display, how to isolate failure and cleanup.
 
 To use denser mesh, add `--segments 4 --pair` when you call mayapy. E go divide each edge of di rest shape into four parts. Di normal profile get 12462 vertices. E go run di free version and di lift version. Use `--method mas` choose MAS for all di versions of one new demo. Di original cloth vertices dey keep their IDs. You fit compare di inputs because e dey track which triangle each new triangle come from, interpolate skin and collar weights and keep separate indexes for UVs. E dey check di brush on each new surface after di cloth settle. Check di coverage before you compare motion. If nvidia-smi dey available, di time report go show samples of memory use **for di whole device**.
 
@@ -220,8 +242,8 @@ Run `python Tests/Maya/hem_resolution.py <project> <baseId> <denseId> <new.json>
 - Worker contract tests dey use separate Python 3.7+ interpreter with di standard library. If you build with `-DBUILD_TESTING=OFF`, you no need am.
 - Di optional program `ClearanceProbe <job directory> <new.csv> [stride]` dey measure contact distances for whole frames wey you save if both surface streams dey. E dey check each pair of triangle IDs wey e get back separately.
 - Maya tests dey create temporary subprojects. CTest dey check scene graph, sampling, how to handle failure, how to run tasks without waiting and how to read any frame directly.
-- For di optional GUI test, open fresh PowerShell process and run `./Tests/Maya/run_gui.ps1 -Project "<test project>" -Scale 1`. E go start and close im own Maya session. Repeat with `-Scale 1.5` to check display wey you scale up. Use `-Suite Languages` check all panel languages, narrow layouts and preferences wey you save. Use `-Physics -Suite Environment` test gravity, contact controls and comparison with di recorded settings. Add `-Physics` to di full suite to include CUDA and contact playback. Add `-Suite Paint` to check actual Viewport 2.0 input, overlay and large meshes. Logs and screenshots dey stay inside di test project.
-- Run `Tests/Maya/benchmark.py` with mayapy for Maya 2022 and put di module wey you prepare on `MAYA_MODULE_PATH`. You fit pass di name of new JSON file for di report as extra argument. Di test dey time di diagnostic path for 100000 points including host I/O.
+- For di optional GUI test, open fresh PowerShell process and run `./Tests/Maya/run_gui.ps1 -Project "<test project>" -MayaVersion 2022 -Scale 1` or `./Tests/Maya/run_gui.ps1 -Project "<test project>" -MayaVersion 2025 -Scale 1`. E go start and close im own Maya session. Repeat with `-Scale 1.5` to check display wey you scale up. Use `-Suite Languages` check all panel languages, narrow layouts and preferences wey you save. Use `-Physics -Suite Environment` test gravity, contact controls and comparison with di recorded settings. Add `-Physics` to di full suite to include CUDA and contact playback. Add `-Suite Paint` to check actual Viewport 2.0 input, overlay and large meshes. Logs and screenshots dey stay inside di test project.
+- Run `Tests/Maya/benchmark.py` with mayapy for Maya 2022 or 2025 and put di module wey you prepare on `MAYA_MODULE_PATH`. You fit pass di name of new JSON file for di report as extra argument. Di test dey time di diagnostic path for 100000 points including host I/O.
 
 ## How dem arrange di source code
 

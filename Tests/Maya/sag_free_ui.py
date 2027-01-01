@@ -1,7 +1,7 @@
 """Read the published static Meridian take. No changes are saved to the scene."""
 from maya import cmds
 from maya.api import OpenMaya as om
-from PySide2 import QtCore, QtWidgets
+from pyrrha_physics._qt import QtCore, QtWidgets
 
 
 def select_cuff(shape):

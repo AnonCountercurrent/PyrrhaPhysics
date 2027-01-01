@@ -4,7 +4,7 @@ import math
 from uuid import uuid4
 
 from maya import cmds
-from PySide2 import QtCore, QtWidgets
+from ._qt import QtCore, QtWidgets, shiboken
 
 from . import rebind, scene
 from .appearance import role, section
@@ -260,12 +260,11 @@ class GripDialog(QtWidgets.QDialog):
         self.resize(max(550, self.fontMetrics().height()*35), self.sizeHint().height())
 
     def open_contact(self):
-        import shiboken2
         from .grip_contact import ContactDialog, ERRORS
         self.status.clear()
         self.status.setToolTip("")
         try:
-            if self.contact_dialog and shiboken2.isValid(self.contact_dialog):
+            if self.contact_dialog and shiboken.isValid(self.contact_dialog):
                 self.contact_dialog.close()
             self.contact_dialog = ContactDialog(self)
             self.contact_dialog.show()

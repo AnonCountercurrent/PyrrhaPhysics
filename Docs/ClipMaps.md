@@ -9,7 +9,7 @@ convention as [pose baking](PoseBaking.md).
 
 ## Maya window
 
-In Maya 2022, set the project containing the original results. Open
+In Maya, set the project containing the original results. Open
 **Pyrrha > Bake Pose Maps…** and choose **连续贴图…** in the Output tab.
 
 1. Use **连续拟合与预览…** to replay an accepted fit and create an
@@ -73,7 +73,7 @@ shows the method recorded in the package. Verification reads the optional
 `seamPadding` record with algorithm `cutLinear`, version 1 and candidate
 count `pixels`. Older packages without that field use nearest colors.
 
-## Maya 2022 background tasks
+## Maya background tasks
 
 The controller serializes captures with other jobs. Call each action from
 a separate UI event. Use the controller's `changed` and `ended` signals.

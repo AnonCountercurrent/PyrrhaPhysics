@@ -3,7 +3,8 @@
 Use the selector at the top of **Pyrrha > Physics Manager**. The list uses
 each language's own name. Maya stores the selection in
 `pyrrhaPhysicsManagerLanguage`. For an isolated session, pass the code to
-`Tools/Open-Maya2022.ps1`, for example `-Language zh-TW` or `-Language es`.
+`Tools/Open-Maya2022.ps1` or `Tools/Open-Maya2025.ps1`, for example
+`-Language zh-TW` or `-Language es`.
 
 The [README language index](Readme/README.md) lists every panel code,
 the name shown in the selector and the corresponding user guide.
@@ -81,12 +82,14 @@ does not convert values or change the units used by the solver.
   new language, add its README and link it from that folder's index. Keep
   examples, code blocks, commands, links and section order in sync. Link
   to files relative to the translated README's directory.
-- After staging the module, run `ctest --test-dir build/maya2022 -C Release -R "^maya\.languages$"`
+- After staging each module, run `ctest --preset maya2022 -R "^maya\.languages$"`
+  or `ctest --preset maya2025 -R "^maya\.languages$"`
   to check the catalogs and all README editions. It compares command examples,
   panel names, key button captions, measurements and links, including section
   anchors in the referenced guides. Run
-  `./Tests/Maya/run_gui.ps1 -Project "<test project>" -Suite Languages`
-  to exercise switching, layout, scene identity and preference persistence.
+  `./Tests/Maya/run_gui.ps1 -Project "<test project>" -MayaVersion 2022 -Suite Languages`
+  and repeat with `-MayaVersion 2025`. Each run checks language switching,
+  layout, scene identity and preference persistence.
   The `Clip`, `Maps` and `Atlas` GUI suites change language during actual
   reviews. Use `PoseFit` with a prepared verified sleeve demo for the
   single-frame workflow. Exercise a narrow dock and Maya UI scaling at

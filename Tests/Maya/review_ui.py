@@ -5,7 +5,7 @@ import os
 import shutil
 
 from maya import cmds
-from PySide2 import QtGui
+from pyrrha_physics._qt import QtGui
 
 from fixture import only
 from hem_preview import open_panel, render

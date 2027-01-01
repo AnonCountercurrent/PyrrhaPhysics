@@ -2,7 +2,7 @@
 import os
 
 from maya import cmds
-from PySide2 import QtCore, QtGui, QtWidgets
+from ._qt import QtCore, QtGui, QtWidgets, available_geometry, shiboken
 
 from .i18n import tr
 from . import diagnostics, failure, scene
@@ -45,7 +45,7 @@ class FailureDialog(QtWidgets.QDialog):
         self.setAttribute(QtCore.Qt.WA_DeleteOnClose)
         self.setWindowTitle(tr("Pyrrha · 失败任务 · 首错子步"))
         fm = self.fontMetrics()
-        available = QtWidgets.QApplication.desktop().availableGeometry(self)
+        available = available_geometry(self)
         width = min(max(670, fm.horizontalAdvance("模") * 51), int(.94 * available.width()))
         self.resize(width, min(max(575, fm.height() * 35), int(.9 * available.height())))
         layout = QtWidgets.QVBoxLayout(self)
@@ -116,10 +116,9 @@ class FailureDialog(QtWidgets.QDialog):
 
     def open_section(self):
         from .section_dialog import SectionDialog
-        import shiboken2
         if not self.check() or not self.evidence or not self.selected():
             return
-        if self.section_window and shiboken2.isValid(self.section_window):
+        if self.section_window and shiboken.isValid(self.section_window):
             self.section_window.raise_()
             self.section_window.activateWindow()
             self.section_window.follow()
@@ -129,10 +128,9 @@ class FailureDialog(QtWidgets.QDialog):
 
     def open_gap(self):
         from .gap_dialog import GapDialog
-        import shiboken2
         if not self.check() or not self.check_gap.isEnabled():
             return
-        if self.gap_window and shiboken2.isValid(self.gap_window) and not self.gap_window.closing:
+        if self.gap_window and shiboken.isValid(self.gap_window) and not self.gap_window.closing:
             self.gap_window.raise_()
             self.gap_window.activateWindow()
             self.gap_window.follow()
@@ -147,12 +145,11 @@ class FailureDialog(QtWidgets.QDialog):
         return self.history.entries[self.choose.currentIndex()]
 
     def clear(self):
-        import shiboken2
         self.evidence = None
-        if self.section_window and shiboken2.isValid(self.section_window):
+        if self.section_window and shiboken.isValid(self.section_window):
             self.section_window.close()
         self.section_window = None
-        if self.gap_window and shiboken2.isValid(self.gap_window):
+        if self.gap_window and shiboken.isValid(self.gap_window):
             self.gap_window.close()
         self.gap_window = None
         if self.job:

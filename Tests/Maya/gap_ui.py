@@ -5,7 +5,7 @@ import re
 import subprocess
 
 from maya import cmds
-from PySide2 import QtCore
+from pyrrha_physics._qt import QtCore
 
 from failure_ui import scene_state, wait as wait_failure
 from pressure_solve import stamp

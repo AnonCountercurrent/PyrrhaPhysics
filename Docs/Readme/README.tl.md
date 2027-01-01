@@ -4,7 +4,7 @@
 
 Pinabibilis ng GPU ang mga simulasyon ng pisika sa open-source na framework na ito para sa makatotohanang animation ng tela at offline na produksiyon.
 
-Sa Maya 2022, kumukuha ang diagnostic tool ng mga sample ng animation, nagpapatakbo ng hiwalay na worker at sinusuri ang resulta. Para sa playback, ginagamit nito ang mga path ng cache na nakabatay sa folder ng proyekto. Naglalapat ang worker ng tiyak na offset sa mga posisyon para masuri kung tama ang resulta. Parehong gumagana ang dalawang karaniwang build nang walang CUDA o library ng pisika.
+Sa Maya 2022 at 2025, kumukuha ang diagnostic tool ng mga sample ng animation, nagpapatakbo ng hiwalay na worker at sinusuri ang resulta. Para sa playback, ginagamit nito ang mga path ng cache na nakabatay sa folder ng proyekto. Naglalapat ang worker ng tiyak na offset sa mga posisyon para masuri kung tama ang resulta. Parehong gumagana ang dalawang karaniwang build nang walang CUDA o library ng pisika.
 
 ## Suriin at ayusin ang isang eksena
 
@@ -15,7 +15,7 @@ Sa Maya 2022, kumukuha ang diagnostic tool ng mga sample ng animation, nagpapata
 
 ## Pagbuo sa Windows x64
 
-Gamitin ang CMake 3.21 o mas bago at ang mga tool ng Visual Studio para sa C++ sa desktop. Patakbuhin sa PowerShell ang mga command na ito mula sa root ng repository.
+Gamitin ang CMake 3.21 (Maya 2022) / 3.27.3 (Maya 2025) o mas bago at ang mga tool ng Visual Studio para sa C++ sa desktop. Patakbuhin sa PowerShell ang mga command na ito mula sa root ng repository.
 
 ### 1. Hiwalay na worker (Visual Studio 2022)
 
@@ -27,20 +27,42 @@ cmake --install build/worker --config Release
 .\build\stage\PyrrhaPhysics\worker\PyrrhaWorker.exe --version
 ```
 
-### 2. Maya module (Visual Studio 2019, v142)
+### 2. Maya module
 
-Gamitin ang Maya 2022 kasama ang mga header at import library ng SDK nito. Kung wala sa karaniwang lokasyon ang Maya, itakda ang `MAYA_LOCATION` sa kasalukuyang shell.
+Gamitin ang Maya 2022 o 2025 kasama ang mga header at import library ng SDK nito. Kung wala sa karaniwang lokasyon ang Maya, itakda ang `MAYA_LOCATION_2022` o `MAYA_LOCATION_2025` sa kasalukuyang shell.
+
+| Maya | Python | Qt | Visual Studio | `MAYA_MODULE_PATH` |
+| --- | --- | --- | --- | --- |
+| 2022 | 3.7 | Qt 5 / PySide2 | 2019 (v142) | `build/stage/2022` |
+| 2025 | 3.11 | Qt 6 / PySide6 | 2022 (v143) | `build/stage/2025` |
+
+Isang beses lang i-build ang worker. Patakbuhin ang kaukulang pangkat ng mga utos para sa bawat bersiyon ng Maya na ginagamit mo. I-install ang bawat `.mll` sa sarili nitong folder ng module.
+
+**Maya 2022**
 
 ```powershell
 cmake --preset maya2022
 cmake --build --preset maya2022
+cmake --install build/worker --config Release --prefix build/stage/2022
 cmake --install build/maya2022 --config Release
 ctest --preset maya2022 --output-on-failure
 ```
 
-Ginagamit ng paunang pagsubok ng Maya ang `mayapy` para i-load, i-unload at muling i-load ang inihandang plug-in. Inihahambing din nito ang bersiyon sa naka-install na worker. Para subukan sa dati nang proyekto ng Maya, isama ang `-DPYRRHA_TEST_PROJECT="<project root>"` sa pagsasaayos ng `maya2022`. Kailangang nasa folder ang `workspace.mel`.
+**Maya 2025**
 
-Para subukan ang module, idagdag ang `build/stage` sa `MAYA_MODULE_PATH` para sa kasalukuyang session bago buksan ang Maya. Patakbuhin ang sumusunod sa Python Script Editor ng Maya.
+```powershell
+cmake --preset maya2025
+cmake --build --preset maya2025
+cmake --install build/worker --config Release --prefix build/stage/2025
+cmake --install build/maya2025 --config Release
+ctest --preset maya2025 --output-on-failure
+```
+
+Pagkatapos baguhin ang mga script ng Python, patakbuhin ang `./Tools/Install-MayaScripts.ps1` para i-update ang dalawang module. Idagdag ang `-MayaVersion 2025` para sa Maya 2025 lang.
+
+Ginagamit ng paunang pagsubok ng Maya ang `mayapy` para i-load, i-unload at muling i-load ang inihandang plug-in. Inihahambing din nito ang bersiyon sa naka-install na worker. Para subukan sa dati nang proyekto ng Maya, isama ang `-DPYRRHA_TEST_PROJECT="<project root>"` sa pagsasaayos ng `maya2022` o `maya2025`. Kailangang nasa folder ang `workspace.mel`.
+
+Para subukan ang module, idagdag ang `build/stage/2022` o `build/stage/2025` sa `MAYA_MODULE_PATH` para sa kasalukuyang session bago buksan ang Maya. Patakbuhin ang sumusunod sa Python Script Editor ng Maya.
 
 ```python
 import pyrrha_physics
@@ -51,7 +73,7 @@ print(pyrrha_physics.worker_path())
 
 Kapag naka-load ang `PyrrhaMaya` sa interactive na session ng Maya, magagamit ng ibang tool ang `maya.cmds.pyrrha_physics_tools()` sa Python o `pyrrha_physics_tools;` sa MEL para buksan o dalhin sa harap ang Physics Manager. Walang argument ang command na ito.
 
-Puwede ring gamitin ang `./Tools/Open-Maya2022.ps1 -Project "<project root>"`. Nagbubukas ito ng hiwalay na session ng Maya kasama ang inihandang module at Manager. Idagdag ang `-Scene "scenes/example.mb"` para sa isang pinagkakatiwalaang eksena sa proyektong iyon. Gamitin ang `-Textured -Camera PortraitCam` para buksan ang naka-save na tanaw kung nasa eksena ang transform ng camera na iyon. Magtakda ng wika para sa session na ito gamit ang [code ng wika ng panel](../../Docs/Localization.md), halimbawa ay `-Language zh-TW`. Gamitin ang `-Frame 60` para suriin ang isang buong frame sa saklaw ng playback. Kung may mga ilaw sa eksena, idagdag ang `-SceneLights` para magamit ang mga ito sa viewport. Para sa madilim na tela, subukan ang `-ViewTransform "Un-tone-mapped (sRGB)" -Exposure 1.35` sa karaniwang pagsasaayos ng kulay ng Maya 2022. Sa viewport lang may epekto ang mga opsiyong ito. Gamitin ang `-Check` para tiyakin sa hiwalay na proseso na gumagana ang paglo-load at lumabas pagkatapos.
+Puwede ring gamitin ang `./Tools/Open-Maya2022.ps1 -Project "<project root>"` o `./Tools/Open-Maya2025.ps1 -Project "<project root>"`. Nagbubukas ito ng hiwalay na session ng Maya kasama ang inihandang module at Manager. Idagdag ang `-Scene "scenes/example.mb"` para sa isang pinagkakatiwalaang eksena sa proyektong iyon. Gamitin ang `-Textured -Camera PortraitCam` para buksan ang naka-save na tanaw kung nasa eksena ang transform ng camera na iyon. Magtakda ng wika para sa session na ito gamit ang [code ng wika ng panel](../../Docs/Localization.md), halimbawa ay `-Language zh-TW`. Gamitin ang `-Frame 60` para suriin ang isang buong frame sa saklaw ng playback. Kung may mga ilaw sa eksena, idagdag ang `-SceneLights` para magamit ang mga ito sa viewport. Para sa madilim na tela, subukan ang `-ViewTransform "Un-tone-mapped (sRGB)" -Exposure 1.35` sa karaniwang pagsasaayos ng kulay ng Maya 2022. Sa viewport lang may epekto ang mga opsiyong ito. Gamitin ang `-Check` para tiyakin sa hiwalay na proseso na gumagana ang paglo-load at lumabas pagkatapos.
 
 Kapag ni-load ang plug-in, may madadagdag na button na **Pyrrha** sa shelf na **Custom** ng Maya. I-click ang pulang logo para buksan o dalhin sa harap ang parehong panel na binubuksan ng **Pyrrha > Physics Manager**. Mananatiling napili ang aktibong shelf. Kung inalis mo ang Custom na shelf, gamitin ang menu.
 
@@ -83,7 +105,7 @@ I-load ang lokal na module ayon sa mga tagubilin sa itaas. Sa proyektong pataas 
 2. Patakbuhin ang diagnostic tool. Kumukuha ang Maya ng mga sample nang paunti-unti at ibinabalik ang orihinal na oras at seleksiyon. Nagdaragdag ang hiwalay na worker ng 1 cm sa Y axis ng world space para sa bawat frame na lumipas mula sa simula. Hindi nito binabago ang pinagmulang mesh.
 3. Sa **Cache**, ikabit ang gusto mong bersiyon ng cache. Magpalipat-lipat sa input at cache o i-undo ang pagkakabit. Hindi nagpapatakbo ng worker ang paggalaw ng time slider. Kapag inihambing mo ang mga input, kukuha ulit ng mga sample para suriin ang hash nang hindi gumagawa ng bagong gawain.
 
-Kung dalawa ang damit sa iisang solver, [suriin ang panimulang pagitan ng dalawa at patakbuhin ang pinagsamang simulasyon](../../Docs/Layers.md#maya-2022) sa CUDA mode ng **Simulasyon**. Ikabit ang magkaparis na resulta sa **Cache** para makita ang magkabilang panig ng pinakamalapit na pagdikit.
+Kung dalawa ang damit sa iisang solver, [suriin ang panimulang pagitan ng dalawa at patakbuhin ang pinagsamang simulasyon](../../Docs/Layers.md#maya) sa CUDA mode ng **Simulasyon**. Ikabit ang magkaparis na resulta sa **Cache** para makita ang magkabilang panig ng pinakamalapit na pagdikit.
 
 Para makita ang tela sa pagitan ng mga frame, i-on ang **Itala bawat substep** bago magsimula ng CUDA simulasyon na may dalawa o higit pang substep bawat frame. Suriin ang tinatayang laki ng data at ikabit ang bagong resultang **Playback ng substep ×N**. Ipinaliliwanag sa [Playback at imbakan](../../Docs/SubstepPlayback.md) ang gawain para sa isa at dalawang damit. Naka-off sa simula ang opsiyon.
 
@@ -203,13 +225,13 @@ Pumili ng hiwalay na polygon mesh at i-bind sa tela gamit ang `cmds.pyrBindWrap(
 
 ## I-export ang mga serye ng pagbabago ng hugis
 
-Gamitin ang **Pyrrha > Export Deformation…** o ang pahinang **Output** sa Physics Manager. I-export ang hugis ng telang may nakakabit na cache o ang display shape nito kasama ang hindi nagbabagong mga index ng polygon at UV, triangulation sa bawat sample, mga transform at opsiyonal na bind input. Nasa [gabay sa sequence](../../Docs/Sequence.md) ang mga command ng Maya, tuntunin ng pagsusuri, ayos ng binary data at hiwalay na Python reader. Tinatalakay sa [gabay sa Alembic](../../Docs/Alembic.md) ang conversion at hiwalay na pagbasa muli gamit ang Python interpreter na kasama ng Maya 2022. Gamitin ang `Tools/Preview-Alembic.ps1` para suriin ang isang na-verify na output o paghambingin nang magkatabi ang dalawa nang hindi nilo-load ang module ng Pyrrha para sa Maya.
+Gamitin ang **Pyrrha > Export Deformation…** o ang pahinang **Output** sa Physics Manager. I-export ang hugis ng telang may nakakabit na cache o ang display shape nito kasama ang hindi nagbabagong mga index ng polygon at UV, triangulation sa bawat sample, mga transform at opsiyonal na bind input. Nasa [gabay sa sequence](../../Docs/Sequence.md) ang mga command ng Maya, tuntunin ng pagsusuri, ayos ng binary data at hiwalay na Python reader. Tinatalakay sa [gabay sa Alembic](../../Docs/Alembic.md) ang conversion at hiwalay na pagbasa muli gamit ang Python interpreter na kasama ng Maya 2022 o 2025. Gamitin ang `Tools/Preview-Alembic.ps1 -MayaVersion 2022` o `Tools/Preview-Alembic.ps1 -MayaVersion 2025` para suriin ang isang na-verify na output o paghambingin nang magkatabi ang dalawa nang hindi nilo-load ang module ng Pyrrha para sa Maya.
 
 ## Pagsubok sa pag-angat ng laylayan
 
-Kapag naka-install na ang native worker, itakda ang `MAYA_MODULE_PATH` sa folder ng inihandang module at ang `PYRRHA_TEST_PROJECT` sa isang pansamantalang proyekto. Patakbuhin ang `Tests/Maya/hem_demo.py` sa mayapy ng Maya 2022. Awtomatikong bumubuo ang script ng jersey na may skinning, katawan at animated na proxy ng palad. Sa karaniwang setting, bawat pagpapatakbo ay gumagawa ng apat na binary na eksena sa `scenes/HemLift_<id>` at katumbas na folder sa `data` na may listahan ng gawain at mga sukat. Ginagamit sa karaniwang pagsubok ang 30 fps, anim na substep bawat frame at 4000 na ratio ng lakas sa paggalaw ng katawan. Para sa eksenang ito ang mga setting na iyon.
+Kapag naka-install na ang native worker, itakda ang `MAYA_MODULE_PATH` sa folder ng inihandang module at ang `PYRRHA_TEST_PROJECT` sa isang pansamantalang proyekto. Patakbuhin ang `Tests/Maya/hem_demo.py` sa mayapy ng Maya 2022 o 2025. Awtomatikong bumubuo ang script ng jersey na may skinning, katawan at animated na proxy ng palad. Sa karaniwang setting, bawat pagpapatakbo ay gumagawa ng apat na binary na eksena sa `scenes/HemLift_<id>` at katumbas na folder sa `data` na may listahan ng gawain at mga sukat. Ginagamit sa karaniwang pagsubok ang 30 fps, anim na substep bawat frame at 4000 na ratio ng lakas sa paggalaw ng katawan. Para sa eksenang ito ang mga setting na iyon.
 
-Sa frame 87, ihambing ang eksena ng pag-angat sa eksenang ipinagpaliban ang pagbitaw. Sa ikatlong bersiyon, saklaw lang ng brush ang binago. Sinusuri ng script ang magkaparehong target sa lahat ng substep, galaw matapos bumitaw, pagsubaybay sa contact, checksum ng mga frame at playback sa mga muling binuksang eksena. Patakbuhin ang `Tests/Maya/run_gui.ps1 -Project "<project root>" -Suite Hem -Demo HemLift_<id>` para sa katumbas na mga larawan ng viewport. Gamitin ang parehong command kasama ang `-Suite ContactView` sa demo na may apat na eksena para subukan ang display, paghihiwalay ng error at paglilinis pagkatapos.
+Sa frame 87, ihambing ang eksena ng pag-angat sa eksenang ipinagpaliban ang pagbitaw. Sa ikatlong bersiyon, saklaw lang ng brush ang binago. Sinusuri ng script ang magkaparehong target sa lahat ng substep, galaw matapos bumitaw, pagsubaybay sa contact, checksum ng mga frame at playback sa mga muling binuksang eksena. Patakbuhin ang `Tests/Maya/run_gui.ps1 -Project "<project root>" -MayaVersion 2022 -Suite Hem -Demo HemLift_<id>` o `Tests/Maya/run_gui.ps1 -Project "<project root>" -MayaVersion 2025 -Suite Hem -Demo HemLift_<id>` para sa katumbas na mga larawan ng viewport. Gamitin ang parehong command kasama ang `-Suite ContactView` sa demo na may apat na eksena para subukan ang display, paghihiwalay ng error at paglilinis pagkatapos.
 
 Para sa mas siksik na mesh, idagdag ang `--segments 4 --pair` sa pagtawag sa mayapy. Hinahati ang bawat gilid ng rest shape sa apat na bahagi, kaya may 12462 vertex sa karaniwang profile. Pinapatakbo ang malayang bersiyon at ang bersiyong may pag-angat. Gamitin ang `--method mas` para piliin ang MAS sa lahat ng bersiyon ng bagong demo. Nananatili ang ID ng mga orihinal na vertex ng damit. Naikukumpara ang mga input dahil sinusubaybayan ang pinagmulan ng mga tatsulok, ini-interpolate ang mga timbang ng skin at kuwelyo at may sariling mga index ang UVs. Sinusukat ang epekto ng brush sa bawat bagong ibabaw pagkahupa ng galaw. Suriin ang sakop bago ihambing ang galaw. Kung may nvidia-smi, kasama sa ulat ng oras ang mga sample ng paggamit ng memory **sa buong device**.
 
@@ -220,8 +242,8 @@ Patakbuhin ang `python Tests/Maya/hem_resolution.py <project> <baseId> <denseId>
 - Gumagamit ang mga pagsubok sa interface ng worker ng hiwalay na Python 3.7+ interpreter at ng karaniwang library nito. Hindi ito kailangan sa build na may `-DBUILD_TESTING=OFF`.
 - Sinusukat ng opsiyonal na programang `ClearanceProbe <job directory> <new.csv> [stride]` ang distansiya ng contact sa mga naka-save na buong frame kung may data para sa dalawang ibabaw. Isa-isang sinusuri ang ibinalik na mga pares ng ID ng tatsulok.
 - Gumagawa ng pansamantalang mga subproject ang mga pagsubok ng Maya. Saklaw ng CTest ang scene graph, pagkuha ng sample, pagtugon sa mga error, asynchronous na pagpapatakbo at direktang pagbasa sa anumang frame.
-- Para sa opsiyonal na pagsubok ng GUI, magbukas ng bagong proseso ng PowerShell at patakbuhin ang `./Tests/Maya/run_gui.ps1 -Project "<test project>" -Scale 1`. Magbubukas at magsasara ito ng sariling session ng Maya. Ulitin gamit ang `-Scale 1.5` para suriin ang pinalaking display. Gamitin ang `-Suite Languages` para subukan ang lahat ng wika ng panel, makikitid na layout at naka-save na kagustuhan. Gamitin ang `-Physics -Suite Environment` para subukan ang grabidad, mga kontrol ng contact at paghahambing sa naitalang setting. Idagdag ang `-Physics` sa buong hanay para isama ang CUDA at playback ng contact. Idagdag ang `-Suite Paint` para sa tunay na input ng Viewport 2.0, overlay at pagsusuri ng malalaking mesh. Nananatili sa pansubok na proyekto ang mga log at larawan.
-- Patakbuhin ang `Tests/Maya/benchmark.py` sa mayapy ng Maya 2022 na nasa `MAYA_MODULE_PATH` ang inihandang module. May opsiyonal na argumento para sa pangalan ng bagong JSON file ng ulat. Sinusukat nito ang tagal ng pagsusuri sa 100000 punto, kasama ang I/O ng host.
+- Para sa opsiyonal na pagsubok ng GUI, magbukas ng bagong proseso ng PowerShell at patakbuhin ang `./Tests/Maya/run_gui.ps1 -Project "<test project>" -MayaVersion 2022 -Scale 1` o `./Tests/Maya/run_gui.ps1 -Project "<test project>" -MayaVersion 2025 -Scale 1`. Magbubukas at magsasara ito ng sariling session ng Maya. Ulitin gamit ang `-Scale 1.5` para suriin ang pinalaking display. Gamitin ang `-Suite Languages` para subukan ang lahat ng wika ng panel, makikitid na layout at naka-save na kagustuhan. Gamitin ang `-Physics -Suite Environment` para subukan ang grabidad, mga kontrol ng contact at paghahambing sa naitalang setting. Idagdag ang `-Physics` sa buong hanay para isama ang CUDA at playback ng contact. Idagdag ang `-Suite Paint` para sa tunay na input ng Viewport 2.0, overlay at pagsusuri ng malalaking mesh. Nananatili sa pansubok na proyekto ang mga log at larawan.
+- Patakbuhin ang `Tests/Maya/benchmark.py` sa mayapy ng Maya 2022 o 2025 na nasa `MAYA_MODULE_PATH` ang inihandang module. May opsiyonal na argumento para sa pangalan ng bagong JSON file ng ulat. Sinusukat nito ang tagal ng pagsusuri sa 100000 punto, kasama ang I/O ng host.
 
 ## Pagkakaayos ng source code
 

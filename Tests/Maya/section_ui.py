@@ -1,6 +1,6 @@
 """Maya input events, review lifetime and raster checks for failure sections."""
 from maya import cmds
-from PySide2 import QtCore, QtGui, QtWidgets
+from pyrrha_physics._qt import QtCore, QtGui, QtWidgets
 
 Qt = QtCore.Qt
 Point = QtCore.QPoint

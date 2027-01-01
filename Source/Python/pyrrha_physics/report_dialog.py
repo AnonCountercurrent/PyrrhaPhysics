@@ -1,7 +1,7 @@
 """Explicit per-version review. Reading a report never mounts or recomputes it."""
 import csv
 from maya import cmds
-from PySide2 import QtCore, QtWidgets
+from ._qt import QtCore, QtWidgets, available_geometry
 
 from . import diagnostics, layer_result, layer_scene, scene
 from .locate import Targets
@@ -46,7 +46,7 @@ class Report(QtWidgets.QDialog):
         self.startup = "initialization" in doc.get("physics", {})
         self.setWindowTitle(tr("Pyrrha · {} · {} 解算指标").format(cloth,label))
         self.setAttribute(QtCore.Qt.WA_DeleteOnClose)
-        available = QtWidgets.QApplication.desktop().availableGeometry(parent)
+        available = available_geometry(parent)
         font = self.fontMetrics()
         width = min(max(720,font.horizontalAdvance("模")*54),int(.94*available.width()))
         self.resize(width,min(font.height()*35,int(.88*available.height())))
@@ -202,7 +202,7 @@ class Report(QtWidgets.QDialog):
                 value = max(font.horizontalAdvance("  "+v.value+"  ") for v in self.values)
                 frame = max(font.horizontalAdvance("  "+diagnostics.short_number(v.frame)+"  ") for v in self.values)
                 padding = 2*self.table.indentation() + 6*font.height()
-                available = QtWidgets.QApplication.desktop().availableGeometry(self)
+                available = available_geometry(self)
                 width = min(label+value+frame+padding,int(.94*available.width()))
                 if width > self.width():
                     self.resize(width,self.height())

@@ -26,7 +26,7 @@ start frame without changing Maya's current time.
    Always verify the orientation and the displacement budget before
    enabling local correction. Turning checks off restores raw transport.
 
-## Maya 2022 Python
+## Maya Python 3
 
 Load the staged module and attach a result to the driver. Select the editable
 target transform or the exact target mesh, without components.
@@ -202,7 +202,8 @@ transfer result-side settings or edits onto the original shape.
 
 ## Reproduce the tests
 
-Use `ctest --preset maya2022 -R maya.wrap --output-on-failure` for the
+Use `ctest --preset maya2022 -R maya.wrap --output-on-failure` or
+`ctest --preset maya2025 -R maya.wrap --output-on-failure` for the
 three-frame test. It covers two material assignments, an animated polygon
 target, different transforms, undo and redo, damaged data, changing caches,
 region and material maps, and both Maya file formats. The `WrapPaint`

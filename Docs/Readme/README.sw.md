@@ -4,7 +4,7 @@
 
 PyrrhaPhysics ni mfumo huria wa uigaji wa fizikia unaotumia GPU kuharakisha ukokotoaji wa mwendo wa vitambaa kwa usahihi wa hali ya juu katika utayarishaji wa filamu nje ya muda halisi.
 
-Uchunguzi wa Maya 2022 huchukua sampuli za uhuishaji, huendesha mchakato unaojitegemea, hukagua matokeo na kucheza akiba kwa kutumia njia zinazohusiana na folda ya mradi. Ili kuthibitisha matokeo, huongeza uhamisho unaojulikana kwenye nafasi za vipeo. Miundo yote miwili ya kawaida hufanya kazi bila CUDA au maktaba ya fizikia.
+Uchunguzi wa Maya 2022 na 2025 huchukua sampuli za uhuishaji, huendesha mchakato unaojitegemea, hukagua matokeo na kucheza akiba kwa kutumia njia zinazohusiana na folda ya mradi. Ili kuthibitisha matokeo, huongeza uhamisho unaojulikana kwenye nafasi za vipeo. Miundo yote miwili ya kawaida hufanya kazi bila CUDA au maktaba ya fizikia.
 
 ## Kagua na uboreshe sehemu ya filamu
 
@@ -15,7 +15,7 @@ Uchunguzi wa Maya 2022 huchukua sampuli za uhuishaji, huendesha mchakato unaojit
 
 ## Unda programu kwenye Windows x64
 
-Tumia CMake 3.21 au toleo jipya zaidi pamoja na zana za Visual Studio za C++ za kompyuta za mezani. Endesha amri hizi katika PowerShell ukiwa kwenye mzizi wa hazina ya msimbo.
+Tumia CMake 3.21 (Maya 2022) / 3.27.3 (Maya 2025) au toleo jipya zaidi pamoja na zana za Visual Studio za C++ za kompyuta za mezani. Endesha amri hizi katika PowerShell ukiwa kwenye mzizi wa hazina ya msimbo.
 
 ### 1. Mchakato unaojitegemea (Visual Studio 2022)
 
@@ -27,20 +27,42 @@ cmake --install build/worker --config Release
 .\build\stage\PyrrhaPhysics\worker\PyrrhaWorker.exe --version
 ```
 
-### 2. Moduli ya Maya (Visual Studio 2019, v142)
+### 2. Moduli ya Maya
 
-Tumia Maya 2022 pamoja na faili za vichwa vya SDK na maktaba zake za kuingiza. Ikiwa Maya imesakinishwa sehemu tofauti na ile ya kawaida, weka `MAYA_LOCATION` katika ganda la amri la sasa.
+Tumia Maya 2022 au 2025 pamoja na faili za vichwa vya SDK na maktaba zake za kuingiza. Ikiwa Maya imesakinishwa sehemu tofauti na ile ya kawaida, weka `MAYA_LOCATION_2022` au `MAYA_LOCATION_2025` katika ganda la amri la sasa.
+
+| Maya | Python | Qt | Visual Studio | `MAYA_MODULE_PATH` |
+| --- | --- | --- | --- | --- |
+| 2022 | 3.7 | Qt 5 / PySide2 | 2019 (v142) | `build/stage/2022` |
+| 2025 | 3.11 | Qt 6 / PySide6 | 2022 (v143) | `build/stage/2025` |
+
+Unda programu ya uchakataji mara moja. Endesha kundi la amri linalolingana na kila toleo la Maya unalotumia. Sakinisha kila faili ya `.mll` kwenye saraka ya moduli yake.
+
+**Maya 2022**
 
 ```powershell
 cmake --preset maya2022
 cmake --build --preset maya2022
+cmake --install build/worker --config Release --prefix build/stage/2022
 cmake --install build/maya2022 --config Release
 ctest --preset maya2022 --output-on-failure
 ```
 
-Jaribio la awali la Maya hutumia `mayapy` kupakia, kuondoa na kupakia tena programu-jalizi iliyoandaliwa. Hulinganisha toleo lake na lile la mchakataji aliyesakinishwa. Ili ujaribu mradi wa Maya uliopo, toa `-DPYRRHA_TEST_PROJECT="<project root>"` unaposanidi `maya2022`. Folda hiyo lazima iwe na `workspace.mel`.
+**Maya 2025**
 
-Ili kujaribu moduli, ongeza `build/stage` kwenye `MAYA_MODULE_PATH` kwa kipindi hiki kabla ya kuanzisha Maya. Endesha amri hizi kwenye Python Script Editor ya Maya.
+```powershell
+cmake --preset maya2025
+cmake --build --preset maya2025
+cmake --install build/worker --config Release --prefix build/stage/2025
+cmake --install build/maya2025 --config Release
+ctest --preset maya2025 --output-on-failure
+```
+
+Baada ya kuhariri hati za Python, endesha `./Tools/Install-MayaScripts.ps1` ili kusasisha moduli zote mbili. Ongeza `-MayaVersion 2025` ili kusasisha Maya 2025 pekee.
+
+Jaribio la awali la Maya hutumia `mayapy` kupakia, kuondoa na kupakia tena programu-jalizi iliyoandaliwa. Hulinganisha toleo lake na lile la mchakataji aliyesakinishwa. Ili ujaribu mradi wa Maya uliopo, toa `-DPYRRHA_TEST_PROJECT="<project root>"` unaposanidi `maya2022` au `maya2025`. Folda hiyo lazima iwe na `workspace.mel`.
+
+Ili kujaribu moduli, ongeza `build/stage/2022` au `build/stage/2025` kwenye `MAYA_MODULE_PATH` kwa kipindi hiki kabla ya kuanzisha Maya. Endesha amri hizi kwenye Python Script Editor ya Maya.
 
 ```python
 import pyrrha_physics
@@ -51,7 +73,7 @@ print(pyrrha_physics.worker_path())
 
 Baada ya kupakia `PyrrhaMaya` katika kipindi cha Maya, zana nyingine zinaweza kufungua Physics Manager au kuileta mbele kwa kutumia `maya.cmds.pyrrha_physics_tools()` katika Python au `pyrrha_physics_tools;` katika MEL. Amri hii haihitaji hoja zozote.
 
-Pia unaweza kutumia `./Tools/Open-Maya2022.ps1 -Project "<project root>"`. Hufungua kipindi tofauti cha Maya pamoja na moduli iliyoandaliwa na kidhibiti. Ongeza `-Scene "scenes/example.mb"` ikiwa unafungua mandhari unayoamini ndani ya mradi huo. Tumia `-Textured -Camera PortraitCam` kurudisha mwonekano uliohifadhiwa ikiwa mandhari ina nodi ya mabadiliko ya kamera hiyo. Chagua [msimbo wa lugha ya paneli](../../Docs/Localization.md), kwa mfano `-Language zh-TW`, kuweka lugha ya kipindi hiki. Tumia `-Frame 60` kukagua fremu yenye namba kamili ndani ya muda wa uchezaji. Ikiwa mandhari ina taa, ongeza `-SceneLights` kuzitumia kwenye dirisha la mwonekano. Kwa kitambaa cheusi, jaribu `-ViewTransform "Un-tone-mapped (sRGB)" -Exposure 1.35` katika mipangilio ya kawaida ya rangi ya Maya 2022. Chaguo hizi huathiri dirisha la mwonekano pekee. Tumia `-Check` kuthibitisha upakiaji katika mchakato tofauti wa majaribio kisha utoke.
+Pia unaweza kutumia `./Tools/Open-Maya2022.ps1 -Project "<project root>"` au `./Tools/Open-Maya2025.ps1 -Project "<project root>"`. Hufungua kipindi tofauti cha Maya pamoja na moduli iliyoandaliwa na kidhibiti. Ongeza `-Scene "scenes/example.mb"` ikiwa unafungua mandhari unayoamini ndani ya mradi huo. Tumia `-Textured -Camera PortraitCam` kurudisha mwonekano uliohifadhiwa ikiwa mandhari ina nodi ya mabadiliko ya kamera hiyo. Chagua [msimbo wa lugha ya paneli](../../Docs/Localization.md), kwa mfano `-Language zh-TW`, kuweka lugha ya kipindi hiki. Tumia `-Frame 60` kukagua fremu yenye namba kamili ndani ya muda wa uchezaji. Ikiwa mandhari ina taa, ongeza `-SceneLights` kuzitumia kwenye dirisha la mwonekano. Kwa kitambaa cheusi, jaribu `-ViewTransform "Un-tone-mapped (sRGB)" -Exposure 1.35` katika mipangilio ya kawaida ya rangi ya Maya 2022. Chaguo hizi huathiri dirisha la mwonekano pekee. Tumia `-Check` kuthibitisha upakiaji katika mchakato tofauti wa majaribio kisha utoke.
 
 Unapopakia programu-jalizi, kitufe cha **Pyrrha** huongezwa kwenye rafu ya **Custom** ya Maya. Bofya nembo nyekundu ili kufungua au kuleta mbele kidirisha kilekile kinachofunguliwa na **Pyrrha > Physics Manager**. Rafu uliyokuwa ukitumia itabaki imechaguliwa. Ikiwa umeondoa rafu ya Custom, tumia menyu.
 
@@ -83,7 +105,7 @@ Pakia moduli ya ndani kama ilivyoelezwa hapo juu. Katika mradi wenye mhimili Y u
 2. Endesha uchunguzi. Maya huchukua sampuli za fremu kwa hatua fupi na kurudisha muda na uteuzi wa awali. Mchakataji huru huongeza 1 cm kwenye mhimili Y wa ulimwengu kwa kila fremu iliyopita tangu mwanzo. Haubadili wavu asili.
 3. Kwenye **Akiba**, unganisha toleo unalotaka mwenyewe. Badili kati ya ingizo na akiba au tendua muunganisho. Kusogeza kitelezi cha muda hakuanzishi mchakataji. Linganisha maingizo ili uchukue sampuli tena na kukokotoa hashi bila kuunda kazi.
 
-Kwa mavazi mawili kwenye kitatuzi kimoja, [kagua nafasi ya mwanzo kati yao na uendeshe uigaji wa pamoja](../../Docs/Layers.md#maya-2022) katika hali ya CUDA ya **Uigaji**. Unganisha matokeo ya pamoja kwenye **Akiba** ili ukague pande zote mbili za mgusano wa karibu zaidi.
+Kwa mavazi mawili kwenye kitatuzi kimoja, [kagua nafasi ya mwanzo kati yao na uendeshe uigaji wa pamoja](../../Docs/Layers.md#maya) katika hali ya CUDA ya **Uigaji**. Unganisha matokeo ya pamoja kwenye **Akiba** ili ukague pande zote mbili za mgusano wa karibu zaidi.
 
 Ili kukagua kitambaa kati ya fremu, washa **Rekodi hatua ndogo** kabla ya uigaji wa CUDA wenye angalau hatua ndogo mbili kwa kila fremu. Kagua makadirio ya nafasi inayohitajika, kisha unganisha matokeo mapya ya **Cheza hatua ndogo ×N**. [Uchezaji na hifadhi](../../Docs/SubstepPlayback.md) inaeleza kazi za vazi moja na za mavazi mawili. Chaguo hili limezimwa mwanzoni.
 
@@ -203,13 +225,13 @@ Chagua wavu huru wa poligoni na uufunge kwenye kitambaa kwa `cmds.pyrBindWrap(cl
 
 ## Kuhamisha mfululizo wa maumbo
 
-Tumia **Pyrrha > Export Deformation…** au ukurasa wa **Matokeo** katika Physics Manager. Hamisha umbo la kitambaa au la mwonekano lililounganishwa pamoja na fahirisi zisizobadilika za poligoni na UV, mgawanyo wa pembetatu kwa kila sampuli, mabadiliko ya nafasi na, ukipenda, ingizo la kufunga. Tazama [mwongozo wa mfululizo](../../Docs/Sequence.md) kwa amri za Maya, kanuni za ukaguzi, mpangilio wa data jozi na kisomaji huru cha Python. [mwongozo wa Alembic](../../Docs/Alembic.md) hueleza ubadilishaji na usomaji upya wa kujitegemea kwa kutumia kifasiri cha Python kinachoambatana na Maya 2022. Tumia `Tools/Preview-Alembic.ps1` kukagua tokeo moja lililothibitishwa au matokeo mawili bega kwa bega bila kupakia moduli ya Pyrrha ya Maya.
+Tumia **Pyrrha > Export Deformation…** au ukurasa wa **Matokeo** katika Physics Manager. Hamisha umbo la kitambaa au la mwonekano lililounganishwa pamoja na fahirisi zisizobadilika za poligoni na UV, mgawanyo wa pembetatu kwa kila sampuli, mabadiliko ya nafasi na, ukipenda, ingizo la kufunga. Tazama [mwongozo wa mfululizo](../../Docs/Sequence.md) kwa amri za Maya, kanuni za ukaguzi, mpangilio wa data jozi na kisomaji huru cha Python. [mwongozo wa Alembic](../../Docs/Alembic.md) hueleza ubadilishaji na usomaji upya wa kujitegemea kwa kutumia kifasiri cha Python kinachoambatana na Maya 2022 au 2025. Tumia `Tools/Preview-Alembic.ps1 -MayaVersion 2022` au `Tools/Preview-Alembic.ps1 -MayaVersion 2025` kukagua tokeo moja lililothibitishwa au matokeo mawili bega kwa bega bila kupakia moduli ya Pyrrha ya Maya.
 
 ## Jaribio la kuinua upindo wa vazi
 
-Baada ya kusakinisha mchakataji asilia, weka `MAYA_MODULE_PATH` kwenye folda ya moduli iliyoandaliwa na `PYRRHA_TEST_PROJECT` kwenye mradi unaoweza kufuta baada ya jaribio. Endesha `Tests/Maya/hem_demo.py` kwa mayapy ya Maya 2022. Hii huunda kwa msimbo jezi yenye skinning, kiwiliwili na kiwakilishi cha kiganja kilichohuishwa. Kwa kawaida kila jaribio huunda mandhari nne katika umbizo la jozi chini ya `scenes/HemLift_<id>` na folda inayolingana katika `data` yenye orodha ya kazi na vipimo. Jaribio la kawaida hutumia 30 fps, hatua ndogo sita kila fremu na uwiano wa nguvu ya kuendesha mwili wa 4000. Hii ni mipangilio maalumu kwa mandhari hii.
+Baada ya kusakinisha mchakataji asilia, weka `MAYA_MODULE_PATH` kwenye folda ya moduli iliyoandaliwa na `PYRRHA_TEST_PROJECT` kwenye mradi unaoweza kufuta baada ya jaribio. Endesha `Tests/Maya/hem_demo.py` kwa mayapy ya Maya 2022 au 2025. Hii huunda kwa msimbo jezi yenye skinning, kiwiliwili na kiwakilishi cha kiganja kilichohuishwa. Kwa kawaida kila jaribio huunda mandhari nne katika umbizo la jozi chini ya `scenes/HemLift_<id>` na folda inayolingana katika `data` yenye orodha ya kazi na vipimo. Jaribio la kawaida hutumia 30 fps, hatua ndogo sita kila fremu na uwiano wa nguvu ya kuendesha mwili wa 4000. Hii ni mipangilio maalumu kwa mandhari hii.
 
-Linganisha mandhari ya kuinua na ya kuchelewa kuachia kwenye fremu ya 87. Katika toleo la tatu, eneo linaloguswa na brashi pekee ndilo hubadilika. Hati hukagua malengo yanayofanana katika hatua ndogo zote, mwendo baada ya kuachia, ufuatiliaji wa mgusano, thamani za kuhakiki fremu na uchezaji katika mandhari zilizofunguliwa upya. Endesha `Tests/Maya/run_gui.ps1 -Project "<project root>" -Suite Hem -Demo HemLift_<id>` kupata picha za mwonekano zinazolingana. Tumia amri ileile pamoja na `-Suite ContactView` katika onyesho la mandhari nne kujaribu mwonekano, kutenga hitilafu na kusafisha baada ya jaribio.
+Linganisha mandhari ya kuinua na ya kuchelewa kuachia kwenye fremu ya 87. Katika toleo la tatu, eneo linaloguswa na brashi pekee ndilo hubadilika. Hati hukagua malengo yanayofanana katika hatua ndogo zote, mwendo baada ya kuachia, ufuatiliaji wa mgusano, thamani za kuhakiki fremu na uchezaji katika mandhari zilizofunguliwa upya. Endesha `Tests/Maya/run_gui.ps1 -Project "<project root>" -MayaVersion 2022 -Suite Hem -Demo HemLift_<id>` au `Tests/Maya/run_gui.ps1 -Project "<project root>" -MayaVersion 2025 -Suite Hem -Demo HemLift_<id>` kupata picha za mwonekano zinazolingana. Tumia amri ileile pamoja na `-Suite ContactView` katika onyesho la mandhari nne kujaribu mwonekano, kutenga hitilafu na kusafisha baada ya jaribio.
 
 Ili kutumia wavu wenye msongamano mkubwa zaidi, ongeza `--segments 4 --pair` katika amri ya mayapy. Kila ukingo wa umbo la awali hugawanywa katika sehemu nne, na kutoa vipeo 12462 kwa wasifu wa kawaida. Matoleo ya kuachia huru na kuinua huendeshwa. Tumia `--method mas` kuchagua MAS kwa matoleo yote ya onyesho jipya. Vipeo vya awali vya vazi huhifadhi namba zake. Chanzo cha kila pembetatu, uzito wa skinning na kola uliokadiriwa kati ya vipeo na UVs zenye fahirisi huru huwezesha kulinganisha maingizo. Athari ya brashi hupimwa kwenye kila uso mpya baada ya kitambaa kutulia. Kagua eneo husika kabla ya kulinganisha mwendo. Ikiwa nvidia-smi inapatikana, ripoti za muda zinajumuisha sampuli za matumizi ya kumbukumbu **kwa kifaa kizima**.
 
@@ -220,8 +242,8 @@ Endesha `python Tests/Maya/hem_resolution.py <project> <baseId> <denseId> <new.j
 - Majaribio ya masharti ya mawasiliano ya mchakataji hutumia kifasiri tofauti cha Python 3.7+ pamoja na maktaba yake ya kawaida. Ukijenga kwa `-DBUILD_TESTING=OFF`, kifasiri hicho hakihitajiki.
 - Programu ya hiari `ClearanceProbe <job directory> <new.csv> [stride]` hupima umbali wa mgusano katika fremu kamili zilizohifadhiwa ikiwa data za nyuso zote mbili zinapatikana. Hukagua kila jozi ya vitambulisho vya pembetatu iliyorejeshwa kivyake.
 - Majaribio ya Maya huunda miradi midogo ya muda. Majaribio ya CTest yanajumuisha muundo wa nodi za mandhari, uchukuaji wa sampuli, kushughulikia hitilafu, utekelezaji usiosubiri kazi nyingine na ufikiaji wa fremu yoyote moja kwa moja.
-- Kwa jaribio la hiari la kiolesura, fungua mchakato mpya wa PowerShell na uendeshe `./Tests/Maya/run_gui.ps1 -Project "<test project>" -Scale 1`. Hufungua na kufunga kipindi chake cha Maya. Rudia kwa `-Scale 1.5` kukagua mwonekano uliokuzwa. Tumia `-Suite Languages` kukagua lugha zote za paneli, mipangilio myembamba na mapendeleo yaliyohifadhiwa. Tumia `-Physics -Suite Environment` kujaribu uvutano, vidhibiti vya mgusano na ulinganisho dhidi ya mipangilio iliyorekodiwa. Ongeza `-Physics` kwenye kifurushi kamili cha majaribio kujumuisha CUDA na uchezaji wa mgusano. Ongeza `-Suite Paint` kujaribu ingizo halisi la Viewport 2.0, tabaka la maelezo na nyavu kubwa. Kumbukumbu na picha za majaribio hubaki katika mradi wa majaribio.
-- Weka moduli iliyoandaliwa katika `MAYA_MODULE_PATH`, kisha endesha `Tests/Maya/benchmark.py` kwa mayapy ya Maya 2022. Unaweza kutoa jina la faili jipya la JSON la ripoti kama hoja ya ziada. Jaribio hupima muda wa uchunguzi wa nukta 100000 pamoja na I/O ya programu mwenyeji.
+- Kwa jaribio la hiari la kiolesura, fungua mchakato mpya wa PowerShell na uendeshe `./Tests/Maya/run_gui.ps1 -Project "<test project>" -MayaVersion 2022 -Scale 1` au `./Tests/Maya/run_gui.ps1 -Project "<test project>" -MayaVersion 2025 -Scale 1`. Hufungua na kufunga kipindi chake cha Maya. Rudia kwa `-Scale 1.5` kukagua mwonekano uliokuzwa. Tumia `-Suite Languages` kukagua lugha zote za paneli, mipangilio myembamba na mapendeleo yaliyohifadhiwa. Tumia `-Physics -Suite Environment` kujaribu uvutano, vidhibiti vya mgusano na ulinganisho dhidi ya mipangilio iliyorekodiwa. Ongeza `-Physics` kwenye kifurushi kamili cha majaribio kujumuisha CUDA na uchezaji wa mgusano. Ongeza `-Suite Paint` kujaribu ingizo halisi la Viewport 2.0, tabaka la maelezo na nyavu kubwa. Kumbukumbu na picha za majaribio hubaki katika mradi wa majaribio.
+- Weka moduli iliyoandaliwa katika `MAYA_MODULE_PATH`, kisha endesha `Tests/Maya/benchmark.py` kwa mayapy ya Maya 2022 au 2025. Unaweza kutoa jina la faili jipya la JSON la ripoti kama hoja ya ziada. Jaribio hupima muda wa uchunguzi wa nukta 100000 pamoja na I/O ya programu mwenyeji.
 
 ## Mpangilio wa msimbo chanzo
 

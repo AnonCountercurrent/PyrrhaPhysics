@@ -1,7 +1,7 @@
 """Frame review for artists. All scene-changing navigation is explicit."""
 from maya import cmds
 from maya.api import OpenMaya as om
-from PySide2 import QtCore, QtWidgets
+from ._qt import QtCore, QtWidgets
 
 from . import display_scan as audit, wrap_scene
 from .appearance import role

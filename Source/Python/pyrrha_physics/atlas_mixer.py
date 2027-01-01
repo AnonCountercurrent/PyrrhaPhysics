@@ -1,5 +1,5 @@
 """Edit offline coefficient rows explicitly in the published layer and region order."""
-from PySide2 import QtCore, QtWidgets
+from ._qt import QtCore, QtWidgets
 
 from . import atlas
 from .i18n import left_to_right, tr
@@ -116,7 +116,7 @@ class Mixer(QtWidgets.QWidget):
         self.one = button("只用选中层", self.only_selected)
         self.grid = QtWidgets.QTableView()
         self.grid.setAlternatingRowColors(True)
-        self.grid.setSelectionMode(self.grid.SingleSelection)
+        self.grid.setSelectionMode(QtWidgets.QAbstractItemView.SingleSelection)
         self.grid.horizontalHeader().setMinimumSectionSize(92)
         self.grid.horizontalHeader().setSectionResizeMode(QtWidgets.QHeaderView.Stretch)
         self.grid.setMinimumHeight(90)

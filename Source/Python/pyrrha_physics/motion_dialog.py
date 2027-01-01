@@ -1,6 +1,6 @@
 """Settling report for the mounted output, with opt-in frame and vertex navigation."""
 from maya import cmds
-from PySide2 import QtCore, QtGui, QtWidgets
+from ._qt import QtCore, QtGui, QtWidgets, available_geometry
 
 from .i18n import tr
 from . import motion
@@ -155,7 +155,7 @@ class MotionDialog(QtWidgets.QDialog):
         self.timer.start(500)
         self.edited()
         metrics = self.fontMetrics()
-        size = QtWidgets.QApplication.desktop().availableGeometry(parent).size()
+        size = available_geometry(parent).size()
         self.resize(min(max(540,metrics.horizontalAdvance("模")*37),int(size.width()*.94)),
                     min(max(575,metrics.height()*37),int(size.height()*.91)))
 

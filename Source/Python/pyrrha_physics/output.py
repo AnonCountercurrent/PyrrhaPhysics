@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 
 from maya import cmds
-from PySide2 import QtCore,QtWidgets
+from ._qt import QtCore,QtWidgets
 
 from . import delivery,scene,wrap_scene
 from .appearance import role

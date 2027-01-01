@@ -38,7 +38,7 @@ Cancellation or failure during conversion keeps the complete sequence.
 The last-mile Alembic steps and portability limits are described in the
 [Alembic guide](Alembic.md).
 
-## Maya 2022 Python
+## Maya Python 3
 
 ```python
 from pyrrha_physics import sequence
@@ -144,7 +144,8 @@ matrix once. World-space positions already include the transform.
 
 ## Reproduce
 
-Run `ctest --preset maya2022 -R maya.sequence --output-on-failure`.
+Run `ctest --preset maya2022 -R maya.sequence --output-on-failure` or
+`ctest --preset maya2025 -R maya.sequence --output-on-failure`.
 For a full checked hem take, run `mayapy -B Tests/Maya/sequence_take.py
 <checked-directory-name>` with the test project and Maya module path
 configured. The script writes a new report directory. Run

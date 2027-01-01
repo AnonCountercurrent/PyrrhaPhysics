@@ -1,6 +1,6 @@
 """Inspect one finished version. The optional logs are independent of cache playback."""
 from maya import cmds
-from PySide2 import QtCore, QtWidgets
+from ._qt import QtCore, QtWidgets
 
 from . import layer_result, layer_scene, scene, timing
 from .i18n import tr

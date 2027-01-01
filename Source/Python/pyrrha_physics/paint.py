@@ -1,6 +1,6 @@
 """Per-session brush settings. The plug-in owns the live stroke and preview."""
 from maya import cmds
-from PySide2 import QtWidgets
+from ._qt import QtWidgets
 
 from .widgets import ButtonRow, button, combo, description
 from .i18n import tr

@@ -2,7 +2,6 @@
 from copy import deepcopy
 
 from maya import cmds
-from PySide2 import QtCore
 
 from fixture import run, only, output, swatch
 from playback import diagnostic
@@ -17,6 +16,7 @@ def refuse(operation):
 
 
 def run_review(source,request,cancel=False):
+    from pyrrha_physics._qt import QtCore
     from pyrrha_physics.motion_run import Review, _live
     results = []
     loop = QtCore.QEventLoop()

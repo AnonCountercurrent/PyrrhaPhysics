@@ -1,6 +1,6 @@
 """Review a specific pair of Maya shape identities before removing a wrap."""
 from maya import cmds
-from PySide2 import QtWidgets
+from ._qt import QtWidgets
 
 from .locate import handle, node_name
 from .widgets import ButtonRow, button, description

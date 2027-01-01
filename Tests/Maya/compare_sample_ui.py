@@ -1,6 +1,6 @@
 """Exercise the sample cursor and selection through a real Manager and review process."""
 from maya import cmds
-from PySide2 import QtCore
+from pyrrha_physics._qt import QtCore
 
 from compare_samples import prepare, verify
 from section_ui import stroke

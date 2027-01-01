@@ -17,7 +17,7 @@
 #include <maya/MPxCommand.h>
 #include <iterator>
 
-static_assert(MAYA_API_VERSION / 10000 == 2022, "Expected the Maya 2022 SDK");
+static_assert(MAYA_API_VERSION / 10000 == PYRRHA_MAYA_YEAR, "Maya SDK does not match the selected preset");
 
 namespace
 {

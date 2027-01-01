@@ -2,7 +2,7 @@
 import json
 from pathlib import Path
 
-from PySide2 import QtCore
+from ._qt import QtCore
 
 from .i18n import tr
 from . import worker_path

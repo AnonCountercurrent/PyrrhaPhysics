@@ -1,7 +1,7 @@
 """Fixed vertices and editable follow or constraint channels for the active cloth."""
 from maya import cmds, mel
 from maya.api import OpenMaya as om
-from PySide2 import QtCore, QtWidgets
+from ._qt import QtCore, QtWidgets, shiboken
 
 from . import environment, paint, rebind, scene
 from .appearance import role, section
@@ -363,10 +363,9 @@ class Constraints(QtWidgets.QWidget):
             self.error(exc)
 
     def open_band(self):
-        import shiboken2
         from .ribbon_dialog import RibbonDialog
         try:
-            if self.band_dialog and shiboken2.isValid(self.band_dialog):
+            if self.band_dialog and shiboken.isValid(self.band_dialog):
                 self.band_dialog.close()
             self.band_dialog = RibbonDialog(self)
             self.band_dialog.show()
@@ -374,10 +373,9 @@ class Constraints(QtWidgets.QWidget):
             self.error(exc)
 
     def open_goal_pose(self):
-        import shiboken2
         from .goal_pose import GoalPoseDialog
         try:
-            if self.goal_dialog and shiboken2.isValid(self.goal_dialog):
+            if self.goal_dialog and shiboken.isValid(self.goal_dialog):
                 self.goal_dialog.close()
             self.goal_dialog = GoalPoseDialog(self)
             self.goal_dialog.show()
@@ -385,10 +383,9 @@ class Constraints(QtWidgets.QWidget):
             self.error(exc)
 
     def open_pull(self):
-        import shiboken2
         from .grip import GripDialog
         try:
-            if self.pull_dialog and shiboken2.isValid(self.pull_dialog):
+            if self.pull_dialog and shiboken.isValid(self.pull_dialog):
                 self.pull_dialog.close()
             self.pull_dialog = GripDialog(self)
             self.pull_dialog.show()

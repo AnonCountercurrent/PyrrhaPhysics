@@ -3,7 +3,7 @@ import json
 import math
 
 from maya import cmds
-from PySide2 import QtCore, QtWidgets
+from ._qt import QtCore, QtWidgets
 
 from . import grip, rebind, shape_hold, wrap_scene
 from .appearance import role

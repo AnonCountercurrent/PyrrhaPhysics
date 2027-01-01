@@ -1,5 +1,5 @@
 """Interactive frame cursor over two displacement traces, in millimetres."""
-from PySide2 import QtCore, QtGui, QtWidgets
+from ._qt import QtCore, QtGui, QtWidgets
 
 from .i18n import tr
 

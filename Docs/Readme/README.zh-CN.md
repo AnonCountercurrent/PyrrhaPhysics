@@ -4,7 +4,7 @@
 
 PyrrhaPhysics 是开源的 GPU 加速物理解算框架，用于高精度布料动画和离线制作。
 
-Maya 2022 模块采集动画，交给独立的 Worker 处理，校验结果后从工程相对路径回放缓存。诊断模式用已知位移验证整个流程。默认的两项构建均无需 CUDA 或物理库。
+Maya 2022 和 2025 模块采集动画，交给独立的 Worker 处理，校验结果后从工程相对路径回放缓存。诊断模式用已知位移验证整个流程。默认的两项构建均无需 CUDA 或物理库。
 
 ## 检查和调整镜头
 
@@ -15,7 +15,7 @@ Maya 2022 模块采集动画，交给独立的 Worker 处理，校验结果后�
 
 ## 在 Windows x64 上构建
 
-准备 CMake 3.21 或更高版本以及 Visual Studio 的 C++ 桌面开发工具。在仓库根目录打开 PowerShell。
+Maya 2022 需要 CMake 3.21 或更高版本，Maya 2025 需要 CMake 3.27.3 或更高版本。安装 Visual Studio 的 C++ 桌面开发工具。在仓库根目录打开 PowerShell。
 
 ### 1. 独立 Worker（Visual Studio 2022）
 
@@ -27,20 +27,42 @@ cmake --install build/worker --config Release
 .\build\stage\PyrrhaPhysics\worker\PyrrhaWorker.exe --version
 ```
 
-### 2. Maya 模块（Visual Studio 2019，v142）
+### 2. Maya 模块
 
-安装 Maya 2022，准备 SDK 头文件和导入库。如果安装在其他位置，请先在当前终端设置 `MAYA_LOCATION`。
+安装 Maya 2022 或 2025，准备 SDK 头文件和导入库。如果安装在其他位置，请先在当前终端设置 `MAYA_LOCATION_2022` 或 `MAYA_LOCATION_2025`。
+
+| Maya | Python | Qt | Visual Studio | `MAYA_MODULE_PATH` |
+| --- | --- | --- | --- | --- |
+| 2022 | 3.7 | Qt 5 / PySide2 | 2019 (v142) | `build/stage/2022` |
+| 2025 | 3.11 | Qt 6 / PySide6 | 2022 (v143) | `build/stage/2025` |
+
+Worker 只需构建一次。按所用的 Maya 版本执行对应的命令块，各版 `.mll` 分开安装。
+
+**Maya 2022**
 
 ```powershell
 cmake --preset maya2022
 cmake --build --preset maya2022
+cmake --install build/worker --config Release --prefix build/stage/2022
 cmake --install build/maya2022 --config Release
 ctest --preset maya2022 --output-on-failure
 ```
 
-冒烟测试用 `mayapy` 加载、卸载并重新加载插件，核对插件与已安装 Worker 的版本。要使用已有工程，配置 `maya2022` 时传入 `-DPYRRHA_TEST_PROJECT="<project root>"`。工程根目录必须包含 `workspace.mel`。
+**Maya 2025**
 
-交互使用时，在启动 Maya 前将 `build/stage` 加入本次会话的 `MAYA_MODULE_PATH`，然后在 Maya 脚本编辑器的 Python 页执行以下代码。
+```powershell
+cmake --preset maya2025
+cmake --build --preset maya2025
+cmake --install build/worker --config Release --prefix build/stage/2025
+cmake --install build/maya2025 --config Release
+ctest --preset maya2025 --output-on-failure
+```
+
+修改 Python 后，运行 `./Tools/Install-MayaScripts.ps1` 同步两版调试目录。加 `-MayaVersion 2025` 可只更新 Maya 2025。
+
+冒烟测试用 `mayapy` 加载、卸载并重新加载插件，核对插件与已安装 Worker 的版本。要使用已有工程，配置 `maya2022` 或 `maya2025` 时传入 `-DPYRRHA_TEST_PROJECT="<project root>"`。工程根目录必须包含 `workspace.mel`。
+
+交互使用时，在启动 Maya 前将 `build/stage/2022` 或 `build/stage/2025` 加入本次会话的 `MAYA_MODULE_PATH`，然后在 Maya 脚本编辑器的 Python 页执行以下代码。
 
 ```python
 import pyrrha_physics
@@ -51,7 +73,7 @@ print(pyrrha_physics.worker_path())
 
 加载 `PyrrhaMaya` 后，其他工具可通过 Python 的 `maya.cmds.pyrrha_physics_tools()` 或 MEL 的 `pyrrha_physics_tools;` 打开或聚焦面板，两条命令都不接收参数。
 
-也可执行 `./Tools/Open-Maya2022.ps1 -Project "<project root>"`，在隔离会话中打开模块和面板。添加 `-Scene "scenes/example.mb"` 可打开工程中的可信场景，`-Check` 可在独立进程中验证加载并退出。
+也可执行 `./Tools/Open-Maya2022.ps1 -Project "<project root>"` 或 `./Tools/Open-Maya2025.ps1 -Project "<project root>"`，在隔离会话中打开模块和面板。添加 `-Scene "scenes/example.mb"` 可打开工程中的可信场景，`-Check` 可在独立进程中验证加载并退出。
 场景中有对应的相机变换节点时，可加 `-Textured -Camera PortraitCam` 直接查看带贴图的指定机位。用 [面板语言代码](../../Docs/Localization.md) 指定本次会话的语言，例如 `-Language zh-TW` 会使用繁体中文。
 加 `-Frame 60` 可直接查看第 60 帧，帧号须为场景播放区间内的整数。
 场景内有灯光时，添加 `-SceneLights` 可让视口使用场景灯光。
@@ -97,7 +119,7 @@ print(pyrrha_physics.worker_path())
 
 先比较整件，再在当前挂载的模拟输出上选择抓取或托举点。点**使用所选点**后重新比较，查看[选区的峰值和首次超限](../../Docs/SubstepPlayback.md#compare-a-vertex-selection)。定位其他点不会改变已记录的范围。再次点**使用所选点**可替换范围，点**恢复整件**可重新检查全件。
 
-同一个解算器上的两件衣服可在**运行**的 CUDA 模式下[检查起始间距并联合解算](../../Docs/Layers.md#maya-2022)。在**缓存**中成对挂载，查看最近接触的双方。
+同一个解算器上的两件衣服可在**运行**的 CUDA 模式下[检查起始间距并联合解算](../../Docs/Layers.md#maya)。在**缓存**中成对挂载，查看最近接触的双方。
 
 场景记录工程相对路径 `cache/pyrrha/<jobId>/`。迁移时保留整个目录。单件任务以 `result.json` 发布结果。[联合 CUDA 结果](../../Docs/Layers.md)需保留组目录和两个衣件目录，由共享的 `complete.json` 同时发布。中断的任务单独保留。`pyrCache.outStatus` 返回 `cache`、`input` 或回退原因。身份或三角形顺序改变会阻止挂载。版本参数和回放检查见[物理任务与兼容性](../../Docs/PhysicalJobs.md)。缺失文件或无效帧会回退到输入动画。
 
@@ -205,13 +227,13 @@ Maya Python 中，`cmds.pyrBindRest(cloth=cloth, restOnly=True)` 仅绑定静止
 
 ## 输出变形序列
 
-使用 **Pyrrha > Export Deformation…** 或面板的**输出**页。导出已挂载布料或显示形状，保持多边形和 UV 索引稳定，包含采样三角化、变换及可选的绑定输入。[序列指南](../../Docs/Sequence.md)说明 Maya 命令、检查规则、二进制格式和独立 Python 读取器。[Alembic 指南](../../Docs/Alembic.md)介绍使用 Maya 2022 自带的 Python 转换并独立回读。可用 `Tools/Preview-Alembic.ps1` 并排检查一到两个验证过的交付结果，无需加载 Pyrrha 模块。
+使用 **Pyrrha > Export Deformation…** 或面板的**输出**页。导出已挂载布料或显示形状，保持多边形和 UV 索引稳定，包含采样三角化、变换及可选的绑定输入。[序列指南](../../Docs/Sequence.md)说明 Maya 命令、检查规则、二进制格式和独立 Python 读取器。[Alembic 指南](../../Docs/Alembic.md)介绍使用 Maya 2022 或 2025 自带的 Python 转换并独立回读。可用 `Tools/Preview-Alembic.ps1 -MayaVersion 2022` 或 `Tools/Preview-Alembic.ps1 -MayaVersion 2025` 并排检查一到两个验证过的交付结果，无需加载 Pyrrha 模块。
 
 ## 掀衣摆验收镜头
 
-安装原生 Worker，将 `MAYA_MODULE_PATH` 指向安装目录，`PYRRHA_TEST_PROJECT` 指向可丢弃的工程。用 Maya 2022 的 mayapy 执行 `Tests/Maya/hem_demo.py`。脚本生成蒙皮上衣、躯干和动画手掌代理，默认在 `scenes/HemLift_<id>` 写入四个二进制场景，在 `data` 的同名目录保存任务列表与测量结果。该场景默认使用 30 fps、每帧 6 个子步和 4000 的身体驱动强度比。
+安装原生 Worker，将 `MAYA_MODULE_PATH` 指向安装目录，`PYRRHA_TEST_PROJECT` 指向可丢弃的工程。用 Maya 2022 或 2025 的 mayapy 执行 `Tests/Maya/hem_demo.py`。脚本生成蒙皮上衣、躯干和动画手掌代理，默认在 `scenes/HemLift_<id>` 写入四个二进制场景，在 `data` 的同名目录保存任务列表与测量结果。该场景默认使用 30 fps、每帧 6 个子步和 4000 的身体驱动强度比。
 
-在第 87 帧比较提起和延迟释放场景。第三个变体仅改变笔刷覆盖范围。脚本检查各子步的共同目标、释放后的运动、接触跟随、帧校验和以及重开场景后的回放。运行 `Tests/Maya/run_gui.ps1 -Project "<project root>" -Suite Hem -Demo HemLift_<id>` 获取视口图像。四场景示例可将套件改为 `-Suite ContactView`，检查显示、故障隔离和清理。
+在第 87 帧比较提起和延迟释放场景。第三个变体仅改变笔刷覆盖范围。脚本检查各子步的共同目标、释放后的运动、接触跟随、帧校验和以及重开场景后的回放。运行 `Tests/Maya/run_gui.ps1 -Project "<project root>" -MayaVersion 2022 -Suite Hem -Demo HemLift_<id>` 或 `Tests/Maya/run_gui.ps1 -Project "<project root>" -MayaVersion 2025 -Suite Hem -Demo HemLift_<id>` 获取视口图像。四场景示例可将套件改为 `-Suite ContactView`，检查显示、故障隔离和清理。
 
 增加 `--segments 4 --pair` 将静止形状的每条边分成四段，默认得到 12462 个顶点，运行自由和提起两个变体。加 `--method mas` 可让新示例的所有变体使用 MAS。原顶点保留 ID，通过三角形来源、插值蒙皮和领口权重及独立 UV 索引保持输入可比。笔刷在每个新表面停稳后计算，比较运动前先检查覆盖范围。若有 nvidia-smi，计时报告会采样整块设备的显存用量。
 
@@ -222,8 +244,8 @@ Maya Python 中，`cmds.pyrBindRest(cloth=cloth, restOnly=True)` 仅绑定静止
 - Worker 契约测试使用独立的 Python 3.7+ 标准库。`-DBUILD_TESTING=OFF` 时无需该解释器。
 - 可选的 `ClearanceProbe <job directory> <new.csv> [stride]` 在两种表面数据流都存在时测量整帧接触距离，逐对检查返回的三角形 ID。
 - Maya 测试建立临时子工程。CTest 覆盖场景图、采样、失败处理、异步执行和随机访问。
-- 在新 PowerShell 中执行 `./Tests/Maya/run_gui.ps1 -Project "<test project>" -Scale 1`，脚本自行启动和关闭独立 Maya。使用 `-Scale 1.5` 检查缩放，`-Suite Languages` 检查全部面板语言、窄布局和偏好保留。`-Physics -Suite Environment` 测试重力、接触与记录设置比较。完整套件加 `-Physics` 可覆盖 CUDA 和接触回放。`-Suite Paint` 测试真实视口输入、叠加显示和大型网格。日志和截图留在测试工程。
-- 使用 Maya 2022 mayapy 运行 `Tests/Maya/benchmark.py`，将安装目录加入 `MAYA_MODULE_PATH`，可传入新 JSON 报告路径。测试包含宿主 I/O 的 100000 点诊断流程。
+- 在新 PowerShell 中执行 `./Tests/Maya/run_gui.ps1 -Project "<test project>" -MayaVersion 2022 -Scale 1` 或 `./Tests/Maya/run_gui.ps1 -Project "<test project>" -MayaVersion 2025 -Scale 1`，脚本自行启动和关闭独立 Maya。使用 `-Scale 1.5` 检查缩放，`-Suite Languages` 检查全部面板语言、窄布局和偏好保留。`-Physics -Suite Environment` 测试重力、接触与记录设置比较。完整套件加 `-Physics` 可覆盖 CUDA 和接触回放。`-Suite Paint` 测试真实视口输入、叠加显示和大型网格。日志和截图留在测试工程。
+- 使用 Maya 2022 或 2025 mayapy 运行 `Tests/Maya/benchmark.py`，将安装目录加入 `MAYA_MODULE_PATH`，可传入新 JSON 报告路径。测试包含宿主 I/O 的 100000 点诊断流程。
 
 ## 源码布局
 

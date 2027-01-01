@@ -41,7 +41,7 @@ area, axis length and handedness at corners. It reads each new record back
 before returning to the caller. The staging directory becomes visible under
 its final ID only on a successful finish. To cancel, destroy the capture.
 
-## Maya 2022 command
+## Maya command
 
 Create or reopen an independent fitted preview. Use the original scene
 and project after verifying the clip. Stop playback. Pass the cloth,

@@ -28,7 +28,7 @@ worker rejects mismatched sides, arc coordinates or timing. It shifts
 indices into the combined mesh and applies each shared thread once.
 Local seams on either garment are allowed in the same solve.
 
-## Maya 2022
+## Maya
 
 1. Bind both garments on the same solver. Choose one in the manager. On
    **Simulation** (运行) select **布料解算 · CUDA** and **联合解算两件…**.

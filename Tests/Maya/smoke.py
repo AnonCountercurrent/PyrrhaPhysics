@@ -9,7 +9,12 @@ import sys
 from maya import cmds, mel, standalone
 
 
-def check_module(root, version):
+def check_module(root, version, year=None):
+    actual = str(cmds.about(apiVersion=True) // 10000)
+    if year:
+        assert actual == year, (actual, year)
+    assert actual in ("2022", "2025")
+    assert sys.version_info.major == 3
     project = os.environ.get("PYRRHA_TEST_PROJECT")
     if project:
         workspace = Path(project).resolve()
@@ -27,6 +32,12 @@ def check_module(root, version):
     package = importlib.import_module("pyrrha_physics")
     assert Path(package.__file__).resolve().parent == root / "scripts" / "pyrrha_physics"
     assert cmds.moduleInfo(moduleName="PyrrhaPhysics", version=True) == version
+
+    from pyrrha_physics import _qt
+    binding = "PySide6" if actual == "2025" else "PySide2"
+    assert _qt.QtCore.__package__ == binding
+    assert _qt.shiboken.__name__ == ("shiboken6" if actual == "2025" else "shiboken2")
+    importlib.import_module("pyrrha_physics.manager")
 
     for _ in range(2):
         package.load_plugin()
@@ -53,6 +64,6 @@ def check_module(root, version):
 if __name__ == "__main__":
     standalone.initialize(name="python")
     try:
-        check_module(Path(sys.argv[1]).resolve(), sys.argv[2])
+        check_module(Path(sys.argv[1]).resolve(), *sys.argv[2:])
     finally:
         standalone.uninitialize()

@@ -2,7 +2,7 @@
 import re
 
 from maya import cmds
-from PySide2 import QtWidgets
+from pyrrha_physics._qt import QtWidgets
 
 from fixture import swatch
 

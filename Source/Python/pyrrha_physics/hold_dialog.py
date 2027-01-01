@@ -1,7 +1,7 @@
 """Create an editable pose copy and inspect one independent display preview."""
 from maya import cmds, mel
 from maya.api import OpenMaya as om
-from PySide2 import QtCore, QtWidgets
+from ._qt import QtCore, QtWidgets
 
 from . import display_scan, shape_hold as hold, wrap_scene
 from .display_dialog import DisplayDialog, current, short

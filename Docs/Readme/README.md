@@ -1,7 +1,8 @@
 # PyrrhaPhysics
 
-Choose a README in your language. The codes also work with the
-[Maya launcher](../../Tools/Open-Maya2022.ps1), for example `-Language zh-TW`.
+Choose a README in your language. The [Maya 2022](../../Tools/Open-Maya2022.ps1)
+and [Maya 2025](../../Tools/Open-Maya2025.ps1) launchers accept the panel
+codes below, for example `-Language zh-TW`.
 
 | README | Language | Panel code |
 | --- | --- | --- |

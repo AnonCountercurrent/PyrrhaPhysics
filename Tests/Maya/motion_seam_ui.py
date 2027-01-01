@@ -7,7 +7,7 @@ from pathlib import Path
 
 from maya import cmds, OpenMaya as legacy
 from maya.api import OpenMaya as om
-from PySide2.QtGui import QImage, qRed, qGreen, qBlue
+from pyrrha_physics._qt import QtGui
 
 from clip_preview_test import error_mm, expected, read_samples, status
 from lighting import material, panel
@@ -63,10 +63,10 @@ def surface(obj):
 
 
 def check_gray(file):
-    img = QImage(file.as_posix())
+    img = QtGui.QImage(file.as_posix())
     require(not img.isNull(), "Missing draw")
     color = img.pixel(img.width()//2, img.height()//2)
-    channels = (qRed(color),qGreen(color),qBlue(color))
+    channels = (QtGui.qRed(color),QtGui.qGreen(color),QtGui.qBlue(color))
     require(max(channels)-min(channels)<=1, "Unexpected shader "+file.name)
 
 

@@ -199,7 +199,7 @@ def check_task_captions():
 
 def check_launcher():
     from pyrrha_physics.i18n import LANGUAGES
-    launcher = Path(__file__).resolve().parents[2] / "Tools" / "Open-Maya2022.ps1"
+    launcher = Path(__file__).resolve().parents[2] / "Tools" / "Open-Maya.ps1"
     script = launcher.read_text(encoding="utf-8")
     options = re.search(r"ValidateSet\(([^)]+)\)\]\[string\]\$Language", script)
     assert options and re.findall(r'"([^"]+)"', options.group(1)) == list(LANGUAGES)

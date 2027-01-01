@@ -4,7 +4,7 @@ project(PyrrhaPhysics VERSION 1.0.0 LANGUAGES CXX)
 include(CTest)
 
 set(PYRRHA_COMPONENT "worker" CACHE STRING "Component to build")
-set_property(CACHE PYRRHA_COMPONENT PROPERTY STRINGS worker maya2022)
+set_property(CACHE PYRRHA_COMPONENT PROPERTY STRINGS worker maya2022 maya2025)
 
 # Each toolchain builds its own copy. Only files cross the process boundary.
 add_library(PyrrhaCore STATIC Source/CPP/PyrrhaCore/version.cpp
@@ -119,10 +119,11 @@ if(PYRRHA_COMPONENT STREQUAL "worker")
     if(BUILD_TESTING)
         add_subdirectory(Tests/Worker)
     endif()
-elseif(PYRRHA_COMPONENT STREQUAL "maya2022")
-    include(cmake/Maya2022.cmake)
+elseif(PYRRHA_COMPONENT MATCHES "^maya(2022|2025)$")
+    set(PYRRHA_MAYA_YEAR "${CMAKE_MATCH_1}")
+    include(cmake/Maya.cmake)
 else()
-    message(FATAL_ERROR "PYRRHA_COMPONENT must be worker or maya2022")
+    message(FATAL_ERROR "PYRRHA_COMPONENT must be worker, maya2022 or maya2025")
 endif()
 
 install(FILES LICENSE DESTINATION PyrrhaPhysics)

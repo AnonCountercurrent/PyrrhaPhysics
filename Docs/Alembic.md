@@ -1,12 +1,15 @@
 # Alembic for a Maya pipeline
 
 Start with a [published deformation sequence](Sequence.md). Use the
-Python 3 interpreter that ships with Maya 2022 in a **separate process**.
+Python 3 interpreter from Maya 2022 or 2025 in a **separate process**.
 This step uses that installation's Alembic bindings and stock AbcImport.
 It does not need the original scene, a Pyrrha plug-in, CUDA or a solve.
 
 ```powershell
-$python = Join-Path $env:MAYA_LOCATION "bin/mayapy.exe"
+$year = 2025  # or 2022
+$maya = [Environment]::GetEnvironmentVariable("MAYA_LOCATION_$year")
+if (-not $maya) { $maya = "$env:ProgramFiles/Autodesk/Maya$year" }
+$python = Join-Path $maya "bin/mayapy.exe"
 $tool = "Source/Python/pyrrha_sequence/exchange.py"
 $seq = "<project>/data/pyrrha/sequences/<sequence-id>"
 & $python -B $tool $seq --space world
@@ -23,9 +26,11 @@ integrity checks and Maya readback on that package:
 Replace both placeholder IDs and the project root with actual values.
 Use the same script under the installed module's `scripts` folder for a
 staged build. Do not run the script inside an interactive Maya process.
-The verifier creates a new, empty scene in its own process. Windows
-projects containing non-ASCII characters require a usable ASCII short
-path alias for Maya 2022. The job fails explicitly if that alias is absent.
+The verifier creates a new, empty scene in its own process. On Windows,
+use ASCII paths for direct command-line calls. Some Maya installations
+misread non-ASCII arguments. The Manager handles path arguments when it
+starts the converter. Maya operations that require a short ASCII alias
+still fail if the volume does not provide one.
 
 ## Open the files
 
@@ -59,14 +64,15 @@ surfaces are outside this interchange format.
 From a source checkout, use the preview script with a Maya project that
 can hold temporary preferences, reports and logs. It reads the delivery
 itself. The original Maya scene, source sequence, worker, solvers and
-Pyrrha Maya module are unnecessary.
+Pyrrha Maya module are unnecessary. Choose `-MayaVersion 2022` or
+`-MayaVersion 2025` to select the host.
 
 ```powershell
 $project = "<Maya project for the preview session>"
 $left = "<absolute path to the first delivery folder>"
 $right = "<absolute path to the second delivery folder>"
-.\Tools\Preview-Alembic.ps1 -Project $project -Package $left
-.\Tools\Preview-Alembic.ps1 -Project $project -Package $left -Compare $right -Frame 60
+.\Tools\Preview-Alembic.ps1 -MayaVersion 2025 -Project $project -Package $left
+.\Tools\Preview-Alembic.ps1 -MayaVersion 2025 -Project $project -Package $left -Compare $right -Frame 60
 ```
 
 Keep each delivery in its original 32-digit ID directory. If it is still
@@ -121,6 +127,6 @@ a new job ID. To request cancellation, create an empty `cancel` file
 in its job directory. Exit code 2 reports a cancellation. Failed or
 cancelled attempts may retain a hidden partial directory for diagnosis.
 
-Run `ctest --preset maya2022 -R maya.exchange --output-on-failure`
-for disposable tests of both spaces, timing, UV seams, missing UVs,
+Run `ctest --preset maya2022 -R maya.exchange --output-on-failure` or
+`ctest --preset maya2025 -R maya.exchange --output-on-failure` for tests of both spaces, timing, UV seams, missing UVs,
 source and archive damage, cancellation and output collisions.

@@ -4,7 +4,7 @@ import json
 import os
 
 from maya import cmds
-from PySide2 import QtCore
+from pyrrha_physics._qt import QtCore
 
 from fixture import only
 from contact import make_tray

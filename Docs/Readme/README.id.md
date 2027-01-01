@@ -4,7 +4,7 @@
 
 Kerangka kerja simulasi fisika sumber terbuka dengan akselerasi GPU untuk animasi kain yang realistis dan alur produksi luring.
 
-Alur diagnostik Maya 2022 mengambil sampel animasi, menjalankan proses mandiri, memeriksa hasil, dan memutar ulang cache dengan jalur relatif terhadap proyek. Untuk menguji alur ini, backend diagnostik menggeser posisi sebesar nilai yang diketahui. Kedua konfigurasi build bawaan dapat dijalankan tanpa CUDA maupun pustaka fisika.
+Alur diagnostik Maya 2022 dan 2025 mengambil sampel animasi, menjalankan proses mandiri, memeriksa hasil, dan memutar ulang cache dengan jalur relatif terhadap proyek. Untuk menguji alur ini, backend diagnostik menggeser posisi sebesar nilai yang diketahui. Kedua konfigurasi build bawaan dapat dijalankan tanpa CUDA maupun pustaka fisika.
 
 ## Memeriksa dan menyempurnakan satu pengambilan gambar
 
@@ -15,7 +15,7 @@ Alur diagnostik Maya 2022 mengambil sampel animasi, menjalankan proses mandiri, 
 
 ## Kompilasi di Windows x64
 
-Gunakan CMake 3.21 atau lebih baru dan alat pengembangan desktop C++ dari Visual Studio. Jalankan perintah berikut di PowerShell dari direktori utama repositori.
+Gunakan CMake 3.21 (Maya 2022) / 3.27.3 (Maya 2025) atau lebih baru dan alat pengembangan desktop C++ dari Visual Studio. Jalankan perintah berikut di PowerShell dari direktori utama repositori.
 
 ### 1. Proses mandiri (Visual Studio 2022)
 
@@ -27,20 +27,42 @@ cmake --install build/worker --config Release
 .\build\stage\PyrrhaPhysics\worker\PyrrhaWorker.exe --version
 ```
 
-### 2. Modul Maya (Visual Studio 2019, v142)
+### 2. Modul Maya
 
-Gunakan Maya 2022 beserta berkas header SDK dan pustaka impornya. Jika Maya tidak terpasang di lokasi bawaan, atur `MAYA_LOCATION` pada sesi shell saat ini.
+Gunakan Maya 2022 atau 2025 beserta berkas header SDK dan pustaka impornya. Jika Maya tidak terpasang di lokasi bawaan, atur `MAYA_LOCATION_2022` atau `MAYA_LOCATION_2025` pada sesi shell saat ini.
+
+| Maya | Python | Qt | Visual Studio | `MAYA_MODULE_PATH` |
+| --- | --- | --- | --- | --- |
+| 2022 | 3.7 | Qt 5 / PySide2 | 2019 (v142) | `build/stage/2022` |
+| 2025 | 3.11 | Qt 6 / PySide6 | 2022 (v143) | `build/stage/2025` |
+
+Kompilasi proses mandiri satu kali. Jalankan blok perintah yang sesuai untuk setiap versi Maya yang digunakan. Pasang setiap berkas `.mll` di direktori modulnya sendiri.
+
+**Maya 2022**
 
 ```powershell
 cmake --preset maya2022
 cmake --build --preset maya2022
+cmake --install build/worker --config Release --prefix build/stage/2022
 cmake --install build/maya2022 --config Release
 ctest --preset maya2022 --output-on-failure
 ```
 
-Uji dasar Maya memakai `mayapy` untuk memuat, melepas, lalu memuat ulang plug-in yang disiapkan dan mencocokkan versinya dengan program pekerja yang terpasang. Untuk menguji dengan proyek Maya yang sudah ada, berikan argumen `-DPYRRHA_TEST_PROJECT="<project root>"` saat mengonfigurasi `maya2022`. Direktori proyek harus berisi `workspace.mel`.
+**Maya 2025**
 
-Untuk mencoba modul secara interaktif, tambahkan `build/stage` ke `MAYA_MODULE_PATH` untuk sesi Maya saat ini sebelum memulai. Jalankan kode berikut di Python Script Editor dalam Maya.
+```powershell
+cmake --preset maya2025
+cmake --build --preset maya2025
+cmake --install build/worker --config Release --prefix build/stage/2025
+cmake --install build/maya2025 --config Release
+ctest --preset maya2025 --output-on-failure
+```
+
+Setelah mengedit skrip Python, jalankan `./Tools/Install-MayaScripts.ps1` untuk memperbarui kedua modul. Tambahkan `-MayaVersion 2025` untuk memperbarui Maya 2025 saja.
+
+Uji dasar Maya memakai `mayapy` untuk memuat, melepas, lalu memuat ulang plug-in yang disiapkan dan mencocokkan versinya dengan program pekerja yang terpasang. Untuk menguji dengan proyek Maya yang sudah ada, berikan argumen `-DPYRRHA_TEST_PROJECT="<project root>"` saat mengonfigurasi `maya2022` atau `maya2025`. Direktori proyek harus berisi `workspace.mel`.
+
+Untuk mencoba modul secara interaktif, tambahkan `build/stage/2022` atau `build/stage/2025` ke `MAYA_MODULE_PATH` untuk sesi Maya saat ini sebelum memulai. Jalankan kode berikut di Python Script Editor dalam Maya.
 
 ```python
 import pyrrha_physics
@@ -51,7 +73,7 @@ print(pyrrha_physics.worker_path())
 
 Setelah `PyrrhaMaya` dimuat dalam sesi interaktif Maya, alat lain dapat membuka Physics Manager atau membawanya ke depan dengan `maya.cmds.pyrrha_physics_tools()` di Python atau `pyrrha_physics_tools;` di MEL. Perintah ini tidak menerima argumen.
 
-Anda juga dapat menjalankan `./Tools/Open-Maya2022.ps1 -Project "<project root>"` untuk membuka sesi Maya terpisah dengan modul yang sudah disiapkan dan Physics Manager. Tambahkan `-Scene "scenes/example.mb"` untuk membuka adegan tepercaya dari proyek itu. Gunakan `-Textured -Camera PortraitCam` untuk membuka tampilan tersimpan jika node transformasi kameranya ada dalam adegan. Gunakan [kode bahasa panel](../../Docs/Localization.md), misalnya `-Language zh-TW`, untuk memilih bahasa sesi ini. Gunakan `-Frame 60` untuk memeriksa frame bulat dalam rentang pemutaran adegan. Jika ada lampu di adegan, tambahkan `-SceneLights` untuk menggunakannya di viewport. Untuk kain gelap, coba `-ViewTransform "Un-tone-mapped (sRGB)" -Exposure 1.35` dengan konfigurasi warna standar Maya 2022. Opsi ini hanya memengaruhi viewport. Gunakan `-Check` untuk memeriksa pemuatan modul dalam proses uji terpisah yang kemudian akan ditutup.
+Anda juga dapat menjalankan `./Tools/Open-Maya2022.ps1 -Project "<project root>"` atau `./Tools/Open-Maya2025.ps1 -Project "<project root>"` untuk membuka sesi Maya terpisah dengan modul yang sudah disiapkan dan Physics Manager. Tambahkan `-Scene "scenes/example.mb"` untuk membuka adegan tepercaya dari proyek itu. Gunakan `-Textured -Camera PortraitCam` untuk membuka tampilan tersimpan jika node transformasi kameranya ada dalam adegan. Gunakan [kode bahasa panel](../../Docs/Localization.md), misalnya `-Language zh-TW`, untuk memilih bahasa sesi ini. Gunakan `-Frame 60` untuk memeriksa frame bulat dalam rentang pemutaran adegan. Jika ada lampu di adegan, tambahkan `-SceneLights` untuk menggunakannya di viewport. Untuk kain gelap, coba `-ViewTransform "Un-tone-mapped (sRGB)" -Exposure 1.35` dengan konfigurasi warna standar Maya 2022. Opsi ini hanya memengaruhi viewport. Gunakan `-Check` untuk memeriksa pemuatan modul dalam proses uji terpisah yang kemudian akan ditutup.
 
 Saat dimuat, plug-in menambahkan tombol **Pyrrha** ke rak **Custom** di Maya. Klik lambang merah untuk membuka panel yang sama dengan **Pyrrha > Physics Manager** atau membawanya ke depan. Pilihan rak aktif tidak berubah. Jika rak Custom sudah dihapus, gunakan menu.
 
@@ -83,7 +105,7 @@ Muat modul lokal seperti dijelaskan di atas. Dalam proyek dengan sumbu Y ke atas
 2. Jalankan diagnostik. Maya mengambil sampel frame dalam beberapa langkah singkat, lalu memulihkan waktu dan pilihan semula. Untuk setiap frame yang berlalu sejak awal, proses mandiri menambahkan 1 cm pada koordinat Y dunia. Mesh sumber tidak berubah.
 3. Di tab **Cache**, pasang sendiri versi yang diinginkan. Anda dapat beralih antara masukan dan cache atau mengurungkan pemasangan. Menggeser pengatur waktu tidak menjalankan proses pekerja. Bandingkan masukan untuk mengambil sampel ulang dan menghitung hash tanpa membuat tugas baru.
 
-Untuk dua pakaian yang menggunakan solver yang sama, gunakan mode CUDA di tab **Simulasi**, lalu [periksa jarak awal dan jalankan simulasi gabungan](../../Docs/Layers.md#maya-2022). Pasang kedua hasil di tab **Cache** untuk memeriksa kedua sisi pada kontak terdekat.
+Untuk dua pakaian yang menggunakan solver yang sama, gunakan mode CUDA di tab **Simulasi**, lalu [periksa jarak awal dan jalankan simulasi gabungan](../../Docs/Layers.md#maya). Pasang kedua hasil di tab **Cache** untuk memeriksa kedua sisi pada kontak terdekat.
 
 Untuk memeriksa kain di antara frame, aktifkan **Rekam posisi sublangkah** sebelum menjalankan simulasi CUDA dengan minimal dua sublangkah per frame. Periksa perkiraan ruang disk, lalu pasang hasil baru bertanda **Pemutaran sublangkah ×N**. Petunjuk [Pemutaran dan penyimpanan](../../Docs/SubstepPlayback.md) berlaku untuk tugas tunggal dan gabungan. Opsi perekaman ini nonaktif secara default.
 
@@ -203,13 +225,13 @@ Pilih mesh poligon terpisah dan ikat ke kain dengan `cmds.pyrBindWrap(cloth="Jer
 
 ## Mengekspor rangkaian deformasi
 
-Gunakan **Pyrrha > Export Deformation…** atau tab **Keluaran** di Physics Manager. Ekspor kain dengan cache terpasang atau mesh tampilannya. Keluaran mempertahankan indeks poligon dan UV, menyimpan triangulasi di tiap sampel beserta transformasinya, dan dapat menyertakan masukan pada frame ikat. Baca [panduan rangkaian deformasi](../../Docs/Sequence.md) untuk perintah Maya, aturan pemeriksaan, struktur data biner, dan pembaca Python mandiri. Lihat [panduan Alembic](../../Docs/Alembic.md) untuk konversi dan pembacaan ulang secara terpisah dengan interpreter Python bawaan Maya 2022. Gunakan `Tools/Preview-Alembic.ps1` untuk meninjau satu hasil ekspor yang sudah diverifikasi atau membandingkan dua hasil secara berdampingan tanpa memuat modul Pyrrha untuk Maya.
+Gunakan **Pyrrha > Export Deformation…** atau tab **Keluaran** di Physics Manager. Ekspor kain dengan cache terpasang atau mesh tampilannya. Keluaran mempertahankan indeks poligon dan UV, menyimpan triangulasi di tiap sampel beserta transformasinya, dan dapat menyertakan masukan pada frame ikat. Baca [panduan rangkaian deformasi](../../Docs/Sequence.md) untuk perintah Maya, aturan pemeriksaan, struktur data biner, dan pembaca Python mandiri. Lihat [panduan Alembic](../../Docs/Alembic.md) untuk konversi dan pembacaan ulang secara terpisah dengan interpreter Python bawaan Maya 2022 atau 2025. Gunakan `Tools/Preview-Alembic.ps1 -MayaVersion 2022` atau `Tools/Preview-Alembic.ps1 -MayaVersion 2025` untuk meninjau satu hasil ekspor yang sudah diverifikasi atau membandingkan dua hasil secara berdampingan tanpa memuat modul Pyrrha untuk Maya.
 
 ## Adegan uji pengangkatan kelim
 
-Setelah memasang proses simulasi native, arahkan `MAYA_MODULE_PATH` ke direktori staging dan `PYRRHA_TEST_PROJECT` ke proyek uji yang boleh dibuang. Jalankan `Tests/Maya/hem_demo.py` melalui mayapy dari Maya 2022. Skrip membuat kaus dengan skinning, torso, dan proksi telapak tangan yang dianimasikan. Secara default, setiap kali dijalankan, skrip membuat empat adegan biner di `scenes/HemLift_<id>` dan direktori terkait di `data` yang berisi daftar tugas serta hasil pengukuran. Uji standar menggunakan 30 fps, enam sublangkah per frame, dan rasio kekuatan penggerak tubuh 4000. Pengaturan ini khusus untuk adegan uji tersebut.
+Setelah memasang proses simulasi native, arahkan `MAYA_MODULE_PATH` ke direktori staging dan `PYRRHA_TEST_PROJECT` ke proyek uji yang boleh dibuang. Jalankan `Tests/Maya/hem_demo.py` melalui mayapy dari Maya 2022 atau 2025. Skrip membuat kaus dengan skinning, torso, dan proksi telapak tangan yang dianimasikan. Secara default, setiap kali dijalankan, skrip membuat empat adegan biner di `scenes/HemLift_<id>` dan direktori terkait di `data` yang berisi daftar tugas serta hasil pengukuran. Uji standar menggunakan 30 fps, enam sublangkah per frame, dan rasio kekuatan penggerak tubuh 4000. Pengaturan ini khusus untuk adegan uji tersebut.
 
-Bandingkan adegan pengangkatan kelim dan adegan pelepasan tertunda pada frame 87. Varian ketiga hanya mengubah cakupan kuas. Skrip memeriksa target bersama pada semua sublangkah, gerakan setelah pelepasan, pengikutan permukaan kontak, checksum tiap frame, dan pemutaran saat adegan dibuka kembali. Jalankan `Tests/Maya/run_gui.ps1 -Project "<project root>" -Suite Hem -Demo HemLift_<id>` untuk menghasilkan gambar viewport yang sesuai. Dalam demo empat adegan, jalankan perintah yang sama dengan `-Suite ContactView` untuk menguji tampilan, isolasi kegagalan, dan pembersihan.
+Bandingkan adegan pengangkatan kelim dan adegan pelepasan tertunda pada frame 87. Varian ketiga hanya mengubah cakupan kuas. Skrip memeriksa target bersama pada semua sublangkah, gerakan setelah pelepasan, pengikutan permukaan kontak, checksum tiap frame, dan pemutaran saat adegan dibuka kembali. Jalankan `Tests/Maya/run_gui.ps1 -Project "<project root>" -MayaVersion 2022 -Suite Hem -Demo HemLift_<id>` atau `Tests/Maya/run_gui.ps1 -Project "<project root>" -MayaVersion 2025 -Suite Hem -Demo HemLift_<id>` untuk menghasilkan gambar viewport yang sesuai. Dalam demo empat adegan, jalankan perintah yang sama dengan `-Suite ContactView` untuk menguji tampilan, isolasi kegagalan, dan pembersihan.
 
 Untuk simulasi dengan mesh lebih rapat, tambahkan `--segments 4 --pair` saat menjalankan mayapy. Setiap tepi pada bentuk diam dibagi menjadi empat bagian sehingga profil bawaan menghasilkan 12462 verteks. Skrip menjalankan varian bebas dan varian pengangkatan kelim. Gunakan `--method mas` untuk mengaktifkan MAS pada semua varian demo baru. Verteks pakaian semula mempertahankan ID masing-masing. Setiap segitiga baru dapat ditelusuri ke segitiga asal. Bobot skinning dan kerah diinterpolasi, sedangkan UVs memiliki indeks tersendiri agar masukan tetap dapat dibandingkan. Cakupan kuas dihitung pada setiap permukaan baru setelah kain stabil. Periksa cakupannya sebelum membandingkan gerakan. Jika nvidia-smi tersedia, laporan waktu juga menyertakan sampel penggunaan memori **di seluruh perangkat**.
 
@@ -220,8 +242,8 @@ Jalankan `python Tests/Maya/hem_resolution.py <project> <baseId> <denseId> <new.
 - Uji kontrak antarmuka program pekerja memerlukan interpreter Python 3.7+ terpisah dengan pustaka standar. Build dengan `-DBUILD_TESTING=OFF` tidak memerlukannya.
 - Program opsional `ClearanceProbe <job directory> <new.csv> [stride]` mengukur jarak kontak pada frame bulat yang memiliki rekaman kedua permukaan. Setiap pasangan ID segitiga yang dikembalikan diperiksa satu per satu.
 - Pengujian Maya membuat subproyek sementara. Rangkaian uji CTest mencakup graf adegan, pengambilan sampel, penanganan kegagalan, eksekusi asinkron, dan akses acak.
-- Untuk uji antarmuka opsional, buka proses PowerShell baru dan jalankan `./Tests/Maya/run_gui.ps1 -Project "<test project>" -Scale 1`. Skrip membuka dan menutup sesi Maya tersendiri. Ulangi dengan `-Scale 1.5` untuk memeriksa tampilan yang diperbesar. Gunakan `-Suite Languages` untuk memeriksa semua bahasa panel, tata letak sempit, dan preferensi yang tersimpan. Gunakan `-Physics -Suite Environment` untuk menguji gravitasi, kontrol kontak, dan perbandingan dengan pengaturan yang direkam. Tambahkan `-Physics` pada rangkaian uji lengkap untuk menyertakan CUDA dan pemutaran data kontak. Tambahkan `-Suite Paint` untuk menguji interaksi langsung di Viewport 2.0, tampilan penanda, dan mesh besar. Log dan tangkapan layar tetap tersimpan di proyek uji.
-- Tambahkan modul yang disiapkan ke `MAYA_MODULE_PATH`, lalu jalankan `Tests/Maya/benchmark.py` dengan mayapy bawaan Maya 2022. Argumen opsional menentukan nama file JSON baru untuk laporan. Pengukuran mencakup alur diagnostik 100000 titik beserta I/O aplikasi induk.
+- Untuk uji antarmuka opsional, buka proses PowerShell baru dan jalankan `./Tests/Maya/run_gui.ps1 -Project "<test project>" -MayaVersion 2022 -Scale 1` atau `./Tests/Maya/run_gui.ps1 -Project "<test project>" -MayaVersion 2025 -Scale 1`. Skrip membuka dan menutup sesi Maya tersendiri. Ulangi dengan `-Scale 1.5` untuk memeriksa tampilan yang diperbesar. Gunakan `-Suite Languages` untuk memeriksa semua bahasa panel, tata letak sempit, dan preferensi yang tersimpan. Gunakan `-Physics -Suite Environment` untuk menguji gravitasi, kontrol kontak, dan perbandingan dengan pengaturan yang direkam. Tambahkan `-Physics` pada rangkaian uji lengkap untuk menyertakan CUDA dan pemutaran data kontak. Tambahkan `-Suite Paint` untuk menguji interaksi langsung di Viewport 2.0, tampilan penanda, dan mesh besar. Log dan tangkapan layar tetap tersimpan di proyek uji.
+- Tambahkan modul yang disiapkan ke `MAYA_MODULE_PATH`, lalu jalankan `Tests/Maya/benchmark.py` dengan mayapy bawaan Maya 2022 atau 2025. Argumen opsional menentukan nama file JSON baru untuk laporan. Pengukuran mencakup alur diagnostik 100000 titik beserta I/O aplikasi induk.
 
 ## Struktur kode sumber
 

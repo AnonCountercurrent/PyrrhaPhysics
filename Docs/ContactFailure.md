@@ -97,7 +97,7 @@ first. Extra width can coexist with insufficient clearance on one side.
 An empty segment gives no information about nearby fabric. There may be
 several shortest segments. This tool does not change solver acceptance.
 
-For local development, the Maya 2022 launcher accepts `-GapJob` with
+For local development, both Maya launchers accept `-GapJob` with
 an existing failed job or group ID and optional `-GapWith` for the second collider
 ID. Supply the project and the scene containing that garment. This opens
 the pair report on top of the scene's existing playback.

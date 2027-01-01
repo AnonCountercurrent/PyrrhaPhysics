@@ -1,6 +1,6 @@
 """Review one checked snapshot, fit asynchronously and approve a static shape."""
 from maya import cmds
-from PySide2 import QtCore, QtWidgets
+from ._qt import QtCore, QtWidgets, available_geometry
 
 from . import fit_run
 from .i18n import current_text, left_to_right, tr
@@ -175,7 +175,7 @@ class FitDialog(LocalizedDialog):
             btn.setAutoDefault(False)
             btn.setDefault(False)
         width = self.fontMetrics().horizontalAdvance("0"*55)
-        screen = QtWidgets.QApplication.desktop().availableGeometry(self.page)
+        screen = available_geometry(self.page)
         self.resize(min(max(445, width), int(screen.width()*.9)), min(max(638, self.fontMetrics().height()*40), int(screen.height()*.82)))
 
     def settings(self):

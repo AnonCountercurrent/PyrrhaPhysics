@@ -2,7 +2,7 @@
 import time
 
 from maya import cmds
-from PySide2 import QtGui
+from pyrrha_physics._qt import QtGui
 
 from paint_ui import canvas, save
 from fixture import output

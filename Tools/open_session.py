@@ -5,7 +5,7 @@ from pathlib import Path
 import traceback
 
 from maya import cmds, utils
-from PySide2 import QtCore
+from pyrrha_physics._qt import QtCore, shiboken
 
 
 def check_view(target, folder, report):
@@ -58,7 +58,6 @@ def wait_review(window):
 
 
 def inspect_gap(panel, job_id, other, test):
-    import shiboken2
     panel.tabs.setCurrentIndex(panel.CACHE)
     versions = panel.versions
     versions.inspect_failures(job_id)
@@ -66,7 +65,7 @@ def inspect_gap(panel, job_id, other, test):
     if owner is None:
         raise RuntimeError("This garment has no matching failed job.")
     wait_review(owner)
-    if (not shiboken2.isValid(owner) or not owner.report or owner.entry().job!=job_id
+    if (not shiboken.isValid(owner) or not owner.report or owner.entry().job!=job_id
             or not owner.check_gap.isEnabled()):
         raise RuntimeError("The recorded job has no verified pair of colliders.")
     if owner.evidence.get("layers", owner.report).get("groupId", owner.report["jobId"]) != job_id:
@@ -83,7 +82,7 @@ def inspect_gap(panel, job_id, other, test):
             raise RuntimeError("Choose a second collider distinct from the failed body.")
         window.second.setCurrentIndex(second)
     wait_review(window)
-    if (not shiboken2.isValid(window) or not window.data or not window.isVisible() or
+    if (not shiboken.isValid(window) or not window.data or not window.isVisible() or
             not window.current() or window.data["options"]["colliderId"]!=first or
             (other and window.data["options"]["otherColliderId"]!=other)):
         raise RuntimeError("Could not inspect the requested contact sample.")
@@ -96,7 +95,6 @@ def inspect_gap(panel, job_id, other, test):
 
 def inspect_comparison(panel, scene, job_id, test):
     import re
-    import shiboken2
     if not re.fullmatch("[0-9a-f]{32}", job_id):
         raise ValueError("Invalid comparison job.")
     target = scene.project()/"cache"/"pyrrha"/job_id/"result.json"
@@ -113,7 +111,7 @@ def inspect_comparison(panel, scene, job_id, test):
         raise RuntimeError(versions.info.text())
     window.run.click()
     wait_review(window)
-    if not shiboken2.isValid(window) or not window.isVisible():
+    if not shiboken.isValid(window) or not window.isVisible():
         raise RuntimeError("Comparison closed during startup.")
     if not window.report:
         raise RuntimeError(window.note.text())
@@ -198,14 +196,20 @@ def finish(report, test, refreshes=0):
             report.update(ok=False, detail=traceback.format_exc())
     (folder/"launch.json").write_text(json.dumps(report),encoding="utf-8")
     if test:
-        QtCore.QTimer.singleShot(650,lambda:cmds.quit(force=True))
+        QtCore.QTimer.singleShot(250, lambda: cmds.quit(force=True))
 
 
 def open_session():
     test = os.environ.get("PYRRHA_LAUNCH_CHECK") == "1"
-    report = {"ok": False}
+    report = {"ok": False, "pid": os.getpid()}
     try:
         import pyrrha_physics
+        year = os.environ["PYRRHA_LAUNCH_VERSION"]
+        if not cmds.about(version=True).startswith(year):
+            raise RuntimeError("Expected Maya " + year)
+        expected = Path(os.environ["PYRRHA_LAUNCH_STAGE"]) / "PyrrhaPhysics"
+        if Path(pyrrha_physics.__file__).resolve().parents[2] != expected.resolve():
+            raise RuntimeError("Unexpected PyrrhaPhysics module: " + pyrrha_physics.__file__)
         language = os.environ.get("PYRRHA_LAUNCH_LANGUAGE")
         if language:
             from pyrrha_physics import i18n

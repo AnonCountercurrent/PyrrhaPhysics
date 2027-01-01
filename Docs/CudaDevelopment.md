@@ -34,8 +34,11 @@ scripts, ports and binary caches across incompatible tool versions. Compiler,
 registry and download errors should be resolved locally before staging.
 
 `-UseBuiltSdk` rebuilds just the Pyrrha targets against an existing configured
-SDK in `build/uipc`. `-Stage` installs after the tests pass. Build the Maya
-module separately as described in the [README](../README.md).
+SDK in `build/uipc`. Once its tests pass, `-Stage` installs the workers into
+both `build/stage/2022` and `build/stage/2025`. Each module runs its own
+copy in a separate process. Build each required Maya plug-in as described
+in the [README](../README.md). The examples below use Maya 2022. For Maya
+2025, replace `maya2022` with `maya2025` in preset names and build paths.
 
 ```powershell
 pwsh -NoProfile -File Tools/Build-Cuda.ps1 -UseBuiltSdk -Stage

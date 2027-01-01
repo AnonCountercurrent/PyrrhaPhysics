@@ -5,7 +5,6 @@ import math
 import struct
 
 from maya import cmds
-from PySide2 import QtCore
 
 from fixture import only, run
 from physical import grid
@@ -95,6 +94,7 @@ def reject(action, *args, **kwargs):
 
 
 def compare(pair):
+    from pyrrha_physics._qt import QtCore
     from pyrrha_physics.compare_run import Review
     job = Review(pair, 0.)
     loop = QtCore.QEventLoop()

@@ -1,5 +1,5 @@
 """Independent section window for a verified, unpublished contact failure."""
-from PySide2 import QtCore, QtWidgets
+from ._qt import QtCore, QtWidgets, available_geometry
 
 from . import diagnostics, failure, section
 from .section_plot import SectionPlot
@@ -21,7 +21,7 @@ class SectionDialog(QtWidgets.QDialog):
         self.index = -1
         self.setWindowTitle(tr("Pyrrha · 首错剖面"))
         fm = self.fontMetrics()
-        available = QtWidgets.QApplication.desktop().availableGeometry(self)
+        available = available_geometry(self)
         width = min(max(640, fm.horizontalAdvance("模")*48), int(.93*available.width()))
         self.resize(width, min(max(560, fm.height()*38), int(.88*available.height())))
         layout = QtWidgets.QVBoxLayout(self)

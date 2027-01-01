@@ -4,7 +4,7 @@ from time import perf_counter
 from uuid import uuid4
 
 from maya import cmds
-from PySide2 import QtCore
+from ._qt import QtCore
 
 from . import diagnostics, layer_capture, layer_result, runtime, scene, timing, worker_path
 from .locate import Targets

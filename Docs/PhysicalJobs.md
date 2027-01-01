@@ -236,8 +236,8 @@ where applicable. The single-garment report pairs the peak vertex error
 with its own step and weight, keeping the first tied maximum. The RMS
 maximum can occur on another step.
 
-To check density changes, run `Tests/Maya/grip_density.py` with Maya
-2022's mayapy and the staged module on `MAYA_MODULE_PATH`. The geometry
+To check density changes, run `Tests/Maya/grip_density.py` with the mayapy for your
+Maya version and its staged module on `MAYA_MODULE_PATH`. The geometry
 test checks five refinements of a procedural hem including UV seams,
 skin and Follow. Add `--gpu` for a settling and a lift solve at each
 density. It prints JSON with times, grip area, contact gaps and distances
@@ -321,8 +321,8 @@ for two garments. On one garment, **Sag-free** fits initial supports before
 any thread tightens. **Contact only** requires disabled or removed seams.
 
 Enable the [patched CUDA backend](CudaDevelopment.md#timed-stitches) and
-run `ctest --preset maya2022 -R maya.stitch` with CUDA integration tests
-enabled. The tests cover unequal edges, tacks, release, support, undo,
+run `ctest --preset maya2022 -R maya.stitch` or the `maya2025` equivalent
+with CUDA integration tests enabled. The tests cover unequal edges, tacks, release, support, undo,
 scene round trips and joint cache comparison.
 
 ## Velocity prediction

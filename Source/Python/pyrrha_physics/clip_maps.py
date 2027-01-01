@@ -4,7 +4,7 @@ from uuid import uuid4
 
 from maya import cmds
 from maya.api import OpenMaya as om
-from PySide2 import QtCore
+from ._qt import QtCore
 
 from . import map_meta as meta
 from .atlas_meta import current, plain, require, token

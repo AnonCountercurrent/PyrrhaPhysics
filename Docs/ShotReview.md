@@ -2,7 +2,7 @@
 
 Use the original animated mesh, the solver result and the final visible
 mesh as separate inspection points. A successful cache alone cannot certify
-the shape after later deformers. All steps below use the Maya 2022 manager.
+the shape after later deformers. All steps below use the Maya manager.
 
 ## Check the opening
 

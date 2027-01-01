@@ -1,6 +1,6 @@
 """Preview rest-length segments, inspect occlusion and author ordinary Maya constraints."""
 from maya import cmds
-from PySide2 import QtCore, QtGui, QtWidgets
+from ._qt import QtCore, QtGui, QtWidgets
 
 from . import ribbon, scene
 from .appearance import role

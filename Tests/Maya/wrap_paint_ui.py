@@ -1,7 +1,6 @@
 """Exercise both triangle domains of a quad in an isolated VP2 viewport."""
 from maya import cmds, OpenMayaUI
-from PySide2 import QtWidgets
-import shiboken2
+from pyrrha_physics._qt import QtWidgets, QAction, shiboken
 
 from fixture import output
 from paint_ui import canvas, event, save
@@ -55,7 +54,7 @@ def checks(root,log):
     action = next(item for item in cmds.menu(parent,q=True,itemArray=True)
                   if cmds.menuItem(item,q=True,label=True).startswith("Wrap · "+w))
     pointer = OpenMayaUI.MQtUtil.findMenuItem(action)
-    shiboken2.wrapInstance(int(pointer),QtWidgets.QAction).trigger()
+    shiboken.wrapInstance(int(pointer),QAction).trigger()
     yield 600
     tools = page.palette
     assert paint.current()==w and tools.live and page.state.isVisible(),page.message.text()

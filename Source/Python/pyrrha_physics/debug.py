@@ -1,7 +1,7 @@
 """Viewport diagnostics for the active garment in the Physics Manager."""
 from maya import cmds
 from maya.api import OpenMaya as om
-from PySide2 import QtCore, QtWidgets
+from ._qt import QtCore, QtWidgets
 
 from . import scene
 from .appearance import role, section

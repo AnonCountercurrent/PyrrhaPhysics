@@ -1,6 +1,6 @@
 """Preview and navigate differences without rebinding either cache."""
 from maya import cmds
-from PySide2 import QtCore, QtWidgets
+from ._qt import QtCore, QtWidgets, available_geometry
 
 from . import motion, scene
 from .appearance import role
@@ -98,7 +98,7 @@ class CompareDialog(QtWidgets.QDialog):
         self.timer.start(500)
         self.reset()
         unit = self.fontMetrics().height()
-        screen = QtWidgets.QApplication.desktop().availableGeometry(panel)
+        screen = available_geometry(panel)
         self.resize(min(int(screen.width()*.9), max(620, unit*37)),
                     min(int(screen.height()*.88), max(520, unit*32)))
 

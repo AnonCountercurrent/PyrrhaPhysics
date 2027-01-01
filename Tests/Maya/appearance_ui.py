@@ -3,8 +3,7 @@ import json
 import os
 
 from maya import cmds, OpenMayaUI
-from PySide2 import QtCore, QtGui, QtWidgets
-import shiboken2
+from pyrrha_physics._qt import QtCore, QtGui, QtWidgets, shiboken
 
 from layer_failure_ui import mounted
 from pressure_solve import stamp
@@ -147,7 +146,7 @@ def checks(root, log, shot, scale):
     path = project/"scenes"/name/take["scene"]
     assert stamp(path) == take["sceneSha256"]
     app = QtWidgets.QApplication.instance()
-    window = shiboken2.wrapInstance(int(OpenMayaUI.MQtUtil.mainWindow()), QtWidgets.QMainWindow)
+    window = shiboken.wrapInstance(int(OpenMayaUI.MQtUtil.mainWindow()), QtWidgets.QMainWindow)
     control = QtWidgets.QPushButton("Independent")
     control.ensurePolished()
 

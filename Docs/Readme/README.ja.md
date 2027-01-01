@@ -4,7 +4,7 @@
 
 PyrrhaPhysics は、高精度のクロスアニメーションとオフライン制作に向けた、オープンソースの GPU 加速物理シミュレーションフレームワークです。
 
-Maya 2022 モジュールがアニメーションを収集し、独立したワーカーが処理します。結果を検証してから、プロジェクトの相対パスでキャッシュを再生します。診断モードでは既知の変位で処理全体を確認します。既定の両ビルドに CUDA や物理ライブラリは不要です。
+Maya 2022 と Maya 2025 モジュールがアニメーションを収集し、独立したワーカーが処理します。結果を検証してから、プロジェクトの相対パスでキャッシュを再生します。診断モードでは既知の変位で処理全体を確認します。既定の両ビルドに CUDA や物理ライブラリは不要です。
 
 ## ショットの検査と調整
 
@@ -15,7 +15,7 @@ Maya 2022 モジュールがアニメーションを収集し、独立したワ�
 
 ## Windows x64 でのビルド
 
-CMake 3.21 以降と Visual Studio の C++ デスクトップ開発ツールを用意し、リポジトリのルートで PowerShell を開きます。
+Maya 2022 には CMake 3.21 以降、Maya 2025 には CMake 3.27.3 以降が必要です。Visual Studio の C++ デスクトップ開発ツールをインストールし、リポジトリのルートで PowerShell を開きます。
 
 ### 1. 独立ワーカー（Visual Studio 2022）
 
@@ -27,20 +27,42 @@ cmake --install build/worker --config Release
 .\build\stage\PyrrhaPhysics\worker\PyrrhaWorker.exe --version
 ```
 
-### 2. Maya モジュール（Visual Studio 2019、v142）
+### 2. Maya モジュール
 
-Maya 2022 と SDK のヘッダ、インポートライブラリを用意します。標準の場所にインストールしていない場合は、現在のシェルで `MAYA_LOCATION` を設定します。
+Maya 2022 または Maya 2025 と SDK のヘッダ、インポートライブラリを用意します。標準の場所にインストールしていない場合は、現在のシェルで `MAYA_LOCATION_2022` または `MAYA_LOCATION_2025` を設定します。
+
+| Maya | Python | Qt | Visual Studio | `MAYA_MODULE_PATH` |
+| --- | --- | --- | --- | --- |
+| 2022 | 3.7 | Qt 5 / PySide2 | 2019 (v142) | `build/stage/2022` |
+| 2025 | 3.11 | Qt 6 / PySide6 | 2022 (v143) | `build/stage/2025` |
+
+ワーカーは一度だけビルドします。使用する Maya のバージョンごとに該当する手順を実行し、各 `.mll` を別々のモジュールディレクトリに置きます。
+
+**Maya 2022**
 
 ```powershell
 cmake --preset maya2022
 cmake --build --preset maya2022
+cmake --install build/worker --config Release --prefix build/stage/2022
 cmake --install build/maya2022 --config Release
 ctest --preset maya2022 --output-on-failure
 ```
 
-スモークテストでは `mayapy` でプラグインのロード、アンロード、再ロードを行い、インストールしたワーカーとバージョンを照合します。既存のプロジェクトを使う場合は、`maya2022` の構成時に `-DPYRRHA_TEST_PROJECT="<project root>"` を指定します。ルートには `workspace.mel` が必要です。
+**Maya 2025**
 
-対話操作では Maya の起動前に、このセッションの `MAYA_MODULE_PATH` に `build/stage` を追加し、スクリプト エディタの Python タブで次のコードを実行します。
+```powershell
+cmake --preset maya2025
+cmake --build --preset maya2025
+cmake --install build/worker --config Release --prefix build/stage/2025
+cmake --install build/maya2025 --config Release
+ctest --preset maya2025 --output-on-failure
+```
+
+Python の変更は `./Tools/Install-MayaScripts.ps1` で両方のモジュールに反映できます。Maya 2025 だけを更新するには `-MayaVersion 2025` を追加します。
+
+スモークテストでは `mayapy` でプラグインのロード、アンロード、再ロードを行い、インストールしたワーカーとバージョンを照合します。既存のプロジェクトを使う場合は、`maya2022` または `maya2025` の構成時に `-DPYRRHA_TEST_PROJECT="<project root>"` を指定します。ルートには `workspace.mel` が必要です。
+
+対話操作では Maya の起動前に、このセッションの `MAYA_MODULE_PATH` に `build/stage/2022` または `build/stage/2025` を追加し、スクリプト エディタの Python タブで次のコードを実行します。
 
 ```python
 import pyrrha_physics
@@ -51,7 +73,7 @@ print(pyrrha_physics.worker_path())
 
 `PyrrhaMaya` のロード後は、Python の `maya.cmds.pyrrha_physics_tools()` または MEL の `pyrrha_physics_tools;` でパネルを開くか、開いているパネルにフォーカスできます。引数はありません。
 
-`./Tools/Open-Maya2022.ps1 -Project "<project root>"` でも、独立した Maya セッションでモジュールとパネルを開けます。信頼できるシーンを指定するには `-Scene "scenes/example.mb"` を追加します。`-Check` は別プロセスでロードを検証して終了します。
+`./Tools/Open-Maya2022.ps1 -Project "<project root>"` または `./Tools/Open-Maya2025.ps1 -Project "<project root>"` でも、独立した Maya セッションでモジュールとパネルを開けます。信頼できるシーンを指定するには `-Scene "scenes/example.mb"` を追加します。`-Check` は別プロセスでロードを検証して終了します。
 対応するカメラのトランスフォームがあるシーンでは、`-Textured -Camera PortraitCam` でテクスチャ付きのビューを開けます。[言語コード](../../Docs/Localization.md)で今回のセッションのパネル言語を指定できます。たとえば `-Language zh-TW` で繁体字中国語になります。
 `-Frame 60` のように再生範囲内の整数フレームを指定すると、その時点を表示できます。
 シーンにライトがある場合は、`-SceneLights` でビューポートにシーンのライトを適用できます。
@@ -97,7 +119,7 @@ Maya 2022 の標準カラー設定で暗い生地を確認するには、`-ViewT
 
 全体を比較したあと、マウント中のシミュレーション出力でつかみや支えの頂点を選びます。**選択頂点を使う** を押して再度比較すると、[選択範囲のピークと初回超過](../../Docs/SubstepPlayback.md#compare-a-vertex-selection)を確認できます。ピークに移動しても範囲は変わりません。もう一度 **選択頂点を使う** を押すと範囲を更新でき、**全体に戻す** で全頂点の比較に戻れます。
 
-同じソルバの衣服2着は **シミュレーション** の CUDA モードで[初期間隔を確認して同時に計算](../../Docs/Layers.md#maya-2022)できます。**キャッシュ** でペアをマウントして、最も接近した部分を両側から確認します。
+同じソルバの衣服2着は **シミュレーション** の CUDA モードで[初期間隔を確認して同時に計算](../../Docs/Layers.md#maya)できます。**キャッシュ** でペアをマウントして、最も接近した部分を両側から確認します。
 
 シーンには `cache/pyrrha/<jobId>/` 以下のプロジェクト相対パスが記録されます。移動時はフォルダ全体を保ってください。単独ジョブは `result.json` で結果を公開します。[CUDA 同時計算](../../Docs/Layers.md)ではグループと両方の衣服のフォルダをまとめて保管します。共通の `complete.json` が両方の結果を公開し、中断した試行は別に残ります。`pyrCache.outStatus` は `cache`、`input` または入力へ戻った理由を示します。ID や三角形の順序が変わるとマウントできません。版ごとの設定と再生検査は[物理ジョブと互換性](../../Docs/PhysicalJobs.md)を参照してください。欠損ファイルや無効なフレームでは入力に戻ります。
 
@@ -205,13 +227,13 @@ Pin、Attach、Grab、Goal、Surface、Hold で **強度をミュート** をオ
 
 ## 変形シーケンスを出力する
 
-**Pyrrha > Export Deformation…** または **出力** ページを使います。マウントしたクロスや表示シェイプを、安定したポリゴン・UV インデックス、サンプル時の三角形分割、変換、任意のバインド入力とともに出力します。[シーケンスガイド](../../Docs/Sequence.md)では Maya コマンド、検査規則、バイナリ構造、独立した Python リーダーを説明しています。[Alembic ガイド](../../Docs/Alembic.md)では Maya 2022 付属の Python での変換と独立した再読込を扱います。`Tools/Preview-Alembic.ps1` で Pyrrha モジュールをロードせずに検証済みの出力を1つまたは2つ並べて確認できます。
+**Pyrrha > Export Deformation…** または **出力** ページを使います。マウントしたクロスや表示シェイプを、安定したポリゴン・UV インデックス、サンプル時の三角形分割、変換、任意のバインド入力とともに出力します。[シーケンスガイド](../../Docs/Sequence.md)では Maya コマンド、検査規則、バイナリ構造、独立した Python リーダーを説明しています。[Alembic ガイド](../../Docs/Alembic.md)では Maya 2022 または Maya 2025 付属の Python での変換と独立した再読込を扱います。`Tools/Preview-Alembic.ps1 -MayaVersion 2022` または `Tools/Preview-Alembic.ps1 -MayaVersion 2025` で Pyrrha モジュールをロードせずに検証済みの出力を1つまたは2つ並べて確認できます。
 
 ## 裾を持ち上げるテストショット
 
-ネイティブワーカーを導入し、`MAYA_MODULE_PATH` に配置先、`PYRRHA_TEST_PROJECT` に破棄可能なプロジェクトを指定します。Maya 2022 の mayapy で `Tests/Maya/hem_demo.py` を実行します。スキニング済みのシャツ、胴体、アニメーション付きの手のひらプロキシを生成します。既定では `scenes/HemLift_<id>` に4つのバイナリシーン、`data` の同名フォルダにジョブ一覧と測定値を保存します。このシーン固有の設定は 30 fps、各フレーム6サブステップ、身体の駆動強度比 4000 です。
+ネイティブワーカーを導入し、`MAYA_MODULE_PATH` に配置先、`PYRRHA_TEST_PROJECT` に破棄可能なプロジェクトを指定します。Maya 2022 または Maya 2025 の mayapy で `Tests/Maya/hem_demo.py` を実行します。スキニング済みのシャツ、胴体、アニメーション付きの手のひらプロキシを生成します。既定では `scenes/HemLift_<id>` に4つのバイナリシーン、`data` の同名フォルダにジョブ一覧と測定値を保存します。このシーン固有の設定は 30 fps、各フレーム6サブステップ、身体の駆動強度比 4000 です。
 
-フレーム 87 で持ち上げと解放を遅らせたシーンを比較します。3番目の変種はブラシの範囲だけを変えます。各サブステップで共通の対象、解放後の動き、接触追従、フレームチェックサム、再読込後の再生を確認します。`Tests/Maya/run_gui.ps1 -Project "<project root>" -Suite Hem -Demo HemLift_<id>` でビューポート画像を生成します。4シーン版では `-Suite ContactView` に替えると表示、障害の切り分け、後処理をテストできます。
+フレーム 87 で持ち上げと解放を遅らせたシーンを比較します。3番目の変種はブラシの範囲だけを変えます。各サブステップで共通の対象、解放後の動き、接触追従、フレームチェックサム、再読込後の再生を確認します。`Tests/Maya/run_gui.ps1 -Project "<project root>" -MayaVersion 2022 -Suite Hem -Demo HemLift_<id>` または `Tests/Maya/run_gui.ps1 -Project "<project root>" -MayaVersion 2025 -Suite Hem -Demo HemLift_<id>` でビューポート画像を生成します。4シーン版では `-Suite ContactView` に替えると表示、障害の切り分け、後処理をテストできます。
 
 `--segments 4 --pair` を追加すると静止時の各辺を4分割し、既定で 12462 頂点の自由運動版と持ち上げ版を実行します。`--method mas` で新しいデモの全変種に MAS を指定できます。元の頂点 ID を保ち、三角形の親子関係、補間したスキンと襟のウェイト、独立した UV インデックスで入力の比較可能性を保ちます。ブラシは各表面が静止してから評価するため、動きを比べる前に適用範囲を確認します。nvidia-smi があればデバイス全体のメモリ使用量も記録します。
 
@@ -222,8 +244,8 @@ Pin、Attach、Grab、Goal、Surface、Hold で **強度をミュート** をオ
 - ワーカーの契約テストには別の Python 3.7 以降と標準ライブラリを使います。`-DBUILD_TESTING=OFF` では不要です。
 - 任意の `ClearanceProbe <job directory> <new.csv> [stride]` は両方の表面データがある整数フレームで距離を測定し、返された三角形 ID のペアを個別に確認します。
 - Maya テストは一時サブプロジェクトを作成します。CTest はシーングラフ、収集、失敗処理、非同期実行、ランダムアクセスを検査します。
-- 新しい PowerShell で `./Tests/Maya/run_gui.ps1 -Project "<test project>" -Scale 1` を実行すると専用の Maya が起動し、終了時に閉じます。`-Scale 1.5` は拡大表示、`-Suite Languages` は全パネル言語、狭いレイアウト、設定保存を確認します。`-Physics -Suite Environment` は重力、接触、記録済み設定との比較を検査します。フルテストに `-Physics` を付けると CUDA と接触再生も実行します。`-Suite Paint` は実際のビューポート入力、オーバーレイ、大規模メッシュを検査します。ログと画像はテストプロジェクトに残ります。
-- `MAYA_MODULE_PATH` に配置先を指定し、Maya 2022 の mayapy で `Tests/Maya/benchmark.py` を実行します。新しい JSON レポートのパスを指定できます。ホスト I/O を含む 100000 点の診断処理を測定します。
+- 新しい PowerShell で `./Tests/Maya/run_gui.ps1 -Project "<test project>" -MayaVersion 2022 -Scale 1` または `./Tests/Maya/run_gui.ps1 -Project "<test project>" -MayaVersion 2025 -Scale 1` を実行すると専用の Maya が起動し、終了時に閉じます。`-Scale 1.5` は拡大表示、`-Suite Languages` は全パネル言語、狭いレイアウト、設定保存を確認します。`-Physics -Suite Environment` は重力、接触、記録済み設定との比較を検査します。フルテストに `-Physics` を付けると CUDA と接触再生も実行します。`-Suite Paint` は実際のビューポート入力、オーバーレイ、大規模メッシュを検査します。ログと画像はテストプロジェクトに残ります。
+- `MAYA_MODULE_PATH` に配置先を指定し、Maya 2022 または Maya 2025 の mayapy で `Tests/Maya/benchmark.py` を実行します。新しい JSON レポートのパスを指定できます。ホスト I/O を含む 100000 点の診断処理を測定します。
 
 ## ソース構成
 

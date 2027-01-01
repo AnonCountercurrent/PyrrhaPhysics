@@ -248,7 +248,7 @@ a specific replay, pass `--request NONCE` to `verify-clip` and use
 `cancel-fit-<NONCE>.request` in the snapshot directory. Choose a fresh
 32-character lowercase hexadecimal nonce per invocation.
 
-## Checking the live scene in Maya 2022
+## Checking the live scene in Maya
 
 After successful independent replay, open the project containing the
 original scene, snapshot, cache and package. Enable the same mounted cache

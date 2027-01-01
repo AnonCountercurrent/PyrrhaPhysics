@@ -1,5 +1,5 @@
 """Compact Maya controls. Install the stylesheet only on a Physics Manager instance."""
-from PySide2 import QtCore, QtGui, QtWidgets
+from ._qt import QtCore, QtGui, QtWidgets
 
 
 class _EmblemEngine(QtGui.QIconEngine):
@@ -37,7 +37,7 @@ def manager_icon(png):
     """Use the matching vector artwork for Qt, keeping the shelf PNG as a fallback."""
     svg = png.with_suffix(".svg")
     if svg.is_file():
-        from PySide2 import QtSvg
+        from ._qt import QtSvg
         renderer = QtSvg.QSvgRenderer(str(svg))
         if renderer.isValid() and renderer.elementExists("layer1"):
             return QtGui.QIcon(_EmblemEngine(renderer))

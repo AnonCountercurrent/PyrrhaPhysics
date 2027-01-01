@@ -3,7 +3,7 @@ from datetime import datetime
 import os
 
 from maya import cmds
-from PySide2 import QtCore, QtWidgets
+from ._qt import QtCore, QtWidgets, available_geometry
 
 from . import clip_peek, map_meta as meta, map_report as report
 from .atlas_meta import require
@@ -102,7 +102,7 @@ class MapDialog(LocalizedDialog):
         for item in self.findChildren(QtWidgets.QPushButton):
             item.setDefault(False)
             item.setAutoDefault(False)
-        bounds = QtWidgets.QApplication.desktop().availableGeometry(self.page)
+        bounds = available_geometry(self.page)
         font = self.fontMetrics()
         self.resize(min(max(464, font.horizontalAdvance("0"*60)), int(bounds.width()*.9)),
                     min(max(592, font.height()*37), int(bounds.height()*.85)))

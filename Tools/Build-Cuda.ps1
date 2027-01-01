@@ -81,6 +81,8 @@ Invoke-PyrrhaBuildTool cmake @('-S', $root, '-B', $worker, '-G', 'Visual Studio 
 Invoke-PyrrhaBuildTool cmake @('--build', $worker, '--config', 'Release', '--parallel', "$Jobs")
 Invoke-PyrrhaBuildTool ctest @('--test-dir', $worker, '-C', 'Release', '--output-on-failure')
 if ($Stage) {
-    Invoke-PyrrhaBuildTool cmake @('--install', $worker, '--config', 'Release',
-                                  '--prefix', "$root/build/stage")
+    foreach ($year in '2022','2025') {
+        Invoke-PyrrhaBuildTool cmake @('--install', $worker, '--config', 'Release',
+                                      '--prefix', "$root/build/stage/$year")
+    }
 }

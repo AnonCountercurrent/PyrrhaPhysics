@@ -1,6 +1,6 @@
 """Read-only comparison of displayed Maya assets and published mesh samples."""
 from maya import cmds
-from PySide2 import QtCore, QtWidgets
+from ._qt import QtCore, QtWidgets
 
 from . import fidelity, wrap_scene
 from .i18n import tr

@@ -66,9 +66,9 @@ def _activate(code):
     if _windows:
         # Maya can destroy the C++ dialog while its Python wrapper is still
         # referenced by the dock. Never send that wrapper a translation event.
-        import shiboken2
+        from ._qt import shiboken
         for window in list(_windows):
-            if shiboken2.isValid(window):
+            if shiboken.isValid(window):
                 window.apply_language()
             else:
                 _windows.discard(window)
@@ -137,7 +137,7 @@ class PanelText:
     node names, file paths, user input or dynamically populated list items.
     """
     def __init__(self, panel):
-        from PySide2 import QtWidgets
+        from ._qt import QtWidgets
         self.captions = []
         self.options = []
         if panel.windowTitle() in ENGLISH:
@@ -158,7 +158,7 @@ class PanelText:
 
     def apply(self, window=None):
         if window is not None:
-            from PySide2 import QtCore
+            from ._qt import QtCore
             window.setLayoutDirection(QtCore.Qt.RightToLeft if _language in RIGHT_TO_LEFT else QtCore.Qt.LeftToRight)
         for setter, source in self.captions:
             setter(tr(source))

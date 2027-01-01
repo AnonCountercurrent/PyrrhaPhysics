@@ -1,4 +1,4 @@
-"""Undoable removal of private wrap structures on Maya 2022 DAG meshes."""
+"""Undoable removal of private wrap structures on Maya DAG meshes."""
 from maya import cmds
 
 from fixture import expect_error, only, run, swatch
@@ -134,6 +134,16 @@ def protected():
         expect_error(lambda:cmds.pyrUnbindWrap(node=w))
         assert cmds.objExists(keep) and cmds.objExists(w)
         assert snapshot==(inventory(),wiring([w,result,raw]),selected())
+
+    # A shading ID with another consumer is no longer private to this wrap.
+    part, = cmds.listConnections(result+".inMesh",s=True,d=False,type="groupParts")
+    source, = cmds.listConnections(part+".groupId",s=True,d=False,p=True,type="groupId")
+    other_input = cmds.createNode("groupParts")+".groupId"
+    cmds.connectAttr(source,other_input)
+    blocked()
+    assert cmds.isConnected(source,other_input)
+    cmds.undo()
+    assert not cmds.isConnected(source,other_input)
 
     for n in (model,w,result,raw):
         cmds.lockNode(n,lock=True)

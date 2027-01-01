@@ -5,8 +5,7 @@ from queue import Empty, Queue
 from threading import Thread
 
 from maya import OpenMayaUI
-from PySide2 import QtCore, QtGui, QtWidgets
-import shiboken2
+from ._qt import QtCore, QtGui, QtWidgets, available_geometry, shiboken
 
 from . import atlas, tasks
 from .atlas_compose import Compose
@@ -22,8 +21,8 @@ ERRORS = (OSError, ValueError, TypeError, KeyError, RuntimeError, OverflowError,
 
 def show(*_):
     global _window
-    if _window is None or not shiboken2.isValid(_window):
-        parent = shiboken2.wrapInstance(int(OpenMayaUI.MQtUtil.mainWindow()), QtWidgets.QWidget)
+    if _window is None or not shiboken.isValid(_window):
+        parent = shiboken.wrapInstance(int(OpenMayaUI.MQtUtil.mainWindow()), QtWidgets.QWidget)
         load_language()
         _window = AtlasDialog(parent)
     _window.show()
@@ -34,7 +33,7 @@ def show(*_):
 
 def close():
     global _window
-    if _window is not None and shiboken2.isValid(_window):
+    if _window is not None and shiboken.isValid(_window):
         _window.close()
         _window.deleteLater()
     _window = None
@@ -104,7 +103,7 @@ class AtlasDialog(LocalizedDialog):
         self.resize(max(820, metrics.horizontalAdvance("0"*102)+60),
                     max(620, 32*metrics.height()+100))
         if parent:
-            available = QtWidgets.QApplication.desktop().availableGeometry(parent)
+            available = available_geometry(parent)
             self.resize(min(self.width(), available.width()-32), min(self.height(), available.height()-64))
 
     def translate_controls(self):

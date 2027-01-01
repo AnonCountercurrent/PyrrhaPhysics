@@ -4,8 +4,8 @@ English | [Japanese](Docs/Readme/README.ja.md) | [Simplified Chinese](Docs/Readm
 
 An open-source GPU-accelerated physics simulation framework for high-fidelity cloth animation and offline production workflows.
 
-The Maya 2022 diagnostic pipeline samples animation, runs a standalone
-worker, verifies results and plays back project-relative caches. The
+The diagnostic pipeline for Maya 2022 and 2025 samples animation, runs
+a standalone worker, verifies results and plays back project-relative caches. The
 diagnostic backend applies a known positional offset for validation.
 Both default builds work without CUDA or a physics library.
 
@@ -42,8 +42,9 @@ Both default builds work without CUDA or a physics library.
 
 ## Build on Windows x64
 
-Use CMake 3.21 or newer and the Visual Studio C++ desktop tools. Run these
-commands from the repository root in PowerShell.
+Use CMake 3.21 or later for Maya 2022 and 3.27.3 or later for Maya 2025.
+Install the Visual Studio C++ desktop tools. Run the commands from the
+repository root in PowerShell.
 
 ### 1. Standalone worker (Visual Studio 2022)
 
@@ -55,25 +56,51 @@ cmake --install build/worker --config Release
 .\build\stage\PyrrhaPhysics\worker\PyrrhaWorker.exe --version
 ```
 
-### 2. Maya module (Visual Studio 2019, v142)
+### 2. Maya module
 
-Use Maya 2022 with its SDK headers and import libraries. Set `MAYA_LOCATION`
-in the current shell if Maya is not installed in its default location.
+Use the SDK headers and import libraries for each target. For a custom
+installation, set `MAYA_LOCATION_2022` or `MAYA_LOCATION_2025` in the current
+shell before configuring the corresponding preset.
+
+| Maya | Python | Qt | Visual Studio | `MAYA_MODULE_PATH` |
+| --- | --- | --- | --- | --- |
+| 2022 | 3.7 | Qt 5 / PySide2 | 2019 (v142) | `build/stage/2022` |
+| 2025 | 3.11 | Qt 6 / PySide6 | 2022 (v143) | `build/stage/2025` |
+
+Build the worker once. Run the block for each Maya version you use.
+Keep each `.mll` in its own module directory.
+
+**Maya 2022**
 
 ```powershell
 cmake --preset maya2022
 cmake --build --preset maya2022
+cmake --install build/worker --config Release --prefix build/stage/2022
 cmake --install build/maya2022 --config Release
 ctest --preset maya2022 --output-on-failure
 ```
 
+**Maya 2025**
+
+```powershell
+cmake --preset maya2025
+cmake --build --preset maya2025
+cmake --install build/worker --config Release --prefix build/stage/2025
+cmake --install build/maya2025 --config Release
+ctest --preset maya2025 --output-on-failure
+```
+
+After editing Python, run `./Tools/Install-MayaScripts.ps1` to update both
+staged modules. Add `-MayaVersion 2025` to update only Maya 2025.
+
 The Maya smoke test uses `mayapy` to load, unload and reload the staged
 plug-in and check its version against the installed worker. To test with
 an existing Maya project, pass `-DPYRRHA_TEST_PROJECT="<project root>"`
-when configuring `maya2022`. The directory must contain `workspace.mel`.
+when configuring `maya2022` or `maya2025`. The directory must contain `workspace.mel`.
 
-To try the module interactively, add `build/stage` to `MAYA_MODULE_PATH`
-for the current Maya session before launch. In Maya's Python Script Editor:
+For an interactive session, add the matching directory (`build/stage/2022`
+or `build/stage/2025`) to `MAYA_MODULE_PATH` before launching Maya. Run the
+following in Maya's Python Script Editor.
 
 ```python
 import pyrrha_physics
@@ -86,8 +113,9 @@ Once `PyrrhaMaya` is loaded in interactive Maya, other tools can open or
 focus the Physics Manager with `maya.cmds.pyrrha_physics_tools()` in Python
 or `pyrrha_physics_tools;` in MEL. The command takes no arguments.
 
-Alternatively, use `./Tools/Open-Maya2022.ps1 -Project "<project root>"`.
-It opens an isolated Maya session with the staged module and Manager.
+Alternatively, use `./Tools/Open-Maya2022.ps1 -Project "<project root>"`
+or `./Tools/Open-Maya2025.ps1 -Project "<project root>"`.
+Each launcher opens an isolated Maya session with the staged module and Manager.
 Add `-Scene "scenes/example.mb"` for a trusted scene in that project.
 Use `-Textured -Camera PortraitCam` to open a saved view if the scene has
 that camera transform. Use a [panel language code](Docs/Localization.md),
@@ -171,7 +199,7 @@ and Manager both edit the same solver node.
    the worker. Compare inputs to re-sample the hash without creating a job.
 
 For two garments on one solver, [check their starting separation and run
-a joint simulation](Docs/Layers.md#maya-2022) from the CUDA mode of
+a joint simulation](Docs/Layers.md#maya) from the CUDA mode of
 **Simulation**. Attach the resulting pair in **Cache** to review both sides
 of the closest contact.
 
@@ -560,14 +588,15 @@ UV indexes, sampled triangulation, transforms and an optional bind input.
 Use the [sequence guide](Docs/Sequence.md) for Maya commands, inspection
 rules, the binary layout and the standalone Python reader.
 The [Alembic guide](Docs/Alembic.md) covers conversion and independent
-readback with the Python interpreter that ships with Maya 2022.
-Use `Tools/Preview-Alembic.ps1` to review one or two verified deliveries
+readback with the Python interpreter that ships with Maya 2022 or 2025.
+Use `Tools/Preview-Alembic.ps1 -MayaVersion 2022` or
+`Tools/Preview-Alembic.ps1 -MayaVersion 2025` to review one or two verified deliveries
 side by side without loading the Pyrrha Maya module.
 
 ## Hem-lift acceptance shot
 
 With the native worker installed, run `Tests/Maya/hem_demo.py` via
-Maya 2022 mayapy with `MAYA_MODULE_PATH` set to the staging directory
+mayapy from Maya 2022 or 2025 with `MAYA_MODULE_PATH` set to the matching directory
 and `PYRRHA_TEST_PROJECT` set to a disposable project. It builds a
 procedural skinned jersey, torso and animated palm proxy. By default each run
 creates four binary scenes under `scenes/HemLift_<id>` and a matching
@@ -579,7 +608,8 @@ Compare the lift and delayed-release scenes at frame 87. The third
 variation changes brush coverage alone. The script checks the common
 targets at all substeps, the motion after release, contact tracking,
 frame checksums and playback in reopened scenes. Run
-`Tests/Maya/run_gui.ps1 -Project "<project root>" -Suite Hem -Demo HemLift_<id>`
+`Tests/Maya/run_gui.ps1 -Project "<project root>" -MayaVersion 2022 -Suite Hem -Demo HemLift_<id>` or
+`Tests/Maya/run_gui.ps1 -Project "<project root>" -MayaVersion 2025 -Suite Hem -Demo HemLift_<id>`
 for the corresponding viewport images. Use the same command with
 `-Suite ContactView` on the four-scene demo for display, failure isolation
 and cleanup tests.
@@ -611,7 +641,8 @@ NumPy is not distributed or loaded into Maya by this project.
 - Maya tests create disposable subprojects. The CTest suites cover the
   scene graph, sampling, failure handling, async execution and random access.
 - For the opt-in GUI test use a fresh PowerShell process and run
-  `./Tests/Maya/run_gui.ps1 -Project "<test project>" -Scale 1`.
+  `./Tests/Maya/run_gui.ps1 -Project "<test project>" -MayaVersion 2022 -Scale 1` or
+  `./Tests/Maya/run_gui.ps1 -Project "<test project>" -MayaVersion 2025 -Scale 1`.
   This launches and closes its own Maya session. Repeat with `-Scale 1.5`
   to inspect a scaled display. Use `-Suite Languages` to check all panel
   languages, narrow layouts and saved preferences.
@@ -619,7 +650,7 @@ NumPy is not distributed or loaded into Maya by this project.
   Add `-Physics` to the full suite to include CUDA and contact
   playback. Add `-Suite Paint` to run real Viewport 2.0 input, overlay
   and large-mesh checks. Logs and captures stay in the test project.
-- Run `Tests/Maya/benchmark.py` with Maya 2022 mayapy and the staged module
+- Run `Tests/Maya/benchmark.py` with mayapy from Maya 2022 or 2025 and the staged module
   on `MAYA_MODULE_PATH`. An optional argument names a new JSON file for the
   report. It measures the 100000-point diagnostic path including host I/O.
 

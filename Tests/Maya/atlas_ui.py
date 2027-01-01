@@ -3,7 +3,7 @@ import os
 import time
 
 from maya import cmds
-from PySide2 import QtWidgets
+from pyrrha_physics._qt import QtWidgets, available_geometry
 
 from atlas_task import bake_pair
 from pose_fit_test import fixture, xyz
@@ -23,7 +23,7 @@ def checks(root, log, trigger):
     yield 420
     dialog = atlas_dialog._window
     assert dialog and dialog.isVisible()
-    log("available {} min {} font {}".format(QtWidgets.QApplication.desktop().availableGeometry(dialog),
+    log("available {} min {} font {}".format(available_geometry(dialog),
                                              dialog.minimumSizeHint(), dialog.fontMetrics().height()))
     initial = dialog.size()
     compose, mix = dialog.compose, dialog.mixer

@@ -4,7 +4,7 @@
 
 PyrrhaPhysics manhaja ce mai buɗaɗɗiyar lambar tushe don kwaikwayon dokokin kimiyyar lissafi. Tana amfani da GPU don hanzarta lissafin motsin zane dalla-dalla a ayyukan shirya fina-finai da ba sa buƙatar sakamako nan take.
 
-A Maya 2022, gwajin bayanai yana ɗaukar samfurorin motsi, ya gudanar da shiri mai zaman kansa, ya tantance sakamako sannan ya sake kunna ma'ajiya. Hanyoyin fayiloli suna farawa daga babban fayil ɗin aiki. Injin gwaji yana matsar da maki da adadin da aka sani don tabbatar da sakamakon. Duk hanyoyin gini biyu na asali suna aiki ba tare da CUDA ko ɗakin karatu na kimiyyar lissafi ba.
+A Maya 2022 da 2025, gwajin bayanai yana ɗaukar samfurorin motsi, ya gudanar da shiri mai zaman kansa, ya tantance sakamako sannan ya sake kunna ma'ajiya. Hanyoyin fayiloli suna farawa daga babban fayil ɗin aiki. Injin gwaji yana matsar da maki da adadin da aka sani don tabbatar da sakamakon. Duk hanyoyin gini biyu na asali suna aiki ba tare da CUDA ko ɗakin karatu na kimiyyar lissafi ba.
 
 ## Duba sashe na fim ka inganta shi
 
@@ -15,7 +15,7 @@ A Maya 2022, gwajin bayanai yana ɗaukar samfurorin motsi, ya gudanar da shiri m
 
 ## Gina manhajar a Windows x64
 
-Yi amfani da CMake 3.21 ko sabuwar siga da kayan aikin Visual Studio na C++ na kwamfutar tebur. Daga babban kundin ma'ajiyar lamba, gudanar da waɗannan umarni a PowerShell.
+Yi amfani da CMake 3.21 (Maya 2022) / 3.27.3 (Maya 2025) ko sabuwar siga da kayan aikin Visual Studio na C++ na kwamfutar tebur. Daga babban kundin ma'ajiyar lamba, gudanar da waɗannan umarni a PowerShell.
 
 ### 1. Shirin da ke aiki shi kaɗai (Visual Studio 2022)
 
@@ -27,20 +27,42 @@ cmake --install build/worker --config Release
 .\build\stage\PyrrhaPhysics\worker\PyrrhaWorker.exe --version
 ```
 
-### 2. Ƙarin shirin Maya (Visual Studio 2019, v142)
+### 2. Ƙarin shirin Maya
 
-Yi amfani da Maya 2022 tare da fayilolin kan SDK da ɗakunan karatu na shigar da ayyuka. Idan ba a girka Maya a wurin da aka saba ba, saita `MAYA_LOCATION` a tagar umarnin da kake amfani da ita.
+Yi amfani da Maya 2022 ko 2025 tare da fayilolin kan SDK da ɗakunan karatu na shigar da ayyuka. Idan ba a girka Maya a wurin da aka saba ba, saita `MAYA_LOCATION_2022` ko `MAYA_LOCATION_2025` a tagar umarnin da kake amfani da ita.
+
+| Maya | Python | Qt | Visual Studio | `MAYA_MODULE_PATH` |
+| --- | --- | --- | --- | --- |
+| 2022 | 3.7 | Qt 5 / PySide2 | 2019 (v142) | `build/stage/2022` |
+| 2025 | 3.11 | Qt 6 / PySide6 | 2022 (v143) | `build/stage/2025` |
+
+Gina shirin sarrafa aikin sau ɗaya. Gudanar da rukunin umarnin da ya dace da kowace sigar Maya da kake amfani da ita. Sanya kowane fayil na `.mll` a cikin babban fayil na ɓangaren da ya dace.
+
+**Maya 2022**
 
 ```powershell
 cmake --preset maya2022
 cmake --build --preset maya2022
+cmake --install build/worker --config Release --prefix build/stage/2022
 cmake --install build/maya2022 --config Release
 ctest --preset maya2022 --output-on-failure
 ```
 
-Gwajin farko na Maya yana amfani da `mayapy` don loda kayan ƙarin da aka shirya, cire su sannan ya sake loda su. Yana kwatanta sigarsu da ta shirin sarrafa aikin da aka shigar. Don gwadawa da aikin Maya da ake da shi, ba da `-DPYRRHA_TEST_PROJECT="<project root>"` lokacin saita `maya2022`. Dole a sami `workspace.mel` a babban fayil ɗin.
+**Maya 2025**
 
-Don gwada wannan ɓangaren manhajar, ƙara `build/stage` a cikin `MAYA_MODULE_PATH` domin zaman nan kafin ka kunna Maya. Gudanar da umarnin da ke ƙasa a Python Script Editor na Maya.
+```powershell
+cmake --preset maya2025
+cmake --build --preset maya2025
+cmake --install build/worker --config Release --prefix build/stage/2025
+cmake --install build/maya2025 --config Release
+ctest --preset maya2025 --output-on-failure
+```
+
+Bayan gyara rubutun Python, gudanar da `./Tools/Install-MayaScripts.ps1` don sabunta ɓangarorin biyu. Ƙara `-MayaVersion 2025` don sabunta Maya 2025 kaɗai.
+
+Gwajin farko na Maya yana amfani da `mayapy` don loda kayan ƙarin da aka shirya, cire su sannan ya sake loda su. Yana kwatanta sigarsu da ta shirin sarrafa aikin da aka shigar. Don gwadawa da aikin Maya da ake da shi, ba da `-DPYRRHA_TEST_PROJECT="<project root>"` lokacin saita `maya2022` ko `maya2025`. Dole a sami `workspace.mel` a babban fayil ɗin.
+
+Don gwada wannan ɓangaren manhajar, ƙara `build/stage/2022` ko `build/stage/2025` a cikin `MAYA_MODULE_PATH` domin zaman nan kafin ka kunna Maya. Gudanar da umarnin da ke ƙasa a Python Script Editor na Maya.
 
 ```python
 import pyrrha_physics
@@ -51,7 +73,7 @@ print(pyrrha_physics.worker_path())
 
 Bayan an loda `PyrrhaMaya` a cikin Maya, sauran kayan aiki za su iya buɗe Physics Manager ko su kawo shi gaba ta hanyar amfani da `maya.cmds.pyrrha_physics_tools()` a Python ko `pyrrha_physics_tools;` a MEL. Umarnin ba ya karɓar wata ƙarin ƙima.
 
-Za ka iya kuma amfani da `./Tools/Open-Maya2022.ps1 -Project "<project root>"`. Yana buɗe zaman Maya mai zaman kansa tare da ɓangaren da aka shirya da manaja. Ƙara `-Scene "scenes/example.mb"` don buɗe wani fage da ka yarda da shi a cikin wannan aikin. Yi amfani da `-Textured -Camera PortraitCam` don dawo da kallon da aka ajiye idan akwai nodin sauyin kyamarar a fagen. Yi amfani da [lambar harshen allon sarrafawa](../../Docs/Localization.md), misali `-Language zh-TW`, don zaɓar harshen wannan zaman. Yi amfani da `-Frame 60` don duba cikakken firam a zangon sake kunnawa. Idan akwai fitilu a fagen, ƙara `-SceneLights` don amfani da su a tagar kallo. Ga zane mai duhun launi, gwada `-ViewTransform "Un-tone-mapped (sRGB)" -Exposure 1.35` a tsarin launi da aka saba amfani da shi na Maya 2022. Waɗannan zaɓuɓɓuka suna shafar tagar kallo kawai. Yi amfani da `-Check` don tantance lodawa a wani tsarin gwaji dabam, sa'an nan ka fita.
+Za ka iya kuma amfani da `./Tools/Open-Maya2022.ps1 -Project "<project root>"` ko `./Tools/Open-Maya2025.ps1 -Project "<project root>"`. Yana buɗe zaman Maya mai zaman kansa tare da ɓangaren da aka shirya da manaja. Ƙara `-Scene "scenes/example.mb"` don buɗe wani fage da ka yarda da shi a cikin wannan aikin. Yi amfani da `-Textured -Camera PortraitCam` don dawo da kallon da aka ajiye idan akwai nodin sauyin kyamarar a fagen. Yi amfani da [lambar harshen allon sarrafawa](../../Docs/Localization.md), misali `-Language zh-TW`, don zaɓar harshen wannan zaman. Yi amfani da `-Frame 60` don duba cikakken firam a zangon sake kunnawa. Idan akwai fitilu a fagen, ƙara `-SceneLights` don amfani da su a tagar kallo. Ga zane mai duhun launi, gwada `-ViewTransform "Un-tone-mapped (sRGB)" -Exposure 1.35` a tsarin launi da aka saba amfani da shi na Maya 2022. Waɗannan zaɓuɓɓuka suna shafar tagar kallo kawai. Yi amfani da `-Check` don tantance lodawa a wani tsarin gwaji dabam, sa'an nan ka fita.
 
 Loda ƙarin manhajar yana sa maɓallin **Pyrrha** a kan shiryayyen **Custom** na Maya. Danna jan tambarin don buɗe allon da **Pyrrha > Physics Manager** yake buɗewa ko kawo shi gaba. Shiryayyen da aka zaɓa zai ci gaba da kasancewa a zaɓe. Idan ka cire na Custom, yi amfani da menu.
 
@@ -83,7 +105,7 @@ Loda ɓangaren manhajar kamar yadda aka nuna a sama. A aikin da Y ya nufi sama, 
 2. Gudanar da gwajin bayanai. Maya yana ɗaukar samfurorin firam kaɗan-kaɗan sannan ya dawo da lokacin farko da zaɓin da aka yi. Ga kowane firam da ya wuce tun farko, shirin aiki mai zaman kansa yana ƙara 1 cm a kan Y na duniya. Ba ya sauya ragar asali.
 3. A **Ma'ajiya**, ka haɗa sigar da kake so da kanka. Sauya tsakanin shigarwa da ma'ajiya ko ka janye haɗin. Matsar da madannin lokaci ba ya tayar da shirin sarrafawa. Kwatanta abubuwan shigarwa don sake ɗaukar samfura da lissafin hash ba tare da ƙirƙirar sabon aiki ba.
 
-Idan tufafi biyu suna amfani da mai lissafi guda, [duba tazarar farko tsakaninsu ka gudanar da kwaikwayonsu tare](../../Docs/Layers.md#maya-2022) daga yanayin CUDA na **Kwaikwayo**. Haɗa sakamakon biyun a **Ma'ajiya** don duba ɓangarorin da suka fi kusantar juna.
+Idan tufafi biyu suna amfani da mai lissafi guda, [duba tazarar farko tsakaninsu ka gudanar da kwaikwayonsu tare](../../Docs/Layers.md#maya) daga yanayin CUDA na **Kwaikwayo**. Haɗa sakamakon biyun a **Ma'ajiya** don duba ɓangarorin da suka fi kusantar juna.
 
 Don duba zane a tsakanin firam, kunna **Rikodin ƙananan matakai** kafin kwaikwayon CUDA mai ƙananan matakai biyu ko fiye a kowane firam. Duba kiyasin sararin ajiya sannan ka haɗa sabon sakamakon **Sake kunna ƙananan matakai ×N**. [Sake kunnawa da adanawa](../../Docs/SubstepPlayback.md) ya ƙunshi aikin tufa guda da na tufafi biyu. A farko wannan zaɓi a kashe yake.
 
@@ -203,13 +225,13 @@ Zaɓi ragar polygons mai zaman kanta ka ɗaure ta da zane ta `cmds.pyrBindWrap(c
 
 ## Fitar da jerin sauyin siffa
 
-Yi amfani da **Pyrrha > Export Deformation…** ko shafin **Sakamako** a Physics Manager. Fitar da siffar zane ko ta nuni da aka haɗa tare da lambobin fuskoki da UV marasa canjawa, rabon alwatika a kowane samfur, sauye-sauyen matsayi da shigarwar ɗaurewa idan ana so. Dubi [jagorar jerin bayanai](../../Docs/Sequence.md) don umarnin Maya, ƙa'idojin bincike, tsarin bayanan binary da mai karantawa na Python mai zaman kansa. [jagorar Alembic](../../Docs/Alembic.md) ya ƙunshi yadda ake sauyawa da karantawa dabam da mai fassara Python da ya zo da Maya 2022. Yi amfani da `Tools/Preview-Alembic.ps1` don duba ingantaccen sakamako guda ko kwatanta guda biyu gefe da gefe ba tare da loda ɓangaren Pyrrha na Maya ba.
+Yi amfani da **Pyrrha > Export Deformation…** ko shafin **Sakamako** a Physics Manager. Fitar da siffar zane ko ta nuni da aka haɗa tare da lambobin fuskoki da UV marasa canjawa, rabon alwatika a kowane samfur, sauye-sauyen matsayi da shigarwar ɗaurewa idan ana so. Dubi [jagorar jerin bayanai](../../Docs/Sequence.md) don umarnin Maya, ƙa'idojin bincike, tsarin bayanan binary da mai karantawa na Python mai zaman kansa. [jagorar Alembic](../../Docs/Alembic.md) ya ƙunshi yadda ake sauyawa da karantawa dabam da mai fassara Python da ya zo da Maya 2022 ko 2025. Yi amfani da `Tools/Preview-Alembic.ps1 -MayaVersion 2022` ko `Tools/Preview-Alembic.ps1 -MayaVersion 2025` don duba ingantaccen sakamako guda ko kwatanta guda biyu gefe da gefe ba tare da loda ɓangaren Pyrrha na Maya ba.
 
 ## Gwajin ɗaga bakin tufa
 
-Bayan ka girka shirin sarrafawa na asali, saita `MAYA_MODULE_PATH` zuwa kundin da aka shirya da `PYRRHA_TEST_PROJECT` zuwa aikin wucin gadi. Gudanar da `Tests/Maya/hem_demo.py` ta mayapy na Maya 2022. Yana ƙirƙirar riga mai haɗin ƙasusuwa, gangar jiki da siffar wakilin tafin hannu mai motsi ta hanyar lamba. A al'ada kowane gwaji yana ƙirƙirar fage huɗu na binary a ƙarƙashin `scenes/HemLift_<id>` da kundin da ya dace a `data` mai jerin ayyuka da ma'aunai. Gwajin yau da kullum yana amfani da 30 fps, ƙananan matakai shida a kowane firam da rabon ƙarfin tafiyar da jiki na 4000. Waɗannan saitunan na wannan fage ne.
+Bayan ka girka shirin sarrafawa na asali, saita `MAYA_MODULE_PATH` zuwa kundin da aka shirya da `PYRRHA_TEST_PROJECT` zuwa aikin wucin gadi. Gudanar da `Tests/Maya/hem_demo.py` ta mayapy na Maya 2022 ko 2025. Yana ƙirƙirar riga mai haɗin ƙasusuwa, gangar jiki da siffar wakilin tafin hannu mai motsi ta hanyar lamba. A al'ada kowane gwaji yana ƙirƙirar fage huɗu na binary a ƙarƙashin `scenes/HemLift_<id>` da kundin da ya dace a `data` mai jerin ayyuka da ma'aunai. Gwajin yau da kullum yana amfani da 30 fps, ƙananan matakai shida a kowane firam da rabon ƙarfin tafiyar da jiki na 4000. Waɗannan saitunan na wannan fage ne.
 
-A firam 87, kwatanta fagen ɗagawa da fagen jinkirta sakewa. A siga ta uku, yankin da burushi ya rufe ne kawai aka canja. Rubutun umarni yana duba manufofin bai ɗaya a dukkan ƙananan matakai, motsin bayan sakewa, bin taɓawa, lambobin tabbatar da firam da sake kunnawa bayan sake buɗe fage. Gudanar da `Tests/Maya/run_gui.ps1 -Project "<project root>" -Suite Hem -Demo HemLift_<id>` don hotunan tagar kallo da suka dace. Yi amfani da umarnin nan tare da `-Suite ContactView` a misalin fage huɗu don gwajin nuni, ware matsala da tsaftacewa bayan aiki.
+A firam 87, kwatanta fagen ɗagawa da fagen jinkirta sakewa. A siga ta uku, yankin da burushi ya rufe ne kawai aka canja. Rubutun umarni yana duba manufofin bai ɗaya a dukkan ƙananan matakai, motsin bayan sakewa, bin taɓawa, lambobin tabbatar da firam da sake kunnawa bayan sake buɗe fage. Gudanar da `Tests/Maya/run_gui.ps1 -Project "<project root>" -MayaVersion 2022 -Suite Hem -Demo HemLift_<id>` ko `Tests/Maya/run_gui.ps1 -Project "<project root>" -MayaVersion 2025 -Suite Hem -Demo HemLift_<id>` don hotunan tagar kallo da suka dace. Yi amfani da umarnin nan tare da `-Suite ContactView` a misalin fage huɗu don gwajin nuni, ware matsala da tsaftacewa bayan aiki.
 
 Don samun raga mai maki da yawa, ƙara `--segments 4 --pair` a umarnin mayapy. Yana raba kowane gefe na siffar hutawa zuwa kashi huɗu. Da saitunan farko ana samun maki 12462. Ana gwada sigar da aka bari a sake da sigar ɗagawa. Yi amfani da `--method mas` don zaɓar MAS ga duk sigogin sabon misali. Makin tufar asali suna riƙe lambobinsu. Sanin asalin alwatika, ƙiyasin nauyin skinning da na wuyan riga tsakanin maki da lambobi masu zaman kansu na UVs suna ba da damar kwatanta shigarwa. Ana auna tasirin burushi a kan kowane sabon saman bayan zane ya lafa. Bincika faɗin wurin da abin ya shafa kafin kwatanta motsi. Idan akwai nvidia-smi, rahoton lokaci yana ƙunshe da samfuran amfani da ƙwaƙwalwa **a dukkan na'urar**.
 
@@ -220,8 +242,8 @@ Gudanar da `python Tests/Maya/hem_resolution.py <project> <baseId> <denseId> <ne
 - Gwaje-gwajen ƙa'idojin hulɗar shirin sarrafawa suna amfani da mai fassara Python 3.7+ dabam da ɗakin karatunsa na yau da kullum. Ba a buƙatarsa wajen ginawa da `-DBUILD_TESTING=OFF`.
 - Shirin zaɓi `ClearanceProbe <job directory> <new.csv> [stride]` yana auna nisan taɓawa a cikakkun firam da aka adana idan akwai bayanan saman biyu. Ana duba lambobin alwatika bibbiyu da aka dawo da su, kowane rukuni dabam.
 - Gwaje-gwajen Maya suna ƙirƙirar ƙananan ayyukan wucin gadi. CTest yana gwada alaƙar nodi a fage, ɗaukar samfurori, kula da gazawa, gudanar da aiki ba tare da jira ba da karanta kowane firam kai tsaye.
-- Don gwajin GUI na zaɓi, fara sabon tsarin PowerShell ka gudanar da `./Tests/Maya/run_gui.ps1 -Project "<test project>" -Scale 1`. Yana buɗewa da rufe zaman Maya nasa. Maimaita da `-Scale 1.5` don duba nuni da aka ƙara girma. Yi amfani da `-Suite Languages` don gwada duk harsunan taga, ƙunƙuntattun tsare-tsare da zaɓuɓɓukan da aka adana. Yi amfani da `-Physics -Suite Environment` don gwada jan ƙasa, saitunan taɓawa da kwatantawa da saitunan da aka rubuta. Ƙara `-Physics` a cikakken gwaji don haɗa CUDA da sake kunna taɓawa. Ƙara `-Suite Paint` don gwada shigarwa ta ainihi a Viewport 2.0, bayanin bisa hoto da manyan raguna. Bayanan gwaji da hotuna suna nan a aikin gwaji.
-- Gudanar da `Tests/Maya/benchmark.py` ta mayapy na Maya 2022 tare da ɓangaren da aka shirya a `MAYA_MODULE_PATH`. Za ka iya ba da sunan sabon fayil na JSON don rahoto a matsayin ƙarin bayani. Ana auna lokacin gwajin maki 100000 har da I/O na manhajar da ke ɗaukar shirin.
+- Don gwajin GUI na zaɓi, fara sabon tsarin PowerShell ka gudanar da `./Tests/Maya/run_gui.ps1 -Project "<test project>" -MayaVersion 2022 -Scale 1` ko `./Tests/Maya/run_gui.ps1 -Project "<test project>" -MayaVersion 2025 -Scale 1`. Yana buɗewa da rufe zaman Maya nasa. Maimaita da `-Scale 1.5` don duba nuni da aka ƙara girma. Yi amfani da `-Suite Languages` don gwada duk harsunan taga, ƙunƙuntattun tsare-tsare da zaɓuɓɓukan da aka adana. Yi amfani da `-Physics -Suite Environment` don gwada jan ƙasa, saitunan taɓawa da kwatantawa da saitunan da aka rubuta. Ƙara `-Physics` a cikakken gwaji don haɗa CUDA da sake kunna taɓawa. Ƙara `-Suite Paint` don gwada shigarwa ta ainihi a Viewport 2.0, bayanin bisa hoto da manyan raguna. Bayanan gwaji da hotuna suna nan a aikin gwaji.
+- Gudanar da `Tests/Maya/benchmark.py` ta mayapy na Maya 2022 ko 2025 tare da ɓangaren da aka shirya a `MAYA_MODULE_PATH`. Za ka iya ba da sunan sabon fayil na JSON don rahoto a matsayin ƙarin bayani. Ana auna lokacin gwajin maki 100000 har da I/O na manhajar da ke ɗaukar shirin.
 
 ## Tsarin fayilolin lambar manhaja
 

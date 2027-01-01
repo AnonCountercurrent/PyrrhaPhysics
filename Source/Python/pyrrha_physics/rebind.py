@@ -3,7 +3,7 @@ import json
 import math
 
 from maya import cmds
-from PySide2 import QtCore, QtWidgets
+from ._qt import QtCore, QtWidgets, available_geometry
 
 from . import paint, scene
 from .appearance import gap, role
@@ -146,7 +146,7 @@ class BindingDialog(QtWidgets.QDialog):
         self.apply.setAutoDefault(False)
         self.cancel.setDefault(True)
         layout.addLayout(row(self.cancel,self.apply))
-        available = QtWidgets.QApplication.desktop().availableGeometry(self)
+        available = available_geometry(self)
         width = max(555,self.fontMetrics().horizontalAdvance("M")*36,table.horizontalHeader().length()+60)
         self.resize(min(width,int(.95*available.width())),
                     min(self.fontMetrics().height()*21+114,int(.88*available.height())))

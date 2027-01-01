@@ -1,7 +1,7 @@
 """Run one motion operation without waiting on the Maya thread."""
 import json
 
-from PySide2 import QtCore
+from ._qt import QtCore
 
 from .atlas_meta import require
 from .i18n import tr
@@ -73,7 +73,7 @@ class Operation(QtCore.QProcess):
             self.problem = tr("无法核对片段进度 · {}").format(exc)
 
     def failed(self, error):
-        if error == self.FailedToStart and not self.done:
+        if error == QtCore.QProcess.FailedToStart and not self.done:
             self.complete(self.errorString())
 
     def finish(self, code, status):
@@ -84,7 +84,7 @@ class Operation(QtCore.QProcess):
         if self.problem or self.buffer:
             self.complete(self.problem or tr("后台程序返回了不完整的记录。"))
             return
-        if status == self.NormalExit and self.reply:
+        if status == QtCore.QProcess.NormalExit and self.reply:
             if code == 2 and self.reply.get("phase") == "cancelled":
                 self.complete("", True)
                 return

@@ -6,7 +6,7 @@ import time
 
 from maya import cmds
 from maya.api import OpenMaya as om, OpenMayaAnim as oma
-from PySide2 import QtWidgets
+from pyrrha_physics._qt import QtWidgets
 
 from clip_audit_test import prepare
 from clip_preview_test import error_mm, expected, read_samples, status

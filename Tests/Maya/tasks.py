@@ -1,9 +1,9 @@
 from maya import cmds
-from PySide2 import QtCore
 from fixture import expect_error, only, run, swatch
 
 
 def wait_for(controller, timeout_ms=10000):
+    from pyrrha_physics._qt import QtCore
     if not controller.active:
         return
     loop = QtCore.QEventLoop()

@@ -4,7 +4,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from maya import cmds
-from PySide2 import QtCore
+from ._qt import QtCore
 
 from . import poses, scene, worker_path, wrap_scene
 from .delivery import owner

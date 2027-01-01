@@ -2,7 +2,7 @@
 from datetime import datetime
 
 from maya import cmds
-from PySide2 import QtCore, QtWidgets
+from ._qt import QtCore, QtWidgets, available_geometry
 
 from . import clip_meta as meta, clip_peek, clip_report as report
 from .clip_run import LABELS
@@ -108,7 +108,7 @@ class ClipDialog(LocalizedDialog):
         for item in self.findChildren(QtWidgets.QPushButton):
             item.setAutoDefault(False)
             item.setDefault(False)
-        bounds = QtWidgets.QApplication.desktop().availableGeometry(self.page)
+        bounds = available_geometry(self.page)
         font = self.fontMetrics()
         self.resize(min(max(445, font.horizontalAdvance("0"*60)), int(bounds.width()*.9)),
                     min(max(665, font.height()*40), int(bounds.height()*.86)))

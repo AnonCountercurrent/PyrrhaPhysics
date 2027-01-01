@@ -6,7 +6,7 @@ the pose in the viewport. To examine the intermediate cloth poses, use a
 new CUDA solve with **Record substeps** enabled. It is off by
 default. Existing versions keep their original sampling rate.
 
-## Review a shot in Maya 2022
+## Review a shot in Maya
 
 1. On **Simulation**, select CUDA and set at least two substeps per
    frame. Use the same substep count as the take you want to review.
@@ -95,7 +95,7 @@ still change the final view. Review the actual output mesh.
 
 The [collider surface file](ContactRecording.md), integer-frame Goal
 copies, ordinary position stream and whole-frame delivery workflows
-keep their existing rates. A [joint clearance](Layers.md#maya-2022)
+keep their existing rates. A [joint clearance](Layers.md#maya)
 reading and a [drive error](PhysicalJobs.md#drive-coverage) can exist at
 a substep even when the optional position file is absent. A recorded
 section is a separate option. The position file has no internal solver

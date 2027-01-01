@@ -3,7 +3,7 @@ import json
 from uuid import uuid4
 
 from maya.api import OpenMaya as om
-from PySide2 import QtCore
+from ._qt import QtCore
 
 from . import atlas, atlas_meta, baking
 from .atlas_meta import current, require, token

@@ -1,7 +1,7 @@
 """An equal-scale local millimetre view. No Maya model editor or scene objects."""
 import math
 
-from PySide2 import QtCore, QtGui, QtWidgets
+from ._qt import QtCore, QtGui, QtWidgets
 
 from .i18n import tr
 from .section import line_distance
@@ -144,7 +144,7 @@ class SectionPlot(QtWidgets.QWidget):
 
     def wheelEvent(self, event):
         delta = max(-5., min(5., event.angleDelta().y()/120.))
-        self.magnify(1.3**delta, event.pos())
+        self.magnify(1.3**delta, event.position())
         event.accept()
 
     def mouseDoubleClickEvent(self, event):

@@ -5,7 +5,7 @@ from threading import Event, Thread
 from uuid import uuid4
 
 from maya import cmds
-from PySide2 import QtCore
+from ._qt import QtCore
 
 from . import map_files, map_material, map_meta as meta
 from .atlas_meta import current, require

@@ -4,7 +4,7 @@
 
 Yüksek doğrulukta kumaş animasyonu ve çevrimdışı üretim süreçleri için GPU hızlandırmalı, açık kaynaklı bir fizik simülasyonu altyapısı.
 
-Maya 2022 tanılama modunda animasyondan örnekler alır, bağımsız bir hesaplama süreci başlatır, sonuçları doğrular ve projeye göre tanımlanan yollardan önbellekleri oynatır. Tanılama modülü, doğrulama için noktaları önceden bilinen bir miktar kadar kaydırır. Her iki varsayılan derleme de CUDA veya fizik kitaplığı gerektirmeden çalışır.
+Maya 2022 ve 2025 tanılama modunda animasyondan örnekler alır, bağımsız bir hesaplama süreci başlatır, sonuçları doğrular ve projeye göre tanımlanan yollardan önbellekleri oynatır. Tanılama modülü, doğrulama için noktaları önceden bilinen bir miktar kadar kaydırır. Her iki varsayılan derleme de CUDA veya fizik kitaplığı gerektirmeden çalışır.
 
 ## Bir çekimi inceleme ve düzeltme
 
@@ -15,7 +15,7 @@ Maya 2022 tanılama modunda animasyondan örnekler alır, bağımsız bir hesapl
 
 ## Windows x64 üzerinde derleme
 
-CMake 3.21 veya daha yeni bir sürümünü ve Visual Studio C++ masaüstü geliştirme araçlarını kullanın. Komutları deponun kök dizininde PowerShell ile çalıştırın.
+CMake 3.21 (Maya 2022) / 3.27.3 (Maya 2025) veya daha yeni bir sürümünü ve Visual Studio C++ masaüstü geliştirme araçlarını kullanın. Komutları deponun kök dizininde PowerShell ile çalıştırın.
 
 ### 1. Bağımsız hesaplama süreci (Visual Studio 2022)
 
@@ -27,20 +27,42 @@ cmake --install build/worker --config Release
 .\build\stage\PyrrhaPhysics\worker\PyrrhaWorker.exe --version
 ```
 
-### 2. Maya modülü (Visual Studio 2019, v142)
+### 2. Maya modülü
 
-Maya 2022 ile birlikte SDK başlık dosyaları ve içe aktarma kitaplıkları gerekir. Maya varsayılan konuma kurulmadıysa geçerli kabukta `MAYA_LOCATION` değişkenini ayarlayın.
+Maya 2022 veya 2025 ile birlikte SDK başlık dosyaları ve içe aktarma kitaplıkları gerekir. Maya varsayılan konuma kurulmadıysa geçerli kabukta `MAYA_LOCATION_2022` veya `MAYA_LOCATION_2025` değişkenini ayarlayın.
+
+| Maya | Python | Qt | Visual Studio | `MAYA_MODULE_PATH` |
+| --- | --- | --- | --- | --- |
+| 2022 | 3.7 | Qt 5 / PySide2 | 2019 (v142) | `build/stage/2022` |
+| 2025 | 3.11 | Qt 6 / PySide6 | 2022 (v143) | `build/stage/2025` |
+
+Bağımsız hesaplama sürecini bir kez derleyin. Kullandığınız her Maya sürümü için ilgili komut bloğunu çalıştırın. Her `.mll` dosyasını kendi modül dizinine yükleyin.
+
+**Maya 2022**
 
 ```powershell
 cmake --preset maya2022
 cmake --build --preset maya2022
+cmake --install build/worker --config Release --prefix build/stage/2022
 cmake --install build/maya2022 --config Release
 ctest --preset maya2022 --output-on-failure
 ```
 
-Maya hızlı denetimi, hazırlanan eklentiyi `mayapy` ile yükler, kaldırır ve yeniden yükler. Ardından eklentinin sürümünü kurulu hesaplama sürecinin sürümüyle karşılaştırır. Mevcut bir Maya projesiyle sınamak için `maya2022` yapılandırılırken `-DPYRRHA_TEST_PROJECT="<project root>"` seçeneğini belirtin. Bu dizinde `workspace.mel` bulunmalıdır.
+**Maya 2025**
 
-Modülü etkileşimli olarak denemek için başlatmadan önce mevcut Maya oturumunda `build/stage` yolunu `MAYA_MODULE_PATH` değişkenine ekleyin. Maya içindeki Python Script Editor penceresinde şu kodu çalıştırın.
+```powershell
+cmake --preset maya2025
+cmake --build --preset maya2025
+cmake --install build/worker --config Release --prefix build/stage/2025
+cmake --install build/maya2025 --config Release
+ctest --preset maya2025 --output-on-failure
+```
+
+Python betiklerini düzenledikten sonra her iki modülü de güncellemek için `./Tools/Install-MayaScripts.ps1` komutunu çalıştırın. Yalnızca Maya 2025'i güncellemek için `-MayaVersion 2025` ekleyin.
+
+Maya hızlı denetimi, hazırlanan eklentiyi `mayapy` ile yükler, kaldırır ve yeniden yükler. Ardından eklentinin sürümünü kurulu hesaplama sürecinin sürümüyle karşılaştırır. Mevcut bir Maya projesiyle sınamak için `maya2022` veya `maya2025` yapılandırılırken `-DPYRRHA_TEST_PROJECT="<project root>"` seçeneğini belirtin. Bu dizinde `workspace.mel` bulunmalıdır.
+
+Modülü etkileşimli olarak denemek için başlatmadan önce mevcut Maya oturumunda `build/stage/2022` veya `build/stage/2025` yolunu `MAYA_MODULE_PATH` değişkenine ekleyin. Maya içindeki Python Script Editor penceresinde şu kodu çalıştırın.
 
 ```python
 import pyrrha_physics
@@ -51,7 +73,7 @@ print(pyrrha_physics.worker_path())
 
 Etkileşimli Maya oturumunda `PyrrhaMaya` yüklendiğinde diğer araçlar Python ile `maya.cmds.pyrrha_physics_tools()` veya MEL ile `pyrrha_physics_tools;` komutunu kullanarak Physics Manager panelini açabilir ya da öne getirebilir. Komut parametre almaz.
 
-Alternatif olarak `./Tools/Open-Maya2022.ps1 -Project "<project root>"` komutuyla hazırlanan modülü ve Physics Manager panelini ayrı bir Maya oturumunda açabilirsiniz. Projedeki güvenilir bir sahneyi açmak için `-Scene "scenes/example.mb"` ekleyin. Sahne belirtilen kamera dönüşüm düğümünü içeriyorsa kayıtlı görünümü `-Textured -Camera PortraitCam` ile açabilirsiniz. Bu oturumun dili için bir [panel dili kodu](../../Docs/Localization.md) belirtin. Örneğin `-Language zh-TW` kullanabilirsiniz. Sahnenin oynatma aralığında bir tam kareyi incelemek için `-Frame 60` ekleyin. Sahnedeki ışıkları görünüm alanında kullanmak için `-SceneLights` ekleyin. Koyu renkli kumaşlarda Maya 2022 varsayılan renk ayarlarıyla `-ViewTransform "Un-tone-mapped (sRGB)" -Exposure 1.35` seçeneğini deneyin. Bu seçenekler yalnızca görünüm alanını etkiler. `-Check` ile yükleme ayrı bir test sürecinde doğrulanır ve süreç sona erer.
+Alternatif olarak `./Tools/Open-Maya2022.ps1 -Project "<project root>"` veya `./Tools/Open-Maya2025.ps1 -Project "<project root>"` komutuyla hazırlanan modülü ve Physics Manager panelini ayrı bir Maya oturumunda açabilirsiniz. Projedeki güvenilir bir sahneyi açmak için `-Scene "scenes/example.mb"` ekleyin. Sahne belirtilen kamera dönüşüm düğümünü içeriyorsa kayıtlı görünümü `-Textured -Camera PortraitCam` ile açabilirsiniz. Bu oturumun dili için bir [panel dili kodu](../../Docs/Localization.md) belirtin. Örneğin `-Language zh-TW` kullanabilirsiniz. Sahnenin oynatma aralığında bir tam kareyi incelemek için `-Frame 60` ekleyin. Sahnedeki ışıkları görünüm alanında kullanmak için `-SceneLights` ekleyin. Koyu renkli kumaşlarda Maya 2022 varsayılan renk ayarlarıyla `-ViewTransform "Un-tone-mapped (sRGB)" -Exposure 1.35` seçeneğini deneyin. Bu seçenekler yalnızca görünüm alanını etkiler. `-Check` ile yükleme ayrı bir test sürecinde doğrulanır ve süreç sona erer.
 
 Eklenti yüklendiğinde Maya içindeki **Custom** rafına bir **Pyrrha** düğmesi eklenir. Kırmızı simgeye tıklayınca **Pyrrha > Physics Manager** ile aynı panel açılır veya zaten açıksa öne gelir. Etkin raf seçili kalır. Custom rafını kaldırdıysanız menüyü kullanın.
 
@@ -83,7 +105,7 @@ Yerel modülü yukarıda gösterildiği gibi yükleyin. Y ekseninin yukarı bakt
 2. Tanılamayı çalıştırın. Maya kareleri kısa adımlarla örnekleyip özgün zamanı ve seçimi geri yükler. Bağımsız süreç, başlangıçtan itibaren geçen her kare için dünya Y koordinatına 1 cm ekler. Kaynak ağ değişmez.
 3. **Önbellek** sekmesinde istediğiniz sürümü bağlayın. Girdi ile önbellek arasında geçiş yapabilir veya bağlantıyı geri alabilirsiniz. Zaman sürgüsünü hareket ettirmek hesaplama sürecini başlatmaz. Yeni bir iş oluşturmadan özet değerini yeniden hesaplamak için girdileri karşılaştırın.
 
-Aynı çözücüyü kullanan iki giysi için **Simülasyon** sekmesinde CUDA moduna geçin ve [başlangıç aralığını denetleyip ortak simülasyon başlatın](../../Docs/Layers.md#maya-2022). Aralığın en dar olduğu yeri iki taraftan da incelemek için **Önbellek** sekmesinde sonuç çiftini bağlayın.
+Aynı çözücüyü kullanan iki giysi için **Simülasyon** sekmesinde CUDA moduna geçin ve [başlangıç aralığını denetleyip ortak simülasyon başlatın](../../Docs/Layers.md#maya). Aralığın en dar olduğu yeri iki taraftan da incelemek için **Önbellek** sekmesinde sonuç çiftini bağlayın.
 
 Kareler arasındaki kumaş hareketini incelemek için CUDA simülasyonundan önce kare başına en az iki alt adım ayarlayın ve **Alt adımları kaydet** seçeneğini açın. Tahmini depolama alanını denetleyin, ardından yeni **Alt adım oynatma ×N** sonucunu bağlayın. [Oynatma ve depolama](../../Docs/SubstepPlayback.md) bölümü hem tekli hem ortak işleri kapsar. Kayıt varsayılan olarak kapalıdır.
 
@@ -203,13 +225,13 @@ Bağımsız bir çokgen ağ seçip `cmds.pyrBindWrap(cloth="Jersey_Cloth")` ile 
 
 ## Deformasyon dizilerini dışa aktarma
 
-**Pyrrha > Export Deformation…** komutunu veya Physics Manager içindeki **Çıktı** sekmesini kullanın. Bağlı kumaşı veya görünür şekli sabit çokgen ve UV indeksleri, her örnekteki üçgenleme ve dönüşümlerle dışa aktarın. İsterseniz bağlama anındaki girdi geometrisini de ekleyin. [Dizi kılavuzu](../../Docs/Sequence.md) içinde Maya komutları, denetim kuralları, ikili dosya yapısı ve bağımsız Python okuyucusu açıklanır. [Alembic kılavuzu](../../Docs/Alembic.md) ise Maya 2022 ile gelen Python yorumlayıcısıyla dönüştürme ve sonucu bağımsız olarak geri okuma adımlarını anlatır. Pyrrha Maya modülünü yüklemeden doğrulanmış tek bir çıktıyı incelemek veya iki çıktıyı yan yana karşılaştırmak için `Tools/Preview-Alembic.ps1` komutunu kullanın.
+**Pyrrha > Export Deformation…** komutunu veya Physics Manager içindeki **Çıktı** sekmesini kullanın. Bağlı kumaşı veya görünür şekli sabit çokgen ve UV indeksleri, her örnekteki üçgenleme ve dönüşümlerle dışa aktarın. İsterseniz bağlama anındaki girdi geometrisini de ekleyin. [Dizi kılavuzu](../../Docs/Sequence.md) içinde Maya komutları, denetim kuralları, ikili dosya yapısı ve bağımsız Python okuyucusu açıklanır. [Alembic kılavuzu](../../Docs/Alembic.md) ise Maya 2022 veya 2025 ile gelen Python yorumlayıcısıyla dönüştürme ve sonucu bağımsız olarak geri okuma adımlarını anlatır. Pyrrha Maya modülünü yüklemeden doğrulanmış tek bir çıktıyı incelemek veya iki çıktıyı yan yana karşılaştırmak için `Tools/Preview-Alembic.ps1 -MayaVersion 2022` veya `Tools/Preview-Alembic.ps1 -MayaVersion 2025` komutunu kullanın.
 
 ## Etek ucunu kaldırma kabul testi
 
-Yerel hesaplama sürecini kurduktan sonra `MAYA_MODULE_PATH` değerini hazırlama dizinine, `PYRRHA_TEST_PROJECT` değerini gözden çıkarabileceğiniz bir test projesine ayarlayın. `Tests/Maya/hem_demo.py` betiğini Maya 2022 ile gelen mayapy üzerinden çalıştırın. Betik, iskelete bağlanmış bir forma, gövde ve avuç içini temsil eden animasyonlu bir vekil ağ oluşturur. Varsayılan olarak her çalıştırmada `scenes/HemLift_<id>` altında dört ikili sahne dosyası oluşturulur. İş listesi ve ölçümler `data` altındaki ilgili dizine yazılır. Standart testte kare hızı 30 fps, kare başına alt adım sayısı altı ve gövde hareketini izleme kuvvetinin oranı 4000 olarak ayarlanır. Bu sahneler için özel ayarlardır.
+Yerel hesaplama sürecini kurduktan sonra `MAYA_MODULE_PATH` değerini hazırlama dizinine, `PYRRHA_TEST_PROJECT` değerini gözden çıkarabileceğiniz bir test projesine ayarlayın. `Tests/Maya/hem_demo.py` betiğini Maya 2022 veya 2025 ile gelen mayapy üzerinden çalıştırın. Betik, iskelete bağlanmış bir forma, gövde ve avuç içini temsil eden animasyonlu bir vekil ağ oluşturur. Varsayılan olarak her çalıştırmada `scenes/HemLift_<id>` altında dört ikili sahne dosyası oluşturulur. İş listesi ve ölçümler `data` altındaki ilgili dizine yazılır. Standart testte kare hızı 30 fps, kare başına alt adım sayısı altı ve gövde hareketini izleme kuvvetinin oranı 4000 olarak ayarlanır. Bu sahneler için özel ayarlardır.
 
-87 numaralı karede kaldırma ve gecikmeli bırakma sahnelerini karşılaştırın. Üçüncü varyasyonda yalnızca fırçanın kapsadığı alan değişir. Betik tüm alt adımlarda ortak hedefleri, bırakma sonrasındaki hareketi, temas takibini, kare sağlama toplamlarını ve yeniden açılan sahnelerde oynatmayı denetler. İlgili görünüm alanı görüntülerini almak için `Tests/Maya/run_gui.ps1 -Project "<project root>" -Suite Hem -Demo HemLift_<id>` komutunu çalıştırın. Dört sahneli örnekte görüntüleme, hataları ayırma ve temizleme testleri için aynı komutu `-Suite ContactView` seçeneğiyle çalıştırın.
+87 numaralı karede kaldırma ve gecikmeli bırakma sahnelerini karşılaştırın. Üçüncü varyasyonda yalnızca fırçanın kapsadığı alan değişir. Betik tüm alt adımlarda ortak hedefleri, bırakma sonrasındaki hareketi, temas takibini, kare sağlama toplamlarını ve yeniden açılan sahnelerde oynatmayı denetler. İlgili görünüm alanı görüntülerini almak için `Tests/Maya/run_gui.ps1 -Project "<project root>" -MayaVersion 2022 -Suite Hem -Demo HemLift_<id>` veya `Tests/Maya/run_gui.ps1 -Project "<project root>" -MayaVersion 2025 -Suite Hem -Demo HemLift_<id>` komutunu çalıştırın. Dört sahneli örnekte görüntüleme, hataları ayırma ve temizleme testleri için aynı komutu `-Suite ContactView` seçeneğiyle çalıştırın.
 
 Daha sık bir ağ için mayapy çağrısına `--segments 4 --pair` ekleyin. Durağan şekildeki her kenar dört parçaya bölünür. Varsayılan profilde 12462 köşe elde edilir. Serbest hareket ve kaldırma varyantları çalıştırılır. Yeni örneğin tüm varyantlarında MAS kullanmak için `--method mas` ekleyin. Giysinin özgün köşe numaraları korunur. Yeni üçgenlerin kaynak üçgenlerle ilişkisi, ara değerleri hesaplanan skinning ve yaka ağırlıkları ve bağımsız indekslenen UVs verileri girdilerin karşılaştırılabilmesini sağlar. Kumaş durulduktan sonra fırçanın etkisi her yeni yüzeyde hesaplanır. Hareketi karşılaştırmadan önce kapsanan alanı denetleyin. nvidia-smi kullanılabiliyorsa süre raporlarına **aygıt genelinde** ölçülen bellek kullanımı da eklenir.
 
@@ -220,8 +242,8 @@ Daha sık bir ağ için mayapy çağrısına `--segments 4 --pair` ekleyin. Dura
 - Hesaplama sürecinin arayüz testleri için standart kitaplığı içeren ayrı bir Python 3.7+ yorumlayıcısı kullanılır. `-DBUILD_TESTING=OFF` ile derlerken bu yorumlayıcı gerekmez.
 - İsteğe bağlı `ClearanceProbe <job directory> <new.csv> [stride]` aracı, iki yüzeyin de kaydı bulunan tam karelerde temas mesafelerini ölçer. Döndürülen her üçgen numarası çiftini ayrı ayrı denetler.
 - Maya testleri geçici alt projeler oluşturur. CTest paketleri sahne grafiğini, örneklemeyi, hata yönetimini, eşzamansız yürütmeyi ve rastgele erişimi sınar.
-- İsteğe bağlı arayüz testi için yeni bir PowerShell sürecinde `./Tests/Maya/run_gui.ps1 -Project "<test project>" -Scale 1` komutunu çalıştırın. Test kendi Maya oturumunu açıp kapatır. Ölçeklendirilmiş görünümü incelemek için `-Scale 1.5` ile tekrarlayın. Tüm panel dillerini, dar yerleşimleri ve kayıtlı tercihleri denetlemek için `-Suite Languages` kullanın. Yer çekimini, temas ayarlarını ve kayıtlı ayarlarla karşılaştırmayı sınamak için `-Physics -Suite Environment` kullanın. CUDA ve temas oynatma testlerini eklemek için tam paketi `-Physics` ile çalıştırın. Gerçek Viewport 2.0 girdilerini, gösterge katmanlarını ve büyük ağları denetlemek için `-Suite Paint` ekleyin. Günlükler ve ekran görüntüleri test projesinde kalır.
-- Hazırlanan modülü `MAYA_MODULE_PATH` yoluna ekleyin ve `Tests/Maya/benchmark.py` betiğini Maya 2022 ile gelen mayapy üzerinden çalıştırın. İsteğe bağlı parametreyle rapor için yeni bir JSON dosya adı verebilirsiniz. Test, ana uygulamadaki I/O işlemleri dahil 100000 noktalı tanılama sürecinin süresini ölçer.
+- İsteğe bağlı arayüz testi için yeni bir PowerShell sürecinde `./Tests/Maya/run_gui.ps1 -Project "<test project>" -MayaVersion 2022 -Scale 1` veya `./Tests/Maya/run_gui.ps1 -Project "<test project>" -MayaVersion 2025 -Scale 1` komutunu çalıştırın. Test kendi Maya oturumunu açıp kapatır. Ölçeklendirilmiş görünümü incelemek için `-Scale 1.5` ile tekrarlayın. Tüm panel dillerini, dar yerleşimleri ve kayıtlı tercihleri denetlemek için `-Suite Languages` kullanın. Yer çekimini, temas ayarlarını ve kayıtlı ayarlarla karşılaştırmayı sınamak için `-Physics -Suite Environment` kullanın. CUDA ve temas oynatma testlerini eklemek için tam paketi `-Physics` ile çalıştırın. Gerçek Viewport 2.0 girdilerini, gösterge katmanlarını ve büyük ağları denetlemek için `-Suite Paint` ekleyin. Günlükler ve ekran görüntüleri test projesinde kalır.
+- Hazırlanan modülü `MAYA_MODULE_PATH` yoluna ekleyin ve `Tests/Maya/benchmark.py` betiğini Maya 2022 veya 2025 ile gelen mayapy üzerinden çalıştırın. İsteğe bağlı parametreyle rapor için yeni bir JSON dosya adı verebilirsiniz. Test, ana uygulamadaki I/O işlemleri dahil 100000 noktalı tanılama sürecinin süresini ölçer.
 
 ## Kaynak kodun yapısı
 

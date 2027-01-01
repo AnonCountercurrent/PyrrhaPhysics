@@ -4,7 +4,7 @@ from pathlib import Path
 import sys
 
 from maya import cmds
-from PySide2 import QtCore
+from ._qt import QtCore
 
 from pyrrha_sequence.exchange import Exchange
 from . import scene, sequence, wrap_scene, shape_hold

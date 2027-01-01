@@ -1,7 +1,6 @@
 """Send mouse events to the real viewport of an isolated Maya GUI."""
 from maya import cmds, OpenMaya as om, OpenMayaUI as ui
-from PySide2 import QtCore, QtGui, QtWidgets
-import shiboken2
+from pyrrha_physics._qt import QtCore, QtGui, QtWidgets, QAction, shiboken
 
 from fixture import output
 from physical import grid
@@ -19,7 +18,7 @@ def canvas():
     cmds.setFocus(panel)
     view = ui.M3dView()
     ui.M3dView.getM3dViewFromModelPanel(panel, view)
-    return view, shiboken2.wrapInstance(int(view.widget()), QtWidgets.QWidget)
+    return view, shiboken.wrapInstance(int(view.widget()), QtWidgets.QWidget)
 
 
 def event(widget, action, x, y):
@@ -137,7 +136,7 @@ def palette_checks(root, log, transform, shape, cloth, left, view, widget):
     assert any(left in label and "leftWrist" in label for label in labels)
     assert any(right in label and "rightWrist" in label for label in labels)
     item = next(item for item, label in zip(choices,labels) if left in label)
-    action = shiboken2.wrapInstance(int(ui.MQtUtil.findMenuItem(item)), QtWidgets.QAction)
+    action = shiboken.wrapInstance(int(ui.MQtUtil.findMenuItem(item)), QAction)
     action.trigger()
     yield 700
     mgr = manager._view

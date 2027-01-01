@@ -9,7 +9,7 @@ can occur at different steps. All three buttons leave the current attachment
 in place. Maya holds the latest [recorded cloth sample](SubstepPlayback.md)
 at or before a fractional time. Ordinary caches hold the preceding whole
 frame. For actual layer measurements at that instant
-open the [joint clearance view](Layers.md#maya-2022).
+open the [joint clearance view](Layers.md#maya).
 
 ## Reading the times
 

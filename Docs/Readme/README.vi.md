@@ -4,7 +4,7 @@
 
 Khung mô phỏng vật lý mã nguồn mở tăng tốc bằng GPU, phục vụ hoạt ảnh vải có độ chân thực cao và quy trình sản xuất ngoại tuyến.
 
-Quy trình chẩn đoán trong Maya 2022 lấy mẫu hoạt ảnh, chạy tiến trình độc lập, kiểm tra kết quả và phát lại bộ nhớ đệm theo đường dẫn tương đối của dự án. Quy trình này áp dụng một độ dịch chuyển đã biết để xác minh kết quả. Cả hai cấu hình biên dịch mặc định đều chạy được khi không có CUDA hay thư viện vật lý.
+Quy trình chẩn đoán trong Maya 2022 và 2025 lấy mẫu hoạt ảnh, chạy tiến trình độc lập, kiểm tra kết quả và phát lại bộ nhớ đệm theo đường dẫn tương đối của dự án. Quy trình này áp dụng một độ dịch chuyển đã biết để xác minh kết quả. Cả hai cấu hình biên dịch mặc định đều chạy được khi không có CUDA hay thư viện vật lý.
 
 ## Kiểm tra và tinh chỉnh cảnh quay
 
@@ -15,7 +15,7 @@ Quy trình chẩn đoán trong Maya 2022 lấy mẫu hoạt ảnh, chạy tiến
 
 ## Biên dịch trên Windows x64
 
-Dùng CMake 3.21 trở lên và bộ công cụ phát triển ứng dụng máy tính bằng C++ của Visual Studio. Chạy các lệnh sau trong PowerShell từ thư mục gốc của kho mã.
+Dùng CMake 3.21 (Maya 2022) / 3.27.3 (Maya 2025) trở lên và bộ công cụ phát triển ứng dụng máy tính bằng C++ của Visual Studio. Chạy các lệnh sau trong PowerShell từ thư mục gốc của kho mã.
 
 ### 1. Tiến trình độc lập (Visual Studio 2022)
 
@@ -27,20 +27,42 @@ cmake --install build/worker --config Release
 .\build\stage\PyrrhaPhysics\worker\PyrrhaWorker.exe --version
 ```
 
-### 2. Mô-đun Maya (Visual Studio 2019, v142)
+### 2. Mô-đun Maya
 
-Dùng Maya 2022 cùng các tệp tiêu đề và thư viện liên kết nhập của SDK. Nếu Maya không được cài ở vị trí mặc định, đặt `MAYA_LOCATION` trong phiên dòng lệnh hiện tại.
+Dùng Maya 2022 hoặc 2025 cùng các tệp tiêu đề và thư viện liên kết nhập của SDK. Nếu Maya không được cài ở vị trí mặc định, đặt `MAYA_LOCATION_2022` hoặc `MAYA_LOCATION_2025` trong phiên dòng lệnh hiện tại.
+
+| Maya | Python | Qt | Visual Studio | `MAYA_MODULE_PATH` |
+| --- | --- | --- | --- | --- |
+| 2022 | 3.7 | Qt 5 / PySide2 | 2019 (v142) | `build/stage/2022` |
+| 2025 | 3.11 | Qt 6 / PySide6 | 2022 (v143) | `build/stage/2025` |
+
+Chỉ cần biên dịch tiến trình độc lập một lần. Chạy khối lệnh tương ứng cho từng phiên bản Maya bạn sử dụng. Cài mỗi tệp `.mll` vào thư mục mô-đun riêng của phiên bản đó.
+
+**Maya 2022**
 
 ```powershell
 cmake --preset maya2022
 cmake --build --preset maya2022
+cmake --install build/worker --config Release --prefix build/stage/2022
 cmake --install build/maya2022 --config Release
 ctest --preset maya2022 --output-on-failure
 ```
 
-Bài kiểm tra cơ bản của Maya dùng `mayapy` để nạp, gỡ rồi nạp lại trình cắm đã chuẩn bị, sau đó đối chiếu phiên bản với chương trình xử lý đã cài. Để thử với dự án Maya có sẵn, truyền `-DPYRRHA_TEST_PROJECT="<project root>"` khi cấu hình `maya2022`. Thư mục dự án phải chứa `workspace.mel`.
+**Maya 2025**
 
-Để thử mô-đun ở chế độ tương tác, hãy thêm `build/stage` vào `MAYA_MODULE_PATH` cho phiên Maya hiện tại trước khi khởi chạy. Chạy đoạn mã sau trong Python Script Editor của Maya.
+```powershell
+cmake --preset maya2025
+cmake --build --preset maya2025
+cmake --install build/worker --config Release --prefix build/stage/2025
+cmake --install build/maya2025 --config Release
+ctest --preset maya2025 --output-on-failure
+```
+
+Sau khi sửa mã Python, chạy `./Tools/Install-MayaScripts.ps1` để cập nhật cả hai mô-đun. Thêm `-MayaVersion 2025` nếu chỉ muốn cập nhật Maya 2025.
+
+Bài kiểm tra cơ bản của Maya dùng `mayapy` để nạp, gỡ rồi nạp lại trình cắm đã chuẩn bị, sau đó đối chiếu phiên bản với chương trình xử lý đã cài. Để thử với dự án Maya có sẵn, truyền `-DPYRRHA_TEST_PROJECT="<project root>"` khi cấu hình `maya2022` hoặc `maya2025`. Thư mục dự án phải chứa `workspace.mel`.
+
+Để thử mô-đun ở chế độ tương tác, hãy thêm `build/stage/2022` hoặc `build/stage/2025` vào `MAYA_MODULE_PATH` cho phiên Maya hiện tại trước khi khởi chạy. Chạy đoạn mã sau trong Python Script Editor của Maya.
 
 ```python
 import pyrrha_physics
@@ -51,7 +73,7 @@ print(pyrrha_physics.worker_path())
 
 Sau khi nạp `PyrrhaMaya` trong phiên Maya tương tác, các công cụ khác có thể mở hoặc đưa cửa sổ Physics Manager ra trước bằng `maya.cmds.pyrrha_physics_tools()` trong Python hoặc `pyrrha_physics_tools;` trong MEL. Lệnh này không nhận đối số.
 
-Bạn cũng có thể dùng `./Tools/Open-Maya2022.ps1 -Project "<project root>"` để mở một phiên Maya riêng với mô-đun đã chuẩn bị và Physics Manager. Thêm `-Scene "scenes/example.mb"` để mở một cảnh đáng tin cậy trong dự án đó. Dùng `-Textured -Camera PortraitCam` để mở góc nhìn đã lưu nếu cảnh có nút biến đổi camera tương ứng. Chọn ngôn ngữ cho phiên này bằng [mã ngôn ngữ của bảng điều khiển](../../Docs/Localization.md), chẳng hạn `-Language zh-TW`. Dùng `-Frame 60` để xem một khung nguyên trong khoảng phát của cảnh. Nếu cảnh có đèn, thêm `-SceneLights` để dùng các đèn đó trong khung nhìn. Với vải tối màu, thử `-ViewTransform "Un-tone-mapped (sRGB)" -Exposure 1.35` trong cấu hình màu chuẩn của Maya 2022. Các tùy chọn này chỉ ảnh hưởng đến khung nhìn. Dùng `-Check` để kiểm tra việc nạp mô-đun trong một tiến trình thử nghiệm riêng rồi thoát.
+Bạn cũng có thể dùng `./Tools/Open-Maya2022.ps1 -Project "<project root>"` hoặc `./Tools/Open-Maya2025.ps1 -Project "<project root>"` để mở một phiên Maya riêng với mô-đun đã chuẩn bị và Physics Manager. Thêm `-Scene "scenes/example.mb"` để mở một cảnh đáng tin cậy trong dự án đó. Dùng `-Textured -Camera PortraitCam` để mở góc nhìn đã lưu nếu cảnh có nút biến đổi camera tương ứng. Chọn ngôn ngữ cho phiên này bằng [mã ngôn ngữ của bảng điều khiển](../../Docs/Localization.md), chẳng hạn `-Language zh-TW`. Dùng `-Frame 60` để xem một khung nguyên trong khoảng phát của cảnh. Nếu cảnh có đèn, thêm `-SceneLights` để dùng các đèn đó trong khung nhìn. Với vải tối màu, thử `-ViewTransform "Un-tone-mapped (sRGB)" -Exposure 1.35` trong cấu hình màu chuẩn của Maya 2022. Các tùy chọn này chỉ ảnh hưởng đến khung nhìn. Dùng `-Check` để kiểm tra việc nạp mô-đun trong một tiến trình thử nghiệm riêng rồi thoát.
 
 Khi được nạp, trình cắm thêm nút **Pyrrha** vào kệ **Custom** của Maya. Nhấp biểu tượng đỏ để mở hoặc đưa ra trước cùng bảng điều khiển như khi dùng **Pyrrha > Physics Manager**. Kệ đang chọn không thay đổi. Nếu đã xóa kệ Custom, hãy dùng trình đơn.
 
@@ -83,7 +105,7 @@ Nạp mô-đun cục bộ như hướng dẫn ở trên. Trong dự án có tr�
 2. Chạy chẩn đoán. Maya lấy mẫu theo từng đợt ngắn rồi khôi phục thời gian và vùng chọn ban đầu. Với mỗi khung trôi qua kể từ lúc bắt đầu, tiến trình độc lập cộng 1 cm vào tọa độ Y trong không gian thế giới. Lưới nguồn vẫn giữ nguyên.
 3. Trên thẻ **Bộ nhớ đệm**, chọn và gắn phiên bản mong muốn. Có thể chuyển giữa đầu vào và bộ nhớ đệm hoặc hoàn tác thao tác gắn. Kéo thanh thời gian không chạy chương trình xử lý. So sánh đầu vào để lấy mẫu và tính lại mã băm mà không tạo tác vụ mới.
 
-Nếu hai trang phục dùng chung bộ giải, chọn chế độ CUDA trên thẻ **Mô phỏng**, sau đó [kiểm tra khoảng hở ban đầu và chạy mô phỏng chung](../../Docs/Layers.md#maya-2022). Gắn cả hai kết quả trên thẻ **Bộ nhớ đệm** để xem hai phía tại nơi tiếp xúc gần nhất.
+Nếu hai trang phục dùng chung bộ giải, chọn chế độ CUDA trên thẻ **Mô phỏng**, sau đó [kiểm tra khoảng hở ban đầu và chạy mô phỏng chung](../../Docs/Layers.md#maya). Gắn cả hai kết quả trên thẻ **Bộ nhớ đệm** để xem hai phía tại nơi tiếp xúc gần nhất.
 
 Để kiểm tra vải giữa các khung, bật **Ghi vị trí bước con** trước khi mô phỏng CUDA với ít nhất hai bước con mỗi khung. Xem dung lượng đĩa ước tính rồi gắn kết quả mới có nhãn **Phát lại bước con ×N**. Phần [Phát lại và lưu trữ](../../Docs/SubstepPlayback.md) áp dụng cho cả tác vụ riêng và chung. Mặc định tùy chọn ghi này tắt.
 
@@ -203,13 +225,13 @@ Chọn một lưới đa giác độc lập và gắn vào vải bằng `cmds.py
 
 ## Xuất chuỗi biến dạng
 
-Dùng **Pyrrha > Export Deformation…** hoặc thẻ **Đầu ra** trong Physics Manager. Xuất vải có bộ nhớ đệm đang gắn hoặc lưới hiển thị. Kết quả giữ ổn định chỉ số đa giác và UV, ghi cách chia tam giác tại từng mẫu cùng các phép biến đổi và có thể kèm đầu vào ở khung gắn. Trong [hướng dẫn về chuỗi biến dạng](../../Docs/Sequence.md), bạn sẽ tìm thấy các lệnh Maya, quy tắc kiểm tra, cấu trúc dữ liệu nhị phân và trình đọc Python độc lập. Đọc [hướng dẫn Alembic](../../Docs/Alembic.md) để biết cách chuyển đổi và đọc lại độc lập bằng trình thông dịch Python đi kèm Maya 2022. Dùng `Tools/Preview-Alembic.ps1` để xem một bản xuất đã kiểm tra hoặc đặt hai bản cạnh nhau để đối chiếu mà không cần nạp mô-đun Pyrrha cho Maya.
+Dùng **Pyrrha > Export Deformation…** hoặc thẻ **Đầu ra** trong Physics Manager. Xuất vải có bộ nhớ đệm đang gắn hoặc lưới hiển thị. Kết quả giữ ổn định chỉ số đa giác và UV, ghi cách chia tam giác tại từng mẫu cùng các phép biến đổi và có thể kèm đầu vào ở khung gắn. Trong [hướng dẫn về chuỗi biến dạng](../../Docs/Sequence.md), bạn sẽ tìm thấy các lệnh Maya, quy tắc kiểm tra, cấu trúc dữ liệu nhị phân và trình đọc Python độc lập. Đọc [hướng dẫn Alembic](../../Docs/Alembic.md) để biết cách chuyển đổi và đọc lại độc lập bằng trình thông dịch Python đi kèm Maya 2022 hoặc 2025. Dùng `Tools/Preview-Alembic.ps1 -MayaVersion 2022` hoặc `Tools/Preview-Alembic.ps1 -MayaVersion 2025` để xem một bản xuất đã kiểm tra hoặc đặt hai bản cạnh nhau để đối chiếu mà không cần nạp mô-đun Pyrrha cho Maya.
 
 ## Cảnh kiểm thử nhấc gấu áo
 
-Sau khi cài tiến trình tính toán gốc, đặt `MAYA_MODULE_PATH` thành đường dẫn đến thư mục chứa mô-đun đã chuẩn bị và `PYRRHA_TEST_PROJECT` thành đường dẫn đến dự án thử nghiệm có thể bỏ đi. Chạy `Tests/Maya/hem_demo.py` bằng mayapy của Maya 2022. Tập lệnh tạo áo đã gắn với bộ xương, thân người và lưới đại diện cho lòng bàn tay có hoạt ảnh. Mặc định mỗi lần chạy tạo bốn cảnh nhị phân trong `scenes/HemLift_<id>` và một thư mục tương ứng ở `data` chứa danh sách tác vụ và số đo. Bài kiểm tra chuẩn dùng 30 fps, sáu bước con mỗi khung và tỉ lệ cường độ điều khiển cơ thể là 4000. Các thiết lập này dành riêng cho cảnh thử nghiệm này.
+Sau khi cài tiến trình tính toán gốc, đặt `MAYA_MODULE_PATH` thành đường dẫn đến thư mục chứa mô-đun đã chuẩn bị và `PYRRHA_TEST_PROJECT` thành đường dẫn đến dự án thử nghiệm có thể bỏ đi. Chạy `Tests/Maya/hem_demo.py` bằng mayapy của Maya 2022 hoặc 2025. Tập lệnh tạo áo đã gắn với bộ xương, thân người và lưới đại diện cho lòng bàn tay có hoạt ảnh. Mặc định mỗi lần chạy tạo bốn cảnh nhị phân trong `scenes/HemLift_<id>` và một thư mục tương ứng ở `data` chứa danh sách tác vụ và số đo. Bài kiểm tra chuẩn dùng 30 fps, sáu bước con mỗi khung và tỉ lệ cường độ điều khiển cơ thể là 4000. Các thiết lập này dành riêng cho cảnh thử nghiệm này.
 
-So sánh cảnh nhấc gấu áo và cảnh thả trễ ở khung 87. Biến thể thứ ba chỉ thay đổi độ phủ của cọ. Tập lệnh kiểm tra các mục tiêu chung ở mọi bước con, chuyển động sau khi thả, độ bám theo của bề mặt tiếp xúc, mã kiểm tra từng khung và chế độ phát lại khi mở lại cảnh. Chạy `Tests/Maya/run_gui.ps1 -Project "<project root>" -Suite Hem -Demo HemLift_<id>` để lấy ảnh khung nhìn tương ứng. Dùng lại lệnh trên với `-Suite ContactView` trên bộ bốn cảnh mẫu để kiểm tra hiển thị, khả năng cô lập lỗi và việc dọn dẹp.
+So sánh cảnh nhấc gấu áo và cảnh thả trễ ở khung 87. Biến thể thứ ba chỉ thay đổi độ phủ của cọ. Tập lệnh kiểm tra các mục tiêu chung ở mọi bước con, chuyển động sau khi thả, độ bám theo của bề mặt tiếp xúc, mã kiểm tra từng khung và chế độ phát lại khi mở lại cảnh. Chạy `Tests/Maya/run_gui.ps1 -Project "<project root>" -MayaVersion 2022 -Suite Hem -Demo HemLift_<id>` hoặc `Tests/Maya/run_gui.ps1 -Project "<project root>" -MayaVersion 2025 -Suite Hem -Demo HemLift_<id>` để lấy ảnh khung nhìn tương ứng. Dùng lại lệnh trên với `-Suite ContactView` trên bộ bốn cảnh mẫu để kiểm tra hiển thị, khả năng cô lập lỗi và việc dọn dẹp.
 
 Để mô phỏng với lưới dày hơn, thêm `--segments 4 --pair` vào lệnh mayapy. Mỗi cạnh ở trạng thái nghỉ được chia thành bốn đoạn, tạo ra 12462 đỉnh theo cấu hình mặc định. Tập lệnh chạy hai biến thể tự do và nhấc gấu áo. Dùng `--method mas` để bật MAS cho mọi biến thể của bộ mẫu mới. Các đỉnh gốc của trang phục giữ nguyên ID. Để các đầu vào vẫn so sánh được, công cụ lưu quan hệ giữa tam giác mới và tam giác gốc, nội suy trọng số skinning và cổ áo, đồng thời dùng chỉ số riêng cho UVs. Độ phủ của cọ được tính trên từng bề mặt mới sau khi vải ổn định. Hãy kiểm tra độ phủ trước khi so sánh chuyển động. Nếu có nvidia-smi, báo cáo thời gian còn ghi các mẫu mức sử dụng bộ nhớ **trên toàn thiết bị**.
 
@@ -220,8 +242,8 @@ Chạy `python Tests/Maya/hem_resolution.py <project> <baseId> <denseId> <new.js
 - Các bài kiểm tra giao tiếp với chương trình xử lý dùng trình thông dịch Python 3.7+ riêng và thư viện chuẩn. Nếu biên dịch với `-DBUILD_TESTING=OFF`, không cần trình thông dịch này.
 - Chương trình tùy chọn `ClearanceProbe <job directory> <new.csv> [stride]` đo khoảng cách tiếp xúc ở các khung nguyên đã lưu đủ dữ liệu của hai bề mặt. Chương trình kiểm tra riêng từng cặp ID tam giác trả về.
 - Các bài kiểm tra Maya tạo dự án con tạm thời. Bộ kiểm tra CTest bao gồm đồ thị cảnh, lấy mẫu, xử lý lỗi, thực thi bất đồng bộ và truy cập ngẫu nhiên.
-- Để kiểm tra giao diện tùy chọn, mở một tiến trình PowerShell mới và chạy `./Tests/Maya/run_gui.ps1 -Project "<test project>" -Scale 1`. Tập lệnh tự mở và đóng một phiên Maya riêng. Lặp lại với `-Scale 1.5` để kiểm tra giao diện phóng to. Dùng `-Suite Languages` để kiểm tra mọi ngôn ngữ của bảng, bố cục hẹp và các tùy chọn đã lưu. Dùng `-Physics -Suite Environment` để kiểm tra trọng lực, các tùy chọn tiếp xúc và so sánh với thiết lập đã ghi. Thêm `-Physics` vào bộ kiểm tra đầy đủ để kiểm tra cả CUDA và phát lại tiếp xúc. Thêm `-Suite Paint` để thử thao tác trực tiếp trong Viewport 2.0, lớp phủ và lưới lớn. Nhật ký và ảnh chụp được lưu trong dự án thử nghiệm.
-- Chạy `Tests/Maya/benchmark.py` bằng mayapy của Maya 2022 và thêm mô-đun đã chuẩn bị vào `MAYA_MODULE_PATH`. Có thể truyền thêm một đối số để đặt tên tệp JSON mới dùng cho báo cáo. Phép đo bao gồm quy trình chẩn đoán với 100000 điểm và cả thao tác I/O của ứng dụng chủ.
+- Để kiểm tra giao diện tùy chọn, mở một tiến trình PowerShell mới và chạy `./Tests/Maya/run_gui.ps1 -Project "<test project>" -MayaVersion 2022 -Scale 1` hoặc `./Tests/Maya/run_gui.ps1 -Project "<test project>" -MayaVersion 2025 -Scale 1`. Tập lệnh tự mở và đóng một phiên Maya riêng. Lặp lại với `-Scale 1.5` để kiểm tra giao diện phóng to. Dùng `-Suite Languages` để kiểm tra mọi ngôn ngữ của bảng, bố cục hẹp và các tùy chọn đã lưu. Dùng `-Physics -Suite Environment` để kiểm tra trọng lực, các tùy chọn tiếp xúc và so sánh với thiết lập đã ghi. Thêm `-Physics` vào bộ kiểm tra đầy đủ để kiểm tra cả CUDA và phát lại tiếp xúc. Thêm `-Suite Paint` để thử thao tác trực tiếp trong Viewport 2.0, lớp phủ và lưới lớn. Nhật ký và ảnh chụp được lưu trong dự án thử nghiệm.
+- Chạy `Tests/Maya/benchmark.py` bằng mayapy của Maya 2022 hoặc 2025 và thêm mô-đun đã chuẩn bị vào `MAYA_MODULE_PATH`. Có thể truyền thêm một đối số để đặt tên tệp JSON mới dùng cho báo cáo. Phép đo bao gồm quy trình chẩn đoán với 100000 điểm và cả thao tác I/O của ứng dụng chủ.
 
 ## Cấu trúc mã nguồn
 

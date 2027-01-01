@@ -1,5 +1,5 @@
 """Choose explicit project poses, then review native results before publication."""
-from PySide2 import QtCore, QtWidgets
+from ._qt import QtCore, QtWidgets
 
 from . import atlas
 from .i18n import tr
@@ -8,8 +8,8 @@ from .widgets import button, description, row
 
 def table(columns, stretch=0):
     view = QtWidgets.QTableWidget(0, columns)
-    view.setSelectionBehavior(view.SelectRows)
-    view.setSelectionMode(view.SingleSelection)
+    view.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectRows)
+    view.setSelectionMode(QtWidgets.QAbstractItemView.SingleSelection)
     view.verticalHeader().hide()
     view.verticalHeader().setMinimumSectionSize(18)
     view.verticalHeader().setDefaultSectionSize(max(26, view.fontMetrics().height()+10))
@@ -19,8 +19,8 @@ def table(columns, stretch=0):
     view.setMinimumHeight(74)
     view.setTabKeyNavigation(False)
     head = view.horizontalHeader()
-    head.setSectionResizeMode(head.ResizeToContents)
-    head.setSectionResizeMode(stretch, head.Stretch)
+    head.setSectionResizeMode(QtWidgets.QHeaderView.ResizeToContents)
+    head.setSectionResizeMode(stretch, QtWidgets.QHeaderView.Stretch)
     head.setMinimumSectionSize(max(56, view.fontMetrics().horizontalAdvance("000000")+12))
     return view
 

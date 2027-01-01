@@ -2,7 +2,7 @@
 import json
 import os
 
-from PySide2 import QtCore, QtGui, QtWidgets
+from pyrrha_physics._qt import QtCore, QtGui, QtWidgets
 from maya import cmds
 from maya.api import OpenMaya as om
 

@@ -1,5 +1,6 @@
 """Known local pose, independent sculpt copy, approved point sequence and stale rejection."""
 from maya import cmds
+from maya.api import OpenMaya as om
 
 from fixture import only, output, run
 from layer_task import rejected
@@ -42,7 +43,8 @@ def synthetic(project):
         if t == 36:
             assert abs(cmds.getAttr(node+".outMix")-.5)<1.e-9
         if t == 40:
-            frozen = preview[652]
+            # Array indexing returns a borrowed point. The next frame replaces the array.
+            frozen = om.MPoint(preview[652])
         if t == 60:
             assert 10*(frozen-target[652]).length() > 20
     cmds.setAttr(node+".enabled", False)

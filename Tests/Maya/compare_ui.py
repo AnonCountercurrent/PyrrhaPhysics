@@ -6,7 +6,7 @@ import struct
 
 from maya import cmds
 from maya.api import OpenMaya as om
-from PySide2 import QtCore
+from pyrrha_physics._qt import QtCore
 
 from layer_failure_ui import mounted
 from pressure_solve import stamp

@@ -2,7 +2,7 @@
 import re
 
 from maya import cmds
-from PySide2 import QtCore, QtWidgets
+from ._qt import QtCore, QtWidgets
 
 from .diagnostics import single_line
 from .fit_dialog import info

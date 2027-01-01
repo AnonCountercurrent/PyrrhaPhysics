@@ -1,5 +1,5 @@
 """Same-scale rulers for target and proxy segments in the original failed sample."""
-from PySide2 import QtCore, QtGui, QtWidgets
+from ._qt import QtCore, QtGui, QtWidgets
 
 from .i18n import left_to_right, tr
 from .gap import MODES

@@ -103,7 +103,7 @@ the session's latest reviewed choices. Files in previous version folders
 remain available even after the session or scene changes. For portability
 keep the corresponding physical cache and complete snapshot directory.
 
-## Capture inside Maya 2022
+## Capture inside Maya
 
 Load the staged module, attach a physical result and enable its cache.
 A display wrap must have been bound at the cache start frame. For its

@@ -1,5 +1,5 @@
 """Read one selected motion summary off the UI thread, without granting approval."""
-from PySide2 import QtCore
+from ._qt import QtCore
 
 from . import clip_meta, fit_run
 from .clip_process import Operation

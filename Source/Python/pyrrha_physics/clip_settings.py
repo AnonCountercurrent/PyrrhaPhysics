@@ -1,5 +1,5 @@
 """Settings for a contiguous range of a reviewed pose capture."""
-from PySide2 import QtCore, QtWidgets
+from ._qt import QtCore, QtWidgets
 
 from . import clip_meta
 from .fit_dialog import ERRORS, distance, info

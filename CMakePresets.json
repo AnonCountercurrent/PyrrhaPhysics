@@ -19,15 +19,26 @@
       "inherits": "windows",
       "generator": "Visual Studio 16 2019",
       "toolset": "v142",
+      "installDir": "${sourceDir}/build/stage/2022",
       "cacheVariables": { "PYRRHA_COMPONENT": "maya2022" }
+    },
+    {
+      "name": "maya2025",
+      "inherits": "windows",
+      "generator": "Visual Studio 17 2022",
+      "toolset": "v143",
+      "installDir": "${sourceDir}/build/stage/2025",
+      "cacheVariables": { "PYRRHA_COMPONENT": "maya2025" }
     }
   ],
   "buildPresets": [
     { "name": "worker", "configurePreset": "worker", "configuration": "Release" },
-    { "name": "maya2022", "configurePreset": "maya2022", "configuration": "Release" }
+    { "name": "maya2022", "configurePreset": "maya2022", "configuration": "Release" },
+    { "name": "maya2025", "configurePreset": "maya2025", "configuration": "Release" }
   ],
   "testPresets": [
     { "name": "worker", "configurePreset": "worker", "configuration": "Release" },
-    { "name": "maya2022", "configurePreset": "maya2022", "configuration": "Release" }
+    { "name": "maya2022", "configurePreset": "maya2022", "configuration": "Release" },
+    { "name": "maya2025", "configurePreset": "maya2025", "configuration": "Release" }
   ]
 }

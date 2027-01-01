@@ -1,4 +1,4 @@
-"""Convert one project sequence in an isolated Maya 2022 mayapy process."""
+"""Convert one project sequence in an isolated mayapy process."""
 import argparse
 import gc
 from hashlib import sha256
@@ -27,7 +27,7 @@ def maya_path(name):
         if 0<n<len(buf) and buf.value.isascii() and Path(buf.value).samefile(path):
             path = Path(buf.value)
         else:
-            raise ValueError("Maya 2022 needs an ASCII or short path alias for this project")
+            raise ValueError("Maya needs an ASCII or short path alias for this project")
     return path.as_posix()
 
 
@@ -91,7 +91,13 @@ class Exchange:
         self.phase = ""
 
     def arguments(self, space=None, tolerance_mm=0.001):
-        args = ["-B",str(Path(__file__).resolve()),str(self.source),"--id",self.identifier,
+        # On Windows, Maya 2025 mayapy can corrupt non-ASCII argv before
+        # Python runs. Keep both paths in a data argument, separate from code.
+        paths = json.dumps([str(Path(__file__).resolve()), str(self.source)], ensure_ascii=True)
+        launch = ("import json, runpy, sys; "
+                  "sys.argv[:] = json.loads(sys.argv[1]) + sys.argv[2:]; "
+                  "runpy.run_path(sys.argv[0], run_name='__main__')")
+        args = ["-B","-c",launch,paths,"--id",self.identifier,
                 "--tolerance-mm",str(tolerance_mm)]
         if space:
             args.extend(["--space",space])
@@ -173,7 +179,7 @@ class Exchange:
     def run(self, space=None, tolerance_mm=0.001, verify_existing=None):
         import alembic
         if not hasattr(alembic,"Abc"):
-            raise RuntimeError("Run with Maya 2022 mayapy and the bundled Alembic module")
+            raise RuntimeError("Run with mayapy and the bundled Alembic module")
         if not math.isfinite(tolerance_mm) or tolerance_mm<=0:
             raise ValueError("Specify a positive finite millimetre tolerance")
         self.checkpoint()

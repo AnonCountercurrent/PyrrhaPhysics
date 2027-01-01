@@ -294,6 +294,14 @@ class Unbind final : public MPxCommand
         {
             check(remove.deleteNode(plan.target.result,false),"Remove private wrap output");
             check(remove.doIt(),"Commit removal");
+            // Maya 2025 may keep per-face group IDs after deleting mesh history.
+            // Only remove IDs verified as private by Removal, on the same undo stack.
+            for(const auto& item : deleted)
+            {
+                if(!item.isValid() || !item.object().hasFn(MFn::kGroupId)) continue;
+                check(remove.deleteNode(item.object(),false),"Remove private shading ID");
+                check(remove.doIt(),"Commit private shading ID removal");
+            }
             for(const auto& item : deleted)
                 if(item.isValid())
                     throw std::runtime_error("Maya retained a private wrap node. Removal cancelled.");

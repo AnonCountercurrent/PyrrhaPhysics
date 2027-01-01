@@ -3,7 +3,7 @@ import os
 import re
 
 from maya import cmds
-from PySide2 import QtCore, QtWidgets
+from ._qt import QtCore, QtWidgets, shiboken
 
 from . import baking, poses, scene, wrap_scene
 from .environment import identity
@@ -482,20 +482,18 @@ class PosePage(QtWidgets.QWidget):
             self.open_folder.setToolTip(str(job.output))
 
     def show_maps(self):
-        import shiboken2
         from .map_dialog import MapDialog
         dialog = self.map_dialog
-        if dialog is None or not shiboken2.isValid(dialog) or not dialog.isVisible():
+        if dialog is None or not shiboken.isValid(dialog) or not dialog.isVisible():
             dialog = self.map_dialog = MapDialog(self)
             dialog.show()
         dialog.raise_()
         dialog.activateWindow()
 
     def show_clip(self):
-        import shiboken2
         from .clip_dialog import ClipDialog
         dialog = self.clip_dialog
-        if dialog is None or not shiboken2.isValid(dialog) or not dialog.isVisible():
+        if dialog is None or not shiboken.isValid(dialog) or not dialog.isVisible():
             dialog = self.clip_dialog = ClipDialog(self)
             dialog.show()
         dialog.raise_()
@@ -506,8 +504,7 @@ class PosePage(QtWidgets.QWidget):
             if not self.job.ready() or not self.matches() or self.chosen()[2] != "mesh":
                 raise RuntimeError(tr("请先采集并检查同源的独立三角低模。"))
             dialog = self.fit_dialog
-            import shiboken2
-            if dialog is not None and shiboken2.isValid(dialog):
+            if dialog is not None and shiboken.isValid(dialog):
                 if dialog.request is self.job.request and dialog.isVisible():
                     dialog.raise_()
                     dialog.activateWindow()

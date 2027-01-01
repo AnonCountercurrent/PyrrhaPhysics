@@ -2,8 +2,7 @@
 import os
 
 from maya import cmds, mel, OpenMayaUI
-from PySide2 import QtCore, QtWidgets
-import shiboken2
+from ._qt import QtCore, QtWidgets, shiboken
 
 from . import collider_check
 from . import MANAGER_ICON, _module_root, appearance, paint, review, scene, tasks, wrap_scene, resolution
@@ -33,7 +32,7 @@ def show():
                               dockToMainWindow=("right", True), initialWidth=360,
                               minimumWidth=230, loadImmediately=True,
                               uiScript="from pyrrha_physics import manager; manager.restore()")
-    if _view and shiboken2.isValid(_view):
+    if _view and shiboken.isValid(_view):
         _view.refresh(force=True)
         _view.setFocus()
     return _view
@@ -45,10 +44,10 @@ def restore():
     if not cmds.pluginInfo("PyrrhaMaya", query=True, loaded=True):
         load_plugin()
     parent = OpenMayaUI.MQtUtil.getCurrentParent()
-    if _view and shiboken2.isValid(_view) and _view.parent() is not None:
+    if _view and shiboken.isValid(_view) and _view.parent() is not None:
         return
     _view = Manager()
-    OpenMayaUI.MQtUtil.addWidgetToMayaLayout(int(shiboken2.getCppPointer(_view)[0]), int(parent))
+    OpenMayaUI.MQtUtil.addWidgetToMayaLayout(int(shiboken.getCppPointer(_view)[0]), int(parent))
 
 
 def close():
@@ -84,7 +83,7 @@ class ManagerEmblem(QtWidgets.QLabel):
         if event.type() == QtCore.QEvent.Show and self.host is None:
             self.attach()
         elif event.type() == QtCore.QEvent.Hide and self.host is not None:
-            if shiboken2.isValid(self.host):
+            if shiboken.isValid(self.host):
                 self.host.windowTitleChanged.disconnect(self._title_changed)
                 self._title_changed("")
             self.host = None
@@ -93,7 +92,7 @@ class ManagerEmblem(QtWidgets.QLabel):
     def attach(self):
         window = self.window()
         main = OpenMayaUI.MQtUtil.mainWindow()
-        if window is self.parentWidget() or shiboken2.getCppPointer(window)[0] == main:
+        if window is self.parentWidget() or shiboken.getCppPointer(window)[0] == main:
             self.show()
             return
         self.host = window
@@ -259,7 +258,7 @@ class Manager(QtWidgets.QWidget):
     def change_language(self, index):
         i18n.set_language(self.language.itemData(index))
         self.translate_controls()
-        if self.support_dialog and shiboken2.isValid(self.support_dialog):
+        if self.support_dialog and shiboken.isValid(self.support_dialog):
             self.support_dialog.translate()
         self.collisions.signature = None
         self.availability()
@@ -455,7 +454,7 @@ class Manager(QtWidgets.QWidget):
             return
         try:
             info = support.inspect(scene.current())
-            if self.support_dialog and shiboken2.isValid(self.support_dialog):
+            if self.support_dialog and shiboken.isValid(self.support_dialog):
                 self.support_dialog.close()
             self.support_dialog = SupportDialog(self,self.controller,info)
             self.support_dialog.show()
@@ -469,7 +468,7 @@ class Manager(QtWidgets.QWidget):
             return
         self.edit_range()
         self.edit_substeps()
-        if self.layer_dialog and shiboken2.isValid(self.layer_dialog):
+        if self.layer_dialog and shiboken.isValid(self.layer_dialog):
             self.layer_dialog.close()
         try:
             self.layer_dialog = JointDialog(self, self.controller, cloth)

@@ -4,7 +4,7 @@ from pathlib import Path
 
 from maya import cmds
 from maya.api import OpenMaya as om
-from PySide2 import QtCore, QtWidgets
+from ._qt import QtCore, QtWidgets
 
 from . import review, scene
 from .appearance import role, section

@@ -5,7 +5,6 @@ import shutil
 from uuid import uuid4
 
 from maya import cmds
-from PySide2 import QtCore
 
 from fixture import only
 
@@ -24,6 +23,7 @@ def review(source, cancel=False):
 
 
 def run_review(task, cancel=False):
+    from pyrrha_physics._qt import QtCore
     loop = QtCore.QEventLoop()
     results = []
 

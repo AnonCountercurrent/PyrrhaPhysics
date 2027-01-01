@@ -4,7 +4,7 @@ from pathlib import Path
 from time import perf_counter
 
 from maya import cmds
-from PySide2 import QtCore, QtGui, QtWidgets
+from ._qt import QtCore, QtGui, QtWidgets, shiboken
 
 from . import compare_run, failure, layer_failure, layer_result, layer_scene, review, scene
 from .appearance import gap, role, section
@@ -286,11 +286,10 @@ class Versions(QtWidgets.QWidget):
 
     def inspect_timing(self):
         from .timing_dialog import TimingDialog
-        import shiboken2
         selected = self.selected()
         if self.backends.get(selected) != "uipc.cuda":
             return
-        if self.timing_dialog and shiboken2.isValid(self.timing_dialog):
+        if self.timing_dialog and shiboken.isValid(self.timing_dialog):
             self.timing_dialog.close()
         try:
             if selected in self.joints:
@@ -303,11 +302,10 @@ class Versions(QtWidgets.QWidget):
 
     def inspect(self):
         from .report_dialog import Report
-        import shiboken2
         selected = self.selected()
         if not selected or self.backends.get(selected) != "uipc.cuda":
             return
-        if self.report and shiboken2.isValid(self.report):
+        if self.report and shiboken.isValid(self.report):
             self.report.close()
         try:
             if selected in self.joints:
@@ -322,8 +320,7 @@ class Versions(QtWidgets.QWidget):
 
     def inspect_failures(self, job_id=None):
         from .failure_dialog import FailureDialog
-        import shiboken2
-        if self.failure_dialog and shiboken2.isValid(self.failure_dialog):
+        if self.failure_dialog and shiboken.isValid(self.failure_dialog):
             self.failure_dialog.close()
             self.failure_dialog = None
         try:
@@ -339,8 +336,7 @@ class Versions(QtWidgets.QWidget):
     def check_motion(self):
         from . import motion
         from .motion_dialog import MotionDialog
-        import shiboken2
-        if self.motion_dialog and shiboken2.isValid(self.motion_dialog):
+        if self.motion_dialog and shiboken.isValid(self.motion_dialog):
             self.motion_dialog.close()
             self.motion_dialog = None
         try:
@@ -352,8 +348,7 @@ class Versions(QtWidgets.QWidget):
 
     def inspect_differences(self, other_job=None):
         from .compare_dialog import CompareDialog
-        import shiboken2
-        if self.difference_dialog and shiboken2.isValid(self.difference_dialog):
+        if self.difference_dialog and shiboken.isValid(self.difference_dialog):
             self.difference_dialog.close()
             self.difference_dialog = None
         try:

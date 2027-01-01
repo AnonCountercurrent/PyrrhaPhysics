@@ -1,6 +1,6 @@
 """Bind independent target meshes and inspect their current contact state."""
 from maya import cmds, mel
-from PySide2 import QtCore, QtWidgets
+from ._qt import QtCore, QtWidgets
 
 from . import paint, scene, wrap_remove, wrap_scene as graph
 from .appearance import role

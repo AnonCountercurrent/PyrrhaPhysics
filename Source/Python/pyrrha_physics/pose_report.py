@@ -1,7 +1,7 @@
 """Read-only summaries and per-frame measurements of an inspected pose set."""
 import os
 
-from PySide2 import QtCore, QtWidgets
+from ._qt import QtCore, QtWidgets, available_geometry
 
 from .diagnostics import single_line
 from .widgets import button, description, row
@@ -136,7 +136,7 @@ class Details(QtWidgets.QDialog):
             layout.addLayout(row(button(tr("打开帧目录"), lambda: self.locate(False)),
                                  button(tr("复制法线路径"), lambda: self.locate(True))))
         layout.addWidget(button(tr("关闭"), self.close))
-        screen = QtWidgets.QApplication.desktop().availableGeometry(parent)
+        screen = available_geometry(parent)
         width = max(860, self.table.horizontalHeader().length()+70)
         height = max(570, self.fontMetrics().lineSpacing()*26)
         self.resize(min(width, int(.94*screen.width())), min(height, int(.9*screen.height())))

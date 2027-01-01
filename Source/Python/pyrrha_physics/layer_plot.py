@@ -2,7 +2,7 @@
 from bisect import bisect_left
 import math
 
-from PySide2 import QtCore, QtGui, QtWidgets
+from ._qt import QtCore, QtGui, QtWidgets, shiboken
 
 from . import layer_result, layer_scene, scene
 from .diagnostics import short_number
@@ -194,9 +194,8 @@ class GapDialog(QtWidgets.QDialog):
 
     def open_drives(self):
         from .report_dialog import Report
-        import shiboken2
         try:
-            if self.drive_dialog and shiboken2.isValid(self.drive_dialog):
+            if self.drive_dialog and shiboken.isValid(self.drive_dialog):
                 self.drive_dialog.close()
             record = self.fresh()
             relative = record.path.relative_to(scene.project()).as_posix()
@@ -207,9 +206,8 @@ class GapDialog(QtWidgets.QDialog):
 
     def open_sections(self):
         from .probe_dialog import ProbeReview
-        import shiboken2
         try:
-            if self.section_dialog and shiboken2.isValid(self.section_dialog):
+            if self.section_dialog and shiboken.isValid(self.section_dialog):
                 self.section_dialog.close()
             self.section_dialog = ProbeReview(self)
             self.section_dialog.show()

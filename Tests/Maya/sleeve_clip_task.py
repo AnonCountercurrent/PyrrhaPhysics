@@ -8,7 +8,6 @@ from time import perf_counter
 from uuid import uuid4
 
 from maya import cmds, standalone
-from PySide2 import QtCore
 
 from clip_preview_test import error_mm, expected, read_samples, status
 from sleeve_basis import require, checked
@@ -17,6 +16,7 @@ from tasks import wait_for
 
 
 def timed(controller, phase, start):
+    from pyrrha_physics._qt import QtCore
     ticks = []
     progress = []
     timer = QtCore.QTimer()

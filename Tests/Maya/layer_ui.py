@@ -6,7 +6,7 @@ import time
 from uuid import uuid4
 
 from maya import cmds
-from PySide2 import QtCore, QtWidgets
+from pyrrha_physics._qt import QtCore, QtWidgets
 
 from layer_cache import setup, snapshot, verify
 

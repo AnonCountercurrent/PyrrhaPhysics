@@ -1,7 +1,7 @@
 """Read-only layer inspection linked to the current verified failure dialog."""
 import json
 
-from PySide2 import QtCore, QtGui, QtWidgets
+from ._qt import QtCore, QtGui, QtWidgets, available_geometry
 
 from . import diagnostics, failure, gap
 from .gap_plot import COLORS, TITLES, GapPlot, short
@@ -36,7 +36,7 @@ class GapDialog(QtWidgets.QDialog):
         self.setWindowTitle(tr("Pyrrha · 首错现场 · 检查夹层"))
         self.report = report = self.evidence["failure"]
         fm = self.fontMetrics()
-        available = QtWidgets.QApplication.desktop().availableGeometry(self)
+        available = available_geometry(self)
         width = min(max(740, fm.horizontalAdvance("模")*52), int(.94*available.width()))
         self.resize(width, min(int(.88*available.height()), fm.height()*35+128))
         layout = QtWidgets.QVBoxLayout(self)

@@ -5,7 +5,7 @@ import math
 from uuid import uuid4
 
 from maya import cmds
-from PySide2 import QtCore
+from ._qt import QtCore
 
 from . import baking, pose_fit, worker_path
 from .i18n import StatusText, tr

@@ -1,5 +1,5 @@
 """Small controls shared by the Physics Manager pages."""
-from PySide2 import QtCore, QtWidgets
+from ._qt import QtCore, QtWidgets, available_geometry
 
 from . import appearance, i18n
 
@@ -109,7 +109,8 @@ class ButtonRow(QtWidgets.QBoxLayout):
                 minimum = max(minimum, text + arrow + 2 * self.spacing())
             needed += minimum
         needed += self.spacing() * (self.count() - 1)
-        self.setDirection(self.TopToBottom if needed > self.available else self.LeftToRight)
+        direction = QtWidgets.QBoxLayout.Direction
+        self.setDirection(direction.TopToBottom if needed > self.available else direction.LeftToRight)
 
 
 def row(*widgets):
@@ -129,7 +130,7 @@ def fit_report_table(table, header, viewport, plot_width=0):
     table_width = sum(widths) + table.verticalScrollBar().sizeHint().width() + 2*table.frameWidth()
     extra = max(plot_width, table_width) - viewport.width()
     if extra > 0:
-        screen = QtWidgets.QApplication.desktop().availableGeometry(dialog)
+        screen = available_geometry(dialog)
         width = min(dialog.width()+extra, int(.94*screen.width()))
         if width > dialog.width():
             dialog.resize(width, dialog.height())

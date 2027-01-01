@@ -1,13 +1,32 @@
-set(MAYA_LOCATION "$ENV{MAYA_LOCATION}" CACHE PATH "Maya 2022 installation with SDK")
-if(NOT MAYA_LOCATION)
-    set(MAYA_LOCATION "$ENV{ProgramFiles}/Autodesk/Maya2022")
+# A separate preset, SDK cache and install root for each host.
+if(PYRRHA_MAYA_YEAR STREQUAL "2025" AND CMAKE_VERSION VERSION_LESS 3.27.3)
+    message(FATAL_ERROR "The Maya 2025 devkit requires CMake 3.27.3 or newer.")
 endif()
+set(default_maya "$ENV{MAYA_LOCATION_${PYRRHA_MAYA_YEAR}}")
+if(NOT default_maya AND PYRRHA_MAYA_YEAR STREQUAL "2022")
+    set(default_maya "$ENV{MAYA_LOCATION}")
+endif()
+if(NOT default_maya)
+    set(default_maya "$ENV{ProgramFiles}/Autodesk/Maya${PYRRHA_MAYA_YEAR}")
+endif()
+set(MAYA_LOCATION "${default_maya}" CACHE PATH "Maya installation with SDK")
+if(NOT MAYA_LOCATION)
+    # Older 2022 builds cached an empty path when using the default install.
+    set(MAYA_LOCATION "${default_maya}")
+endif()
+file(TO_CMAKE_PATH "${MAYA_LOCATION}" MAYA_LOCATION)
 
-foreach(file IN ITEMS include/maya/MFnPlugin.h lib/Foundation.lib lib/OpenMaya.lib)
+foreach(file IN ITEMS include/maya/MFnPlugin.h include/maya/MTypes.h
+        lib/Foundation.lib lib/OpenMaya.lib lib/OpenMayaAnim.lib lib/OpenMayaUI.lib lib/OpenMayaRender.lib)
     if(NOT EXISTS "${MAYA_LOCATION}/${file}")
-        message(FATAL_ERROR "Missing ${file}. Set MAYA_LOCATION to Maya 2022 with its SDK.")
+        message(FATAL_ERROR "Missing ${file}. Set MAYA_LOCATION to Maya ${PYRRHA_MAYA_YEAR} with its SDK.")
     endif()
 endforeach()
+file(STRINGS "${MAYA_LOCATION}/include/maya/MTypes.h" api_version
+     REGEX "^#[ 	]*define[ 	]+MAYA_API_VERSION[ 	]+[0-9]+")
+if(NOT api_version MATCHES "MAYA_API_VERSION[ 	]+${PYRRHA_MAYA_YEAR}[0-9][0-9][0-9][0-9]")
+    message(FATAL_ERROR "Expected Maya ${PYRRHA_MAYA_YEAR} SDK at ${MAYA_LOCATION}, found ${api_version}")
+endif()
 
 add_library(PyrrhaMaya MODULE Source/CPP/PyrrhaMaya/plugin.cpp
     Source/CPP/PyrrhaMaya/nodes.cpp
@@ -54,7 +73,8 @@ add_library(PyrrhaMaya MODULE Source/CPP/PyrrhaMaya/plugin.cpp
     Source/CPP/PyrrhaMaya/cache_layers.cpp
     Source/CPP/PyrrhaMaya/playback.cpp)
 set_target_properties(PyrrhaMaya PROPERTIES PREFIX "" SUFFIX ".mll")
-target_compile_definitions(PyrrhaMaya PRIVATE NT_PLUGIN REQUIRE_IOSTREAM NOMINMAX)
+target_compile_definitions(PyrrhaMaya PRIVATE NT_PLUGIN REQUIRE_IOSTREAM NOMINMAX
+    PYRRHA_MAYA_YEAR=${PYRRHA_MAYA_YEAR})
 target_compile_options(PyrrhaMaya PRIVATE /utf-8)
 target_include_directories(PyrrhaMaya SYSTEM PRIVATE "${MAYA_LOCATION}/include" Source/CPP/ThirdParty)
 target_link_libraries(PyrrhaMaya PRIVATE
@@ -71,8 +91,10 @@ configure_file(Packaging/PyrrhaPhysics.mod.in PyrrhaPhysics.mod @ONLY)
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/PyrrhaPhysics.mod" DESTINATION .)
 install(TARGETS PyrrhaMaya LIBRARY DESTINATION PyrrhaPhysics/plug-ins)
 install(DIRECTORY Source/Python/pyrrha_physics Source/Python/pyrrha_sequence DESTINATION PyrrhaPhysics/scripts
+        COMPONENT MayaScripts
         FILES_MATCHING PATTERN "*.py" PATTERN "__pycache__" EXCLUDE)
 install(DIRECTORY Source/MEL/ DESTINATION PyrrhaPhysics/scripts
+        COMPONENT MayaScripts
         FILES_MATCHING PATTERN "*.mel")
 install(FILES Source/Icons/pyrrhaPhysics.png Source/Icons/pyrrhaPhysics.svg
         DESTINATION PyrrhaPhysics/icons)

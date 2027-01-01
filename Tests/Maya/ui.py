@@ -7,8 +7,7 @@ import time
 import traceback
 
 from maya import cmds, mel, OpenMayaUI
-from PySide2 import QtCore, QtWidgets
-import shiboken2
+from pyrrha_physics._qt import QtCore, QtWidgets, QAction, shiboken
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from fixture import swatch, only, output, height
@@ -42,11 +41,13 @@ def trigger(label):
             full = "MayaWindow|" + menu.MENU + "|" + item.split("|")[-1]
             pointer = OpenMayaUI.MQtUtil.findMenuItem(full) or OpenMayaUI.MQtUtil.findMenuItem(item)
             assert pointer, full
-            action = shiboken2.wrapInstance(int(pointer), QtWidgets.QAction)
+            action = shiboken.wrapInstance(int(pointer), QAction)
             if label == "Physics Manager":
                 assert cmds.menuItem(item, q=True, image=True) == menu.MANAGER_ICON
                 # Maya resolves the icon when it first lays out the menu.
-                parent = next(w for w in action.associatedWidgets() if isinstance(w, QtWidgets.QMenu))
+                owners = (action.associatedObjects() if hasattr(action, "associatedObjects")
+                          else action.associatedWidgets())
+                parent = next(w for w in owners if isinstance(w, QtWidgets.QMenu))
                 parent.ensurePolished()
                 parent.adjustSize()
                 assert not action.icon().pixmap(16, 16).isNull()
@@ -64,7 +65,7 @@ def trigger_submenu(parent, label):
             if cmds.menuItem(child, q=True, label=True) == label:
                 pointer = OpenMayaUI.MQtUtil.findMenuItem(child)
                 assert pointer, child
-                shiboken2.wrapInstance(int(pointer), QtWidgets.QAction).trigger()
+                shiboken.wrapInstance(int(pointer), QAction).trigger()
                 return
     raise AssertionError("Missing submenu " + label)
 
@@ -101,15 +102,19 @@ def check_manager_command():
 
 def check_manager_icon(view):
     from pyrrha_physics import manager
-    main = shiboken2.wrapInstance(int(OpenMayaUI.MQtUtil.mainWindow()), QtWidgets.QWidget)
+    # PySide6 can expose different Python wrappers for the same Maya window.
+    main_pointer = int(OpenMayaUI.MQtUtil.mainWindow())
+    main = view.window()
     original = main.windowIcon().cacheKey()
-    assert view.window() is main and view.emblem.isVisible()
+    assert shiboken.getCppPointer(view.window())[0] == main_pointer
+    assert view.emblem.isVisible()
     assert view.emblem.pixmap().hasAlphaChannel()
     assert view.emblem.geometry().right() < view.heading.x()
     cmds.workspaceControl(manager.CONTROL, edit=True, floating=True)
     yield 400
     host = view.window()
-    assert host is not main and host.windowTitle() == manager.TITLE
+    assert shiboken.getCppPointer(host)[0] != main_pointer
+    assert host.windowTitle() == manager.TITLE
     assert host.windowIcon().cacheKey() == view.emblem.icon.cacheKey()
     # Request a size beyond the shelf PNG's native 128 px. Qt must render the SVG.
     for side in (16, 32, 257):
@@ -130,7 +135,8 @@ def check_manager_icon(view):
     assert not view.emblem.isVisible() and view.window().windowIcon().cacheKey() == view.emblem.icon.cacheKey()
     cmds.workspaceControl(manager.CONTROL, edit=True, dockToMainWindow=("right", True))
     yield 400
-    assert view.window() is main and view.emblem.isVisible()
+    assert shiboken.getCppPointer(view.window())[0] == main_pointer
+    assert view.emblem.isVisible()
     assert main.windowIcon().cacheKey() == original
     log("Manager emblem follows dock and float without changing Maya's icon")
 
@@ -139,11 +145,14 @@ def steps():
     import pyrrha_physics
     sys.excepthook = lambda *error: log("UI error " + "".join(traceback.format_exception(*error)))
     log("Maya " + cmds.about(version=True))
-    assert cmds.about(version=True).startswith("2022")
+    year = os.environ["PYRRHA_GUI_MAYA_VERSION"]
+    assert cmds.about(version=True).startswith(year)
+    assert Path(pyrrha_physics.__file__).resolve().parents[2] == (
+        Path(os.environ["PYRRHA_GUI_STAGE"]) / "PyrrhaPhysics").resolve()
     assert not cmds.file(q=True, sceneName=True)
     project = root / "GUI Test"
     project.mkdir()
-    (project / "workspace.mel").write_text('//Maya 2022 Project Definition\n\nworkspace -bw "default";\n')
+    (project / "workspace.mel").write_text('//Maya Project Definition\n\nworkspace -bw "default";\n')
     cmds.workspace(project.as_posix(), openWorkspace=True)
     from maya.api import OpenMaya as om
     def message(text, kind, unused):
@@ -355,7 +364,8 @@ def steps():
         yield from constraint_steps(project)
         return
     yield from check_manager_command()
-    from PySide2.QtTest import QTest
+    from importlib import import_module
+    QTest = import_module(QtCore.__package__ + ".QtTest").QTest
     shelves = mel.eval("$tmp = $gShelfTopLevel")
     active = cmds.shelfTabLayout(shelves, q=True, selectTab=True)
     button = manager_button()
@@ -381,10 +391,10 @@ def steps():
     cmds.shelfTabLayout(shelves, edit=True, selectTab="Custom")
     yield 350
     layout = OpenMayaUI.MQtUtil.findLayout(shelves)
-    screenshot(shiboken2.wrapInstance(int(layout), QtWidgets.QWidget), "00-custom-shelf")
+    screenshot(shiboken.wrapInstance(int(layout), QtWidgets.QWidget), "00-custom-shelf")
     pointer = OpenMayaUI.MQtUtil.findControl(button)
     assert pointer and manager._view is None
-    QTest.mouseClick(shiboken2.wrapInstance(int(pointer), QtWidgets.QWidget), QtCore.Qt.LeftButton)
+    QTest.mouseClick(shiboken.wrapInstance(int(pointer), QtWidgets.QWidget), QtCore.Qt.LeftButton)
     yield 700
     view = manager._view
     assert view and view.isVisible()
@@ -1031,9 +1041,9 @@ def advance():
 def finish(ok, detail):
     log("PASS" if ok else detail)
     view = getattr(sys.modules.get("pyrrha_physics.manager"), "_view", None)
-    if not ok and view and shiboken2.isValid(view):
+    if not ok and view and shiboken.isValid(view):
         screenshot(view, "failure")
-    (root / "result.json").write_text(json.dumps(dict(ok=ok, detail=detail)), encoding="utf-8")
+    (root / "result.json").write_text(json.dumps(dict(ok=ok, detail=detail, pid=os.getpid())), encoding="utf-8")
     QtCore.QTimer.singleShot(250, lambda: cmds.quit(force=True))
 
 

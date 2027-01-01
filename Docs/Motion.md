@@ -6,7 +6,7 @@ published position stream, then measures a chosen inclusive hold interval.
 It cannot determine whether a motionless result is physically correct.
 Check the rig, body contact, collisions, fold directions and silhouette separately.
 
-## Checking motion in Maya 2022
+## Checking motion in Maya
 
 1. In **Pyrrha → Physics Manager → Cache**, mount a result. Enable cache
    playback, go to a frame inside that result and choose **Settling…**.

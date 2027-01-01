@@ -1,6 +1,6 @@
 """Physical material assignments. Scene nodes own all live values."""
 from maya import cmds, mel
-from PySide2 import QtWidgets
+from ._qt import QtWidgets
 
 from . import environment, scene
 from .appearance import role, section

@@ -1,7 +1,7 @@
 """Walk open mesh chains and author paired, undoable cloth stitches."""
 from maya import cmds
 from maya.api import OpenMaya as om
-from PySide2 import QtWidgets
+from ._qt import QtWidgets
 
 from . import scene
 from .appearance import role, section

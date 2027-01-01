@@ -1,4 +1,4 @@
-"""Launch the read-only motion preview in an empty Maya 2022 GUI."""
+"""Launch the read-only motion preview in an empty Maya GUI."""
 from itertools import product
 import json
 import math
@@ -9,9 +9,9 @@ import traceback
 
 from maya import cmds,utils,OpenMaya,OpenMayaUI
 from maya.api import OpenMaya as om
-from PySide2 import QtCore
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"Source/Python"))
+from pyrrha_physics._qt import QtCore
 from pyrrha_sequence.package import Package,time_unit
 from pyrrha_sequence.exchange import maya_path
 
@@ -199,7 +199,8 @@ def camera(center,rot,angle,elevation,width,height):
     for option,value in (("ssaoEnable",1),("ssaoRadius",max(height*0.026,0.05)),("ssaoAmount",0.78),
                          ("multiSampleEnable",1),("multiSampleCount",4)):
         if cmds.objExists("hardwareRenderingGlobals."+option):
-            cmds.setAttr("hardwareRenderingGlobals."+option,value)
+            # Small deliveries can request an SSAO radius below Maya's minimum.
+            cmds.setAttr("hardwareRenderingGlobals."+option,value,clamp=True)
     cmds.select(clear=True)
     cmds.setFocus(panel)
     view = OpenMayaUI.M3dView()
@@ -220,6 +221,8 @@ def capture(view,path):
 
 
 def run(report,folder,test):
+    year = os.environ["PYRRHA_VIEW_VERSION"]
+    need(cmds.about(version=True).startswith(year),"Expected Maya " + year)
     need(not cmds.file(q=True,sceneName=True) and not cmds.ls(type="mesh"),
          "Open the preview in an empty Maya session")
     check_plugins()
@@ -268,7 +271,7 @@ def check_plugins():
 
 
 def begin():
-    report = {"ok":False}
+    report = {"ok":False, "pid":os.getpid()}
     folder = Path(os.environ["PYRRHA_VIEW_SESSION"])
     test = os.environ.get("PYRRHA_VIEW_CHECK")=="1"
     work = run(report,folder,test)
@@ -288,7 +291,7 @@ def begin():
             return
         (folder/"preview.json").write_text(json.dumps(report,indent=2,allow_nan=False),encoding="utf8")
         if test:
-            QtCore.QTimer.singleShot(250,lambda:cmds.quit(force=True))
+            QtCore.QTimer.singleShot(250, lambda: cmds.quit(force=True))
 
     advance()
 

@@ -1,7 +1,7 @@
 """A bounded, opt-in section of two cloth surfaces and one shared collider."""
 from maya import cmds
 from maya.api import OpenMaya as om
-from PySide2 import QtCore, QtGui, QtWidgets
+from ._qt import QtCore, QtGui, QtWidgets
 
 from . import layer_probe, layer_result, layer_scene, scene
 from .appearance import role, section

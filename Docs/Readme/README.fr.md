@@ -4,7 +4,7 @@
 
 Un environnement de simulation physique open source accéléré par GPU, conçu pour l’animation de tissus de haute précision et la production en différé.
 
-Le diagnostic de Maya 2022 échantillonne l’animation, lance un processus autonome, vérifie les résultats et lit les caches dont les chemins sont relatifs au projet. Il applique un décalage de position connu pour valider la chaîne de traitement. Les deux configurations de compilation par défaut fonctionnent sans CUDA ni bibliothèque de physique.
+Le diagnostic de Maya 2022 et 2025 échantillonne l’animation, lance un processus autonome, vérifie les résultats et lit les caches dont les chemins sont relatifs au projet. Il applique un décalage de position connu pour valider la chaîne de traitement. Les deux configurations de compilation par défaut fonctionnent sans CUDA ni bibliothèque de physique.
 
 ## Vérifier et affiner un plan
 
@@ -15,7 +15,7 @@ Le diagnostic de Maya 2022 échantillonne l’animation, lance un processus auto
 
 ## Compiler sous Windows x64
 
-Utilisez CMake 3.21 ou une version ultérieure et les outils Visual Studio de développement d’applications de bureau en C++. Exécutez ces commandes dans PowerShell depuis la racine du dépôt.
+Utilisez CMake 3.21 (Maya 2022) / 3.27.3 (Maya 2025) ou une version ultérieure et les outils Visual Studio de développement d’applications de bureau en C++. Exécutez ces commandes dans PowerShell depuis la racine du dépôt.
 
 ### 1. Processus autonome (Visual Studio 2022)
 
@@ -27,20 +27,42 @@ cmake --install build/worker --config Release
 .\build\stage\PyrrhaPhysics\worker\PyrrhaWorker.exe --version
 ```
 
-### 2. Module Maya (Visual Studio 2019, v142)
+### 2. Module Maya
 
-Utilisez Maya 2022 avec les en-têtes et les bibliothèques d’importation du SDK. Si Maya est installé ailleurs qu’à l’emplacement par défaut, définissez `MAYA_LOCATION` dans le terminal actuel.
+Utilisez Maya 2022 ou 2025 avec les en-têtes et les bibliothèques d’importation du SDK. Si Maya est installé ailleurs qu’à l’emplacement par défaut, définissez `MAYA_LOCATION_2022` ou `MAYA_LOCATION_2025` dans le terminal actuel.
+
+| Maya | Python | Qt | Visual Studio | `MAYA_MODULE_PATH` |
+| --- | --- | --- | --- | --- |
+| 2022 | 3.7 | Qt 5 / PySide2 | 2019 (v142) | `build/stage/2022` |
+| 2025 | 3.11 | Qt 6 / PySide6 | 2022 (v143) | `build/stage/2025` |
+
+Compilez le processus autonome une seule fois. Exécutez le bloc correspondant à chaque version de Maya utilisée et installez chaque fichier `.mll` dans son propre répertoire de module.
+
+**Maya 2022**
 
 ```powershell
 cmake --preset maya2022
 cmake --build --preset maya2022
+cmake --install build/worker --config Release --prefix build/stage/2022
 cmake --install build/maya2022 --config Release
 ctest --preset maya2022 --output-on-failure
 ```
 
-Le test de base de Maya utilise `mayapy` pour charger, décharger puis recharger le plug-in préparé. Il compare sa version à celle du processus autonome installé. Pour tester avec un projet Maya existant, passez `-DPYRRHA_TEST_PROJECT="<project root>"` lors de la configuration de `maya2022`. Le dossier doit contenir `workspace.mel`.
+**Maya 2025**
 
-Pour tester le module en mode interactif, ajoutez `build/stage` à `MAYA_MODULE_PATH` avant de démarrer la session Maya. Exécutez le code suivant dans le Python Script Editor de Maya.
+```powershell
+cmake --preset maya2025
+cmake --build --preset maya2025
+cmake --install build/worker --config Release --prefix build/stage/2025
+cmake --install build/maya2025 --config Release
+ctest --preset maya2025 --output-on-failure
+```
+
+Après avoir modifié les scripts Python, lancez `./Tools/Install-MayaScripts.ps1` pour mettre à jour les deux modules. Ajoutez `-MayaVersion 2025` pour ne mettre à jour que Maya 2025.
+
+Le test de base de Maya utilise `mayapy` pour charger, décharger puis recharger le plug-in préparé. Il compare sa version à celle du processus autonome installé. Pour tester avec un projet Maya existant, passez `-DPYRRHA_TEST_PROJECT="<project root>"` lors de la configuration de `maya2022` ou `maya2025`. Le dossier doit contenir `workspace.mel`.
+
+Pour tester le module en mode interactif, ajoutez `build/stage/2022` ou `build/stage/2025` à `MAYA_MODULE_PATH` avant de démarrer la session Maya. Exécutez le code suivant dans le Python Script Editor de Maya.
 
 ```python
 import pyrrha_physics
@@ -51,7 +73,7 @@ print(pyrrha_physics.worker_path())
 
 Une fois `PyrrhaMaya` chargé dans l’interface de Maya, d’autres outils peuvent ouvrir Physics Manager ou le ramener au premier plan avec `maya.cmds.pyrrha_physics_tools()` en Python ou `pyrrha_physics_tools;` en MEL. La commande ne prend aucun argument.
 
-Vous pouvez aussi utiliser `./Tools/Open-Maya2022.ps1 -Project "<project root>"` pour ouvrir une session isolée de Maya avec le module préparé et le panneau Physics Manager. Ajoutez `-Scene "scenes/example.mb"` pour ouvrir une scène de confiance du projet. Utilisez `-Textured -Camera PortraitCam` pour retrouver une vue enregistrée si la scène contient le nœud de transformation de la caméra. Utilisez un [code de langue du panneau](../../Docs/Localization.md), par exemple `-Language zh-TW`, pour définir la langue de cette session. Utilisez `-Frame 60` pour examiner une image entière de la plage de lecture. Si la scène contient des lumières, ajoutez `-SceneLights` pour les utiliser dans la vue. Pour les tissus sombres, essayez `-ViewTransform "Un-tone-mapped (sRGB)" -Exposure 1.35` avec la configuration colorimétrique standard de Maya 2022. Ces options n’affectent que la vue. Utilisez `-Check` pour vérifier le chargement dans un processus de test distinct qui se ferme ensuite.
+Vous pouvez aussi utiliser `./Tools/Open-Maya2022.ps1 -Project "<project root>"` ou `./Tools/Open-Maya2025.ps1 -Project "<project root>"` pour ouvrir une session isolée de Maya avec le module préparé et le panneau Physics Manager. Ajoutez `-Scene "scenes/example.mb"` pour ouvrir une scène de confiance du projet. Utilisez `-Textured -Camera PortraitCam` pour retrouver une vue enregistrée si la scène contient le nœud de transformation de la caméra. Utilisez un [code de langue du panneau](../../Docs/Localization.md), par exemple `-Language zh-TW`, pour définir la langue de cette session. Utilisez `-Frame 60` pour examiner une image entière de la plage de lecture. Si la scène contient des lumières, ajoutez `-SceneLights` pour les utiliser dans la vue. Pour les tissus sombres, essayez `-ViewTransform "Un-tone-mapped (sRGB)" -Exposure 1.35` avec la configuration colorimétrique standard de Maya 2022. Ces options n’affectent que la vue. Utilisez `-Check` pour vérifier le chargement dans un processus de test distinct qui se ferme ensuite.
 
 Le chargement du plug-in ajoute un bouton **Pyrrha** à l’étagère **Custom** de Maya. Cliquez sur l’emblème rouge pour ouvrir ou ramener au premier plan le même panneau que **Pyrrha > Physics Manager**. L’étagère active reste sélectionnée. Si vous avez supprimé l’étagère Custom, utilisez le menu.
 
@@ -83,7 +105,7 @@ Chargez le module local comme indiqué plus haut. Dans un projet dont l’axe Y 
 2. Exécutez le diagnostic. Maya échantillonne les images par petites étapes et rétablit l’instant et la sélection d’origine. Le processus autonome ajoute 1 cm à la coordonnée Y globale pour chaque image écoulée depuis le début. Le maillage source reste intact.
 3. Dans **Cache**, montez la version souhaitée. Alternez entre l’entrée et le cache ou annulez le montage. Déplacer le curseur temporel ne lance jamais le processus de calcul. Comparez les entrées pour recalculer l’empreinte des échantillons sans créer de tâche.
 
-Pour deux vêtements sur un même solveur, [vérifiez leur écart initial et lancez une simulation conjointe](../../Docs/Layers.md#maya-2022) depuis le mode CUDA de **Simulation**. Montez la paire résultante dans **Cache** pour examiner les deux côtés du contact le plus proche.
+Pour deux vêtements sur un même solveur, [vérifiez leur écart initial et lancez une simulation conjointe](../../Docs/Layers.md#maya) depuis le mode CUDA de **Simulation**. Montez la paire résultante dans **Cache** pour examiner les deux côtés du contact le plus proche.
 
 Pour examiner le tissu entre les images, activez **Enregistrer les sous-pas** avant une simulation CUDA avec au moins deux sous-pas par image. Vérifiez l’estimation de l’espace disque, puis montez le nouveau résultat **Lecture des sous-pas ×N**. La rubrique [Lecture et stockage](../../Docs/SubstepPlayback.md) traite des simulations individuelles et conjointes. L’enregistrement est désactivé par défaut.
 
@@ -203,13 +225,13 @@ Sélectionnez un maillage polygonal indépendant et liez-le au tissu avec `cmds.
 
 ## Exporter des séquences de déformation
 
-Utilisez **Pyrrha > Export Deformation…** ou la page **Sortie** de Physics Manager. Exportez le tissu dont le cache est monté ou la géométrie d’affichage. L’export conserve les indices des polygones et des UV, la triangulation de chaque échantillon, les transformations et, si demandé, l’entrée de liaison. Consultez le [guide des séquences](../../Docs/Sequence.md) pour les commandes Maya, les règles de contrôle, le format binaire et le lecteur autonome en Python. Le [guide Alembic](../../Docs/Alembic.md) décrit la conversion et la relecture indépendante avec l’interpréteur Python fourni avec Maya 2022. Avec `Tools/Preview-Alembic.ps1`, examinez une livraison vérifiée ou comparez-en deux côte à côte sans charger le module Pyrrha dans Maya.
+Utilisez **Pyrrha > Export Deformation…** ou la page **Sortie** de Physics Manager. Exportez le tissu dont le cache est monté ou la géométrie d’affichage. L’export conserve les indices des polygones et des UV, la triangulation de chaque échantillon, les transformations et, si demandé, l’entrée de liaison. Consultez le [guide des séquences](../../Docs/Sequence.md) pour les commandes Maya, les règles de contrôle, le format binaire et le lecteur autonome en Python. Le [guide Alembic](../../Docs/Alembic.md) décrit la conversion et la relecture indépendante avec l’interpréteur Python fourni avec Maya 2022 ou 2025. Avec `Tools/Preview-Alembic.ps1 -MayaVersion 2022` ou `Tools/Preview-Alembic.ps1 -MayaVersion 2025`, examinez une livraison vérifiée ou comparez-en deux côte à côte sans charger le module Pyrrha dans Maya.
 
 ## Plan de validation avec soulèvement de l’ourlet
 
-Une fois le processus de calcul natif installé, exécutez `Tests/Maya/hem_demo.py` avec mayapy de Maya 2022. Faites pointer `MAYA_MODULE_PATH` vers le dossier d’installation provisoire et `PYRRHA_TEST_PROJECT` vers un projet de test jetable. Le script génère un maillot avec skinning, un torse et un proxy animé de la paume de la main. Par défaut, chaque exécution crée quatre scènes binaires dans `scenes/HemLift_<id>` et un dossier correspondant dans `data` avec la liste des tâches et les mesures. Le test standard utilise 30 fps, six sous-pas par image et un facteur d’intensité de 4000 pour le pilotage du corps. Ces réglages sont propres à cette scène.
+Une fois le processus de calcul natif installé, exécutez `Tests/Maya/hem_demo.py` avec mayapy de Maya 2022 ou 2025. Faites pointer `MAYA_MODULE_PATH` vers le dossier d’installation provisoire et `PYRRHA_TEST_PROJECT` vers un projet de test jetable. Le script génère un maillot avec skinning, un torse et un proxy animé de la paume de la main. Par défaut, chaque exécution crée quatre scènes binaires dans `scenes/HemLift_<id>` et un dossier correspondant dans `data` avec la liste des tâches et les mesures. Le test standard utilise 30 fps, six sous-pas par image et un facteur d’intensité de 4000 pour le pilotage du corps. Ces réglages sont propres à cette scène.
 
-À l’image 87, comparez la scène de soulèvement de l’ourlet avec celle où la main le relâche plus tard. Seule la zone couverte par le pinceau change dans la troisième variante. Le script vérifie les cibles communes à chaque sous-pas, le mouvement après le relâchement, le suivi des contacts, les sommes de contrôle par image et la lecture après réouverture des scènes. Exécutez `Tests/Maya/run_gui.ps1 -Project "<project root>" -Suite Hem -Demo HemLift_<id>` pour obtenir les captures de la vue. Sur la démo à quatre scènes, relancez la même commande avec `-Suite ContactView` pour tester l’affichage, l’isolation des erreurs et le nettoyage.
+À l’image 87, comparez la scène de soulèvement de l’ourlet avec celle où la main le relâche plus tard. Seule la zone couverte par le pinceau change dans la troisième variante. Le script vérifie les cibles communes à chaque sous-pas, le mouvement après le relâchement, le suivi des contacts, les sommes de contrôle par image et la lecture après réouverture des scènes. Exécutez `Tests/Maya/run_gui.ps1 -Project "<project root>" -MayaVersion 2022 -Suite Hem -Demo HemLift_<id>` ou `Tests/Maya/run_gui.ps1 -Project "<project root>" -MayaVersion 2025 -Suite Hem -Demo HemLift_<id>` pour obtenir les captures de la vue. Sur la démo à quatre scènes, relancez la même commande avec `-Suite ContactView` pour tester l’affichage, l’isolation des erreurs et le nettoyage.
 
 Pour simuler un maillage plus dense, ajoutez `--segments 4 --pair` à la commande mayapy. Chaque arête du maillage au repos est divisée en quatre segments (12462 sommets avec le profil par défaut). Le script exécute les variantes libre et avec soulèvement de l’ourlet. Utilisez `--method mas` pour activer MAS sur toutes les variantes d’une nouvelle démo. Les sommets d’origine gardent leurs identifiants. Pour que les entrées restent comparables, le script conserve la filiation des triangles, interpole les poids de skinning et du col et garde une indexation distincte pour les UVs. Le pinceau est évalué sur chaque nouvelle surface une fois le tissu stabilisé. Vérifiez la zone couverte avant de comparer les mouvements. Si nvidia-smi est disponible, les rapports de durée incluent des relevés de mémoire **sur l’ensemble du périphérique**.
 
@@ -220,8 +242,8 @@ Exécutez `python Tests/Maya/hem_resolution.py <project> <baseId> <denseId> <new
 - Les tests du contrat du processus de calcul utilisent un interpréteur Python 3.7+ distinct avec la bibliothèque standard. La compilation avec `-DBUILD_TESTING=OFF` se passe de cet interpréteur.
 - L’exécutable facultatif `ClearanceProbe <job directory> <new.csv> [stride]` mesure les distances de contact sur les images entières enregistrées qui contiennent les données des deux surfaces. Il vérifie séparément chaque paire d’identifiants de triangles renvoyée.
 - Les tests Maya créent des sous-projets temporaires. Les suites CTest couvrent le graphe de scène, l’échantillonnage, la gestion des erreurs, l’exécution asynchrone et l’accès aléatoire.
-- Pour tester l’interface graphique, ouvrez une nouvelle session PowerShell et exécutez `./Tests/Maya/run_gui.ps1 -Project "<test project>" -Scale 1`. Le test ouvre et ferme sa propre session Maya. Recommencez avec `-Scale 1.5` pour examiner l’affichage à une autre échelle. Avec `-Suite Languages`, vérifiez toutes les langues du panneau, les dispositions étroites et les préférences enregistrées. Utilisez `-Physics -Suite Environment` pour tester la gravité, les réglages de contact et la comparaison avec les paramètres enregistrés. Ajoutez `-Physics` à la suite complète pour inclure CUDA et la lecture des contacts. Ajoutez `-Suite Paint` pour tester les interactions réelles dans Viewport 2.0, les éléments en surimpression et les grands maillages. Les journaux et les captures restent dans le projet de test.
-- Faites pointer `MAYA_MODULE_PATH` vers le module prêt à installer et exécutez `Tests/Maya/benchmark.py` avec mayapy de Maya 2022. Vous pouvez préciser le nom d’un nouveau fichier JSON pour le rapport. Le test mesure la durée du diagnostic sur 100000 points, entrées et sorties (I/O) de l’hôte comprises.
+- Pour tester l’interface graphique, ouvrez une nouvelle session PowerShell et exécutez `./Tests/Maya/run_gui.ps1 -Project "<test project>" -MayaVersion 2022 -Scale 1` ou `./Tests/Maya/run_gui.ps1 -Project "<test project>" -MayaVersion 2025 -Scale 1`. Le test ouvre et ferme sa propre session Maya. Recommencez avec `-Scale 1.5` pour examiner l’affichage à une autre échelle. Avec `-Suite Languages`, vérifiez toutes les langues du panneau, les dispositions étroites et les préférences enregistrées. Utilisez `-Physics -Suite Environment` pour tester la gravité, les réglages de contact et la comparaison avec les paramètres enregistrés. Ajoutez `-Physics` à la suite complète pour inclure CUDA et la lecture des contacts. Ajoutez `-Suite Paint` pour tester les interactions réelles dans Viewport 2.0, les éléments en surimpression et les grands maillages. Les journaux et les captures restent dans le projet de test.
+- Faites pointer `MAYA_MODULE_PATH` vers le module prêt à installer et exécutez `Tests/Maya/benchmark.py` avec mayapy de Maya 2022 ou 2025. Vous pouvez préciser le nom d’un nouveau fichier JSON pour le rapport. Le test mesure la durée du diagnostic sur 100000 points, entrées et sorties (I/O) de l’hôte comprises.
 
 ## Organisation des sources
 

@@ -1,5 +1,5 @@
 """A one-frame snapshot of contact candidates and rigid equilibrium."""
-from PySide2 import QtCore, QtWidgets
+from ._qt import QtCore, QtWidgets
 
 from . import scene, support
 from .i18n import tr

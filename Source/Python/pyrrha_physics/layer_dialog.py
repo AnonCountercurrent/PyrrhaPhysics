@@ -1,5 +1,5 @@
 """Explicit two-garment preflight. Solving stays with the manager's session controller."""
-from PySide2 import QtCore, QtGui, QtWidgets
+from ._qt import QtCore, QtGui, QtWidgets, available_geometry, shiboken
 from maya import cmds
 
 from . import collider_check, layer_capture, layer_result, layer_scene, layer_start, scene
@@ -101,7 +101,7 @@ class JointDialog(QtWidgets.QDialog):
         self.timer.start(300)
         self.sync()
         size = self.fontMetrics().height()
-        screen = QtWidgets.QApplication.desktop().availableGeometry(self)
+        screen = available_geometry(self)
         self.resize(min(max(575, 34*size), int(.94*screen.width())), min(max(478, 28*size), int(.9*screen.height())))
 
     def fit_content(self):
@@ -270,9 +270,8 @@ class JointDialog(QtWidgets.QDialog):
 
     def open_probe(self):
         from .probe_dialog import Setup
-        import shiboken2
         try:
-            if self.probe_dialog and shiboken2.isValid(self.probe_dialog):
+            if self.probe_dialog and shiboken.isValid(self.probe_dialog):
                 self.probe_dialog.close()
             self.probe_dialog = Setup(self)
             self.probe_dialog.show()

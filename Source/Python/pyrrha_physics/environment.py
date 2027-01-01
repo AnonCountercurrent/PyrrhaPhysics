@@ -2,7 +2,7 @@
 import math
 
 from maya import cmds
-from PySide2 import QtCore, QtWidgets
+from ._qt import QtCore, QtWidgets
 
 from . import scene, solver_options
 from .appearance import role
