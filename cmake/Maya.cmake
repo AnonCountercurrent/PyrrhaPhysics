@@ -87,9 +87,16 @@ target_link_libraries(PyrrhaMaya PRIVATE
 )
 target_link_options(PyrrhaMaya PRIVATE /export:initializePlugin /export:uninitializePlugin)
 
+# Development installs have separate roots. A distribution can install
+# several MayaPlugin components side by side with one set of shared files.
+option(PYRRHA_MAYA_PACKAGE "Use year-specific plug-in folders for distribution" OFF)
+set(maya_plugin_dir "plug-ins")
+if(PYRRHA_MAYA_PACKAGE)
+    string(APPEND maya_plugin_dir "/${PYRRHA_MAYA_YEAR}")
+endif()
 configure_file(Packaging/PyrrhaPhysics.mod.in PyrrhaPhysics.mod @ONLY)
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/PyrrhaPhysics.mod" DESTINATION .)
-install(TARGETS PyrrhaMaya LIBRARY DESTINATION PyrrhaPhysics/plug-ins)
+install(TARGETS PyrrhaMaya LIBRARY DESTINATION "PyrrhaPhysics/${maya_plugin_dir}" COMPONENT MayaPlugin)
 install(DIRECTORY Source/Python/pyrrha_physics Source/Python/pyrrha_sequence DESTINATION PyrrhaPhysics/scripts
         COMPONENT MayaScripts
         FILES_MATCHING PATTERN "*.py" PATTERN "__pycache__" EXCLUDE)

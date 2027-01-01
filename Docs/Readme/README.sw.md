@@ -6,6 +6,10 @@ PyrrhaPhysics ni mfumo huria wa uigaji wa fizikia unaotumia GPU kuharakisha ukok
 
 Uchunguzi wa Maya 2022 na 2025 huchukua sampuli za uhuishaji, huendesha mchakato unaojitegemea, hukagua matokeo na kucheza akiba kwa kutumia njia zinazohusiana na folda ya mradi. Ili kuthibitisha matokeo, huongeza uhamisho unaojulikana kwenye nafasi za vipeo. Miundo yote miwili ya kawaida hufanya kazi bila CUDA au maktaba ya fizikia.
 
+## Kusakinisha kutoka ZIP kwenye Windows
+
+Sakinisha ZIP ya pamoja mara moja tu kwa Maya 2022 na 2025. Funga Maya na uhamishe nakala za zamani za PyrrhaPhysics nje ya folda ambamo Maya hutafuta moduli. Toa `PyrrhaPhysics.mod` na folda ya `PyrrhaPhysics` kutoka ZIP moja moja kwa moja hadi `Documents\maya\modules`. Fungua Maya na upakie `PyrrhaMaya` katika kidhibiti cha programu-jalizi. Tumia Python 3 katika Maya 2022.
+
 ## Kagua na uboreshe sehemu ya filamu
 
 - Katika **Uigaji**, kagua kama kila kizuizi kinajigusa na upime mapengo ya mwanzo. [Iga mavazi mawili pamoja](../../Docs/Layers.md) kwa nyenzo tofauti na msuguano tofauti kati ya kila vazi na kizuizi. Tumia **Mkato wa ingilio na uchanganuzi wa Goal…** kukagua kuingiza na kutoa kidole na nafasi inayobaki kila upande wa ncha yake. Msuguano ukiwa sifuri, mgusano katika mwelekeo wa normal bado unatumika.

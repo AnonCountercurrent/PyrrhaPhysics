@@ -9,6 +9,10 @@ a standalone worker, verifies results and plays back project-relative caches. Th
 diagnostic backend applies a known positional offset for validation.
 Both default builds work without CUDA or a physics library.
 
+## Install from a ZIP on Windows
+
+The combined ZIP supports Maya 2022 and 2025 with one installation. Close Maya and move any previous PyrrhaPhysics installation outside Maya's module search paths. From one ZIP, put `PyrrhaPhysics.mod` and `PyrrhaPhysics` directly in `Documents\maya\modules`. Start Maya and load `PyrrhaMaya` in the Plug-in Manager. Use Python 3 in Maya 2022.
+
 ## Inspect and refine a shot
 
 - In **Simulation**, check each collider's self-contact and the starting

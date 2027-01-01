@@ -6,6 +6,10 @@ PyrrhaPhysics manhaja ce mai buɗaɗɗiyar lambar tushe don kwaikwayon dokokin k
 
 A Maya 2022 da 2025, gwajin bayanai yana ɗaukar samfurorin motsi, ya gudanar da shiri mai zaman kansa, ya tantance sakamako sannan ya sake kunna ma'ajiya. Hanyoyin fayiloli suna farawa daga babban fayil ɗin aiki. Injin gwaji yana matsar da maki da adadin da aka sani don tabbatar da sakamakon. Duk hanyoyin gini biyu na asali suna aiki ba tare da CUDA ko ɗakin karatu na kimiyyar lissafi ba.
 
+## Shigarwa daga ZIP a Windows
+
+Ana shigar da ZIP ɗin da ya haɗa Maya 2022 da 2025 sau ɗaya kawai. Rufe Maya ka matsar da tsofaffin kwafin PyrrhaPhysics daga manyan fayilolin da Maya ke bincika don nemo manhajojin ƙari. Ciro `PyrrhaPhysics.mod` da babban fayil ɗin `PyrrhaPhysics` daga ZIP guda ɗaya kai tsaye zuwa `Documents\maya\modules`. Buɗe Maya ka loda `PyrrhaMaya` daga Plug-in Manager. Yi amfani da Python 3 a Maya 2022.
+
 ## Duba sashe na fim ka inganta shi
 
 - A **Kwaikwayo**, duba ko kowane abin karo yana taɓa kansa ka auna tazara a firam na farko. [Yi kwaikwayon tufafi biyu tare](../../Docs/Layers.md) da kayan zane dabam da gogayya dabam tsakanin kowace tufa da abin karo. Yi amfani da **Layin awo a ƙofa da duba Goal…** don duba shigar yatsa, fitarsa da sararin da ya rage a ɓangarorin biyu na kan yatsan. Idan gogayya ta zama sifili, ana ci gaba da karo a alkiblar normal.

@@ -9,7 +9,7 @@ import sys
 from maya import cmds, mel, standalone
 
 
-def check_module(root, version, year=None):
+def check_module(root, version, year=None, layout="development"):
     actual = str(cmds.about(apiVersion=True) // 10000)
     if year:
         assert actual == year, (actual, year)
@@ -39,10 +39,17 @@ def check_module(root, version, year=None):
     assert _qt.shiboken.__name__ == ("shiboken6" if actual == "2025" else "shiboken2")
     importlib.import_module("pyrrha_physics.manager")
 
-    for _ in range(2):
-        package.load_plugin()
+    # Test Maya's own search path independently of the Python loader.
+    assert layout in ("development", "package")
+    folder = root / "plug-ins"
+    expected = folder / actual if layout == "package" else folder
+    search = {Path(p).resolve() for p in os.environ["MAYA_PLUG_IN_PATH"].split(os.pathsep) if p}
+    assert expected in search, (expected, search)
+    assert {p for p in search if p == folder or folder in p.parents} == {expected}
+    for load in (lambda: cmds.loadPlugin("PyrrhaMaya.mll", quiet=True), package.load_plugin):
+        load()
         path = cmds.pluginInfo("PyrrhaMaya", query=True, path=True)
-        assert Path(path).resolve() == root / "plug-ins" / "PyrrhaMaya.mll"
+        assert Path(path).resolve() == expected / "PyrrhaMaya.mll", path
         assert cmds.pluginInfo("PyrrhaMaya", query=True, version=True) == version
         assert "pyrrha_physics_tools" in cmds.pluginInfo("PyrrhaMaya", query=True, command=True)
         try:

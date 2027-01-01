@@ -6,6 +6,10 @@ PyrrhaPhysics 是开源的 GPU 加速物理解算框架，用于高精度布料�
 
 Maya 2022 和 2025 模块采集动画，交给独立的 Worker 处理，校验结果后从工程相对路径回放缓存。诊断模式用已知位移验证整个流程。默认的两项构建均无需 CUDA 或物理库。
 
+## 在 Windows 上安装 ZIP 包
+
+合包只需安装一次，Maya 2022 和 2025 即可共用。关闭 Maya，将旧版 PyrrhaPhysics 移出 Maya 的模块搜索目录。从一个 ZIP 中取出 `PyrrhaPhysics.mod` 和 `PyrrhaPhysics` 文件夹，直接放入 `Documents\maya\modules`。启动 Maya，在插件管理器中加载 `PyrrhaMaya`。Maya 2022 请使用 Python 3 模式。
+
 ## 检查和调整镜头
 
 - 在**运行**中检查碰撞代理的自身间距与起始间距。[两件联解](../../Docs/Layers.md)可以分别设物理材质和各件对碰撞体的摩擦。用 **入口截面与目标扫描…** 检查进入、退出以及指尖两侧的剩余间距。摩擦为零仍保留法向接触。

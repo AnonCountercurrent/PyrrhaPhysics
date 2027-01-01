@@ -6,6 +6,10 @@ Kerangka kerja simulasi fisika sumber terbuka dengan akselerasi GPU untuk animas
 
 Alur diagnostik Maya 2022 dan 2025 mengambil sampel animasi, menjalankan proses mandiri, memeriksa hasil, dan memutar ulang cache dengan jalur relatif terhadap proyek. Untuk menguji alur ini, backend diagnostik menggeser posisi sebesar nilai yang diketahui. Kedua konfigurasi build bawaan dapat dijalankan tanpa CUDA maupun pustaka fisika.
 
+## Instalasi dari ZIP di Windows
+
+ZIP gabungan cukup dipasang sekali untuk Maya 2022 dan 2025. Tutup Maya dan pindahkan instalasi lama PyrrhaPhysics ke luar jalur pencarian modul. Ekstrak `PyrrhaPhysics.mod` dan folder `PyrrhaPhysics` dari satu ZIP langsung ke `Documents\maya\modules`. Buka Maya dan muat `PyrrhaMaya` di pengelola plug-in. Gunakan Python 3 di Maya 2022.
+
 ## Memeriksa dan menyempurnakan satu pengambilan gambar
 
 - Di tab **Simulasi**, periksa kontak diri setiap penumbuk dan jarak awal. [Simulasikan dua pakaian bersama-sama](../../Docs/Layers.md) dengan material masing-masing dan atur gesekan terhadap penumbuk secara terpisah untuk tiap pakaian. Gunakan **Penampang masuk dan pemindaian target…** untuk memeriksa saat jari masuk, saat jari ditarik keluar, dan ruang yang tersisa di kedua sisi ujung jari. Koefisien gesekan 0 tetap mempertahankan kontak sepanjang arah normal.

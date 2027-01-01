@@ -6,6 +6,10 @@ Na open-source system for physics simulation wey dey use GPU make work fast, so 
 
 Di test for Maya 2022 and 2025 dey sample di animation, run separate worker, check di result and play back di cache from paths wey start for di project folder. E dey shift di points by fixed amount wey we sabi so we fit check whether everything correct. Di two default builds fit work without CUDA or any physics library.
 
+## How to install from ZIP for Windows
+
+Na only once you need to install di joint ZIP for Maya 2022 and 2025. Close Maya, den move any old PyrrhaPhysics comot from di folders wey Maya dey check for modules. From one ZIP, put `PyrrhaPhysics.mod` and di `PyrrhaPhysics` folder straight inside `Documents\maya\modules`. Open Maya and load `PyrrhaMaya` for Plug-in Manager. Use Python 3 for Maya 2022.
+
 ## Check one shot and make am better
 
 - For **Simulation**, check whether any part of each collider touch another part of di same collider. Check di gaps for di start too. [Simulate two cloth together](../../Docs/Layers.md) with separate materials and separate friction between each cloth and di collider. Use **Entry section and Goal check…** check as di tip enter, as e comot and how much space remain on each side. Even if friction na zero, di contact force wey dey push straight out from di surface go still work.

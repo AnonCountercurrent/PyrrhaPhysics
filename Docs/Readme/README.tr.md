@@ -6,6 +6,10 @@ Yüksek doğrulukta kumaş animasyonu ve çevrimdışı üretim süreçleri içi
 
 Maya 2022 ve 2025 tanılama modunda animasyondan örnekler alır, bağımsız bir hesaplama süreci başlatır, sonuçları doğrular ve projeye göre tanımlanan yollardan önbellekleri oynatır. Tanılama modülü, doğrulama için noktaları önceden bilinen bir miktar kadar kaydırır. Her iki varsayılan derleme de CUDA veya fizik kitaplığı gerektirmeden çalışır.
 
+## Windows’ta ZIP dosyasından kurulum
+
+Ortak ZIP dosyasını Maya 2022 ve 2025 için bir kez kurmanız yeterlidir. Maya’yı kapatın ve önceki PyrrhaPhysics kurulumlarını modül arama yollarının dışına taşıyın. Tek bir ZIP dosyasından `PyrrhaPhysics.mod` dosyasını ve `PyrrhaPhysics` klasörünü doğrudan `Documents\maya\modules` dizinine çıkarın. Maya’yı açıp eklenti yöneticisinden `PyrrhaMaya` eklentisini yükleyin. Maya 2022’de Python 3 kullanın.
+
 ## Bir çekimi inceleme ve düzeltme
 
 - **Simülasyon** sekmesinde her çarpıştırıcının kendiyle temasını ve başlangıç aralıklarını denetleyin. [İki giysiyi birlikte simüle ederken](../../Docs/Layers.md) her biri için ayrı malzeme ve çarpıştırıcıyla ayrı sürtünme katsayısı belirleyebilirsiniz. Parmak ucunun girişini, çıkışını ve iki yanında kalan boşluğu **Giriş kesiti ve hedefler…** ile inceleyin. Sürtünme sıfır olsa bile normal yönündeki temas korunur.

@@ -6,6 +6,10 @@ Un entorno de simulación física de código abierto con aceleración por GPU pa
 
 El sistema de diagnóstico de Maya 2022 y 2025 toma muestras de la animación, ejecuta un proceso independiente, comprueba los resultados y reproduce las cachés mediante rutas relativas al proyecto. Para verificar el flujo de trabajo, aplica un desplazamiento conocido a las posiciones. Ambas compilaciones predeterminadas funcionan sin CUDA ni bibliotecas de física.
 
+## Instalar desde un ZIP en Windows
+
+El ZIP conjunto se instala una sola vez para Maya 2022 y 2025. Cierra Maya y mueve las instalaciones anteriores de PyrrhaPhysics fuera de las rutas de búsqueda de módulos. Extrae `PyrrhaPhysics.mod` y la carpeta `PyrrhaPhysics` de un único ZIP directamente en `Documents\maya\modules`. Inicia Maya y carga `PyrrhaMaya` en el administrador de complementos. Usa Python 3 en Maya 2022.
+
 ## Revisar y ajustar un plano
 
 - En **Simulación**, compruebe la autocolisión de cada colisionador y las separaciones iniciales. [Simule dos prendas a la vez](../../Docs/Layers.md) con materiales independientes y ajuste la fricción de cada prenda con el colisionador. Use **Sección de entrada y análisis de objetivos…** para revisar la entrada, la retirada y el espacio que queda a ambos lados de la punta del dedo. Una fricción nula conserva el contacto normal.

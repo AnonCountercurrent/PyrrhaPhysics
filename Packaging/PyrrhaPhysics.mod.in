@@ -1,1 +1,2 @@
 + MAYAVERSION:@PYRRHA_MAYA_YEAR@ PLATFORM:win64 PyrrhaPhysics @PROJECT_VERSION@ ./PyrrhaPhysics
+plug-ins: @maya_plugin_dir@

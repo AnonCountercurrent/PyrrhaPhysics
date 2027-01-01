@@ -6,6 +6,10 @@ Khung mô phỏng vật lý mã nguồn mở tăng tốc bằng GPU, phục vụ
 
 Quy trình chẩn đoán trong Maya 2022 và 2025 lấy mẫu hoạt ảnh, chạy tiến trình độc lập, kiểm tra kết quả và phát lại bộ nhớ đệm theo đường dẫn tương đối của dự án. Quy trình này áp dụng một độ dịch chuyển đã biết để xác minh kết quả. Cả hai cấu hình biên dịch mặc định đều chạy được khi không có CUDA hay thư viện vật lý.
 
+## Cài đặt từ tệp ZIP trên Windows
+
+Chỉ cần cài gói ZIP chung một lần cho cả Maya 2022 và 2025. Đóng Maya rồi chuyển các bản PyrrhaPhysics cũ ra ngoài đường dẫn tìm kiếm mô-đun. Giải nén `PyrrhaPhysics.mod` và thư mục `PyrrhaPhysics` từ một tệp ZIP duy nhất trực tiếp vào `Documents\maya\modules`. Mở Maya và nạp `PyrrhaMaya` trong trình quản lý trình cắm. Dùng Python 3 trên Maya 2022.
+
 ## Kiểm tra và tinh chỉnh cảnh quay
 
 - Trên thẻ **Mô phỏng**, kiểm tra tự tiếp xúc của từng vật va chạm và các khoảng hở ban đầu. [Mô phỏng hai trang phục cùng lúc](../../Docs/Layers.md) với vật liệu riêng cho mỗi trang phục. Đặt ma sát với vật va chạm riêng cho từng trang phục. Dùng **Mặt cắt lối vào và quét mục tiêu…** để kiểm tra lúc đưa ngón tay vào, rút ra và khoảng trống còn lại ở hai bên đầu ngón tay. Khi hệ số ma sát bằng 0, tiếp xúc theo pháp tuyến vẫn được duy trì.

@@ -12,8 +12,12 @@ def _module_root():
 
 
 def load_plugin():
-    plugin = _module_root() / "plug-ins" / "PyrrhaMaya.mll"
-    cmds.loadPlugin(str(plugin), quiet=True)
+    # Distributions share a module root. Developer builds have one root per host.
+    folder = _module_root() / "plug-ins"
+    host = folder / str(cmds.about(apiVersion=True) // 10000)
+    if host.is_dir():
+        folder = host
+    cmds.loadPlugin(str(folder / "PyrrhaMaya.mll"), quiet=True)
     if not cmds.about(batch=True):
         from . import menu
         if not cmds.menu(menu.MENU, exists=True):

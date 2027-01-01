@@ -6,6 +6,10 @@ Pinabibilis ng GPU ang mga simulasyon ng pisika sa open-source na framework na i
 
 Sa Maya 2022 at 2025, kumukuha ang diagnostic tool ng mga sample ng animation, nagpapatakbo ng hiwalay na worker at sinusuri ang resulta. Para sa playback, ginagamit nito ang mga path ng cache na nakabatay sa folder ng proyekto. Naglalapat ang worker ng tiyak na offset sa mga posisyon para masuri kung tama ang resulta. Parehong gumagana ang dalawang karaniwang build nang walang CUDA o library ng pisika.
 
+## Pag-install mula sa ZIP sa Windows
+
+Isang beses lang kailangang i-install ang pinagsamang ZIP para sa Maya 2022 at 2025. Isara ang Maya at ilipat ang lumang PyrrhaPhysics sa labas ng mga folder na hinahanapan ng Maya ng mga module. I-extract ang `PyrrhaPhysics.mod` at ang folder na `PyrrhaPhysics` mula sa iisang ZIP nang direkta sa `Documents\maya\modules`. Buksan ang Maya at i-load ang `PyrrhaMaya` sa Plug-in Manager. Gamitin ang Python 3 sa Maya 2022.
+
 ## Suriin at ayusin ang isang eksena
 
 - Sa **Simulasyon**, tingnan kung nagdidikit ang mga bahagi ng bawat collider at sukatin ang mga unang agwat. [I-simulate nang sabay ang dalawang damit](../../Docs/Layers.md) gamit ang magkahiwalay na materyal at hiwalay na alitan ng bawat damit sa collider. Gamitin ang **Seksiyon sa pasukan at pag-scan ng target…** para suriin ang pagpasok, paghugot at natitirang puwang sa magkabilang panig ng dulo. Kahit sero ang alitan, may puwersa pa rin ng contact na patayo sa ibabaw.

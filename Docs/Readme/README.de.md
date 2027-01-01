@@ -6,6 +6,10 @@ PyrrhaPhysics ist ein quelloffenes Framework für GPU-beschleunigte Physiksimula
 
 Die Diagnose in Maya 2022 und 2025 erfasst die Animation, führt einen eigenständigen Worker aus, prüft die Ergebnisse und spielt Caches über projektbezogene Pfade ab. Für diese Prüfung verschiebt der Diagnosemodus die Positionen um einen bekannten Wert. Beide Standardkonfigurationen kommen ohne CUDA und ohne Physikbibliothek aus.
 
+## Installation unter Windows aus einer ZIP-Datei
+
+Die gemeinsame ZIP-Datei muss für Maya 2022 und 2025 nur einmal installiert werden. Schließen Sie Maya und verschieben Sie frühere Installationen von PyrrhaPhysics aus den Modulsuchpfaden. Entpacken Sie `PyrrhaPhysics.mod` und den Ordner `PyrrhaPhysics` aus einer einzigen ZIP-Datei direkt in `Documents\maya\modules`. Starten Sie Maya und laden Sie `PyrrhaMaya` im Plug-in-Manager. Verwenden Sie in Maya 2022 Python 3.
+
 ## Eine Einstellung prüfen und nachbearbeiten
 
 - Prüfen Sie unter **Simulation** den Selbstkontakt jedes Kolliders und die Abstände zu Beginn. Bei der [gemeinsamen Simulation zweier Kleidungsstücke](../../Docs/Layers.md) können Sie Material und Reibung am Kollider für jedes Teil getrennt einstellen. Mit **Eingangsquerschnitt und Ziele…** prüfen Sie, wie die Fingerspitze ein- und austritt und wie viel Platz auf beiden Seiten bleibt. Auch bei einem Reibwert von null bleibt der Kontakt in Normalenrichtung bestehen.
