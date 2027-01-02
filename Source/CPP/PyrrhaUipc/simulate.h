@@ -8,6 +8,10 @@ namespace pyrrha::physics
 enum class FitStage { support, factorize, project, complete };
 using FitProgress = std::function<void(FitStage, int, int)>;
 
+#ifdef PYRRHA_CLOTH_STUDY
+class ContactObserver;
+class ContactWindow;
+#endif
 struct Environment
 {
     double gravityY = defaultGravityY;
@@ -24,6 +28,15 @@ struct Environment
     std::string inputHash;
     FitProgress fitProgress;
     bool velocityPrediction = false;
+#ifdef PYRRHA_CLOTH_STUDY
+    // Contact regularization (m/s), independent of the Newton stop criterion.
+    // Only native probes override this value. Published jobs keep the original setting.
+    double frictionVelocity = 0.005;
+    // Requested common kappa. The SDK still enforces its scene bounds.
+    double contactResistance = 1e8;
+    ContactObserver* contactObserver = nullptr; // Borrowed during recordStartSteps.
+    ContactWindow* contactWindow = nullptr; // Optional native study, independent of startup telemetry.
+#endif
 };
 
 struct Sheet

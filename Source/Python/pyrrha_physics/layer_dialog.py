@@ -6,7 +6,7 @@ from . import collider_check, layer_capture, layer_result, layer_scene, layer_st
 from .appearance import role, section
 from .locate import handle, node_name
 from .widgets import button, combo, description, fields, fit_report_table, row
-from .i18n import tr
+from .i18n import tr, watch_language, apply_direction
 
 
 def heading(text):
@@ -42,7 +42,8 @@ class JointDialog(QtWidgets.QDialog):
         layout = QtWidgets.QVBoxLayout(self)
         layout.setContentsMargins(16, 14, 16, 14)
         layout.setSpacing(9)
-        layout.addWidget(section(tr("选择一起解算的两件布料")))
+        self.title = section(tr("选择一起解算的两件布料"))
+        layout.addWidget(self.title)
         self.primary = description()
         layout.addWidget(self.primary)
         self.peer = combo()
@@ -54,7 +55,8 @@ class JointDialog(QtWidgets.QDialog):
         peers = scene.stitch_peers(first)
         if len(peers) == 1:
             self.peer.setCurrentIndex(self.peer.findData(layer_scene.uid(next(iter(peers)))))
-        layout.addLayout(fields(self, (tr("另一件"), self.peer)))
+        self.selector = fields(self, (tr("另一件"), self.peer))
+        layout.addLayout(self.selector)
         self.peer.currentIndexChanged.connect(self.reset)
         layout.addWidget(line())
         self.check = button(tr("检查两件"), self.inspect)
@@ -63,6 +65,10 @@ class JointDialog(QtWidgets.QDialog):
         self.probe = self.probe_dialog = None
         self.probe_button = button(tr("入口截面与目标扫描…"), self.open_probe)
         layout.addWidget(self.probe_button)
+        self.order_button = button(tr("局部层序…"), self.open_order)
+        self.order_dialog = None
+        layout.addWidget(self.order_button)
+        self.finished.connect(self.close_order)
         self.info = description()
         self.status = description()
         layout.addWidget(self.info)
@@ -84,7 +90,8 @@ class JointDialog(QtWidgets.QDialog):
         layout.addWidget(self.detail)
         layout.addWidget(self.status)
         layout.addWidget(line())
-        layout.addWidget(description(tr("衣件互相碰撞，共用一组碰撞体。解算后到缓存页挂载两件，当前回放保持不变。")))
+        self.explanation = description(tr("衣件互相碰撞，共用一组碰撞体。解算后到缓存页挂载两件，当前回放保持不变。"))
+        layout.addWidget(self.explanation)
         self.record_substeps = QtWidgets.QCheckBox(tr("记录子步位置"))
         self.record_substeps.setToolTip(tr("将每个实际子步的布料位置另存到新版本。默认沿用上一姿态，可在缓存页开启插值。文件会增大，整帧输出不变。"))
         source = getattr(parent, "record_substeps", None)
@@ -96,6 +103,7 @@ class JointDialog(QtWidgets.QDialog):
         for btn in self.findChildren(QtWidgets.QPushButton):
             btn.setAutoDefault(False)
         self.reset()
+        watch_language(self)
         self.timer = QtCore.QTimer(self)
         self.timer.timeout.connect(self.sync)
         self.timer.start(300)
@@ -123,6 +131,9 @@ class JointDialog(QtWidgets.QDialog):
         return a, b
 
     def reset(self, *_):
+        self.close_order()
+        self.order_stamp = None
+        self.order_button.hide()
         self.observed.close()
         self.configure_probe(None)
         self.probe_button.hide()
@@ -217,56 +228,100 @@ class JointDialog(QtWidgets.QDialog):
             return
         try:
             a, b = self.names()
-            data = layer_capture.inspect(a, b)
+            data, self.order_stamp = layer_capture.inspect(a, b, order_stamp=True)
             self.observed.reset((a, b))
             self.report = data
-            first, second = data["members"]
-            method = "MAS" if data["preconditioner"] == "mas" else tr("对角")
-            method += " · " + tr("速度预测") + " " + (tr("开") if data.get("velocityPrediction") else tr("关"))
-            if data["velocityTolerance"] == .00025:
-                method += " · " + tr("严格收敛")
-            summary = [
-                tr("{} – {} 帧   ·   {:g} fps   ·   {} 子步   ·   {}").format(
-                    first["start"], first["end"], first["fps"], data["substeps"], method),
-                tr("{}   ·   自接触已开启   ·   {} 个碰撞体").format(
-                    tr("相同材质") if first["material"] == second["material"] else tr("分别使用各自材质"),
-                    data["colliders"]),
-            ]
-            from . import subframes
-            self.record_substeps.setToolTip(tr("将每个实际子步的布料位置另存到新版本。默认沿用上一姿态，可在缓存页开启插值。文件会增大，整帧输出不变。") + "\n" +
-                                           subframes.estimate((first, second), data["substeps"]))
-            for letter, member in zip("AB", (first, second)):
-                material = member["material"]
-                summary.append(tr("{}   {} · {:,} 点 · {:g} mm · {:g} g/m²").format(
-                    letter, layer_scene.short(member["cloth"], 16), member["vertices"],
-                    material["thickness"] * 1000, material["arealDensity"] * 1000))
-            summary.append(tr("A、B 自碰厚度 {:g} / {:g} mm · 自碰与层间摩擦 {:g}").format(
-                first["material"]["thickness"]*1000, second["material"]["thickness"]*1000,
-                data["fabricFriction"]))
-            if data["colliderSelf"]:
-                summary.append(collider_check.summary(data["colliderSelf"]))
-            self.info.setText("\n".join(summary))
-            self.info.setToolTip("\n".join(
-                tr("{}   拉伸 {:g} · 剪切 {:g} · 弯曲 {:g}").format(
-                    m["source"], m["material"]["stretch"], m["material"]["shear"], m["material"]["bending"])
-                for m in data["members"]))
-            self.info.show()
-            self.fill_contacts()
-            if data["clear"]:
-                note = (tr("两件与所有启用碰撞体的起始距离均通过。") if data["contacts"] else
-                        tr("两件的起始间距通过。没有启用的碰撞体。"))
-                if collider_check.findings(data["colliderSelf"]):
-                    sentence(self.status, tr("代理自身间距接近临界值，仍需检查建场结果。"))
-                else:
-                    sentence(self.status, note, True)
-            else:
-                note = collider_check.advice() if self.rows[0]["member"] == "self" else layer_start.warning(data)
-                sentence(self.status, note, False)
+            self.render_report()
+            self.order_button.show()
             self.start.setEnabled(data["clear"])
             self.probe_button.setVisible(bool(data["colliders"]))
             self.fit_content()
         except layer_result.ERRORS as exc:
             self.expire(tr("检查未通过 · ") + str(exc))
+
+    def render_report(self):
+        data = self.report
+        first, second = data["members"]
+        method = "MAS" if data["preconditioner"] == "mas" else tr("对角")
+        method += " · " + tr("速度预测") + " " + (tr("开") if data.get("velocityPrediction") else tr("关"))
+        if data["velocityTolerance"] == .00025:
+            method += " · " + tr("严格收敛")
+        summary = [
+            tr("{} – {} 帧   ·   {:g} fps   ·   {} 子步   ·   {}").format(
+                first["start"], first["end"], first["fps"], data["substeps"], method),
+            tr("{}   ·   自接触已开启   ·   {} 个碰撞体").format(
+                tr("相同材质") if first["material"] == second["material"] else tr("分别使用各自材质"),
+                data["colliders"]),
+        ]
+        from . import subframes
+        self.record_substeps.setToolTip(tr("将每个实际子步的布料位置另存到新版本。默认沿用上一姿态，可在缓存页开启插值。文件会增大，整帧输出不变。") + "\n" +
+                                       subframes.estimate((first, second), data["substeps"]))
+        for letter, member in zip("AB", (first, second)):
+            material = member["material"]
+            summary.append(tr("{}   {} · {:,} 点 · {:g} mm · {:g} g/m²").format(
+                letter, layer_scene.short(member["cloth"], 16), member["vertices"],
+                material["thickness"] * 1000, material["arealDensity"] * 1000))
+        summary.append(tr("A、B 自碰厚度 {:g} / {:g} mm · 自碰与层间摩擦 {:g}").format(
+            first["material"]["thickness"]*1000, second["material"]["thickness"]*1000,
+            data["fabricFriction"]))
+        if data["colliderSelf"]:
+            summary.append(collider_check.summary(data["colliderSelf"]))
+        self.info.setText("\n".join(summary))
+        self.info.setToolTip("\n".join(
+            tr("{}   拉伸 {:g} · 剪切 {:g} · 弯曲 {:g}").format(
+                m["source"], m["material"]["stretch"], m["material"]["shear"], m["material"]["bending"])
+            for m in data["members"]))
+        self.info.show()
+        self.fill_contacts()
+        if data["clear"]:
+            note = (tr("两件与所有启用碰撞体的起始距离均通过。") if data["contacts"] else
+                    tr("两件的起始间距通过。没有启用的碰撞体。"))
+            if collider_check.findings(data["colliderSelf"]):
+                sentence(self.status, tr("代理自身间距接近临界值，仍需检查建场结果。"))
+            else:
+                sentence(self.status, note, True)
+        else:
+            note = collider_check.advice() if self.rows[0]["member"] == "self" else layer_start.warning(data)
+            sentence(self.status, note, False)
+
+    def apply_language(self):
+        # Keep the original selected pair and the checked report. Redrawing
+        # the labels must not run preflight or grant permission to submit.
+        apply_direction(self)
+        self.setWindowTitle(tr("联合解算 · 两件布料"))
+        self.title.setText(tr("选择一起解算的两件布料"))
+        self.selector.labelForField(self.peer).setText(tr("另一件"))
+        self.check.setText(tr("检查两件"))
+        self.select.setText(tr("定位起始两面"))
+        self.configure_probe(self.probe)
+        self.order_button.setText(tr("局部层序…"))
+        self.contacts.setHeaderLabels([tr("起始检查"), tr("间距 mm"), tr("需大于 mm"), tr("余量 mm"), tr("摩擦")])
+        self.contacts.setAccessibleName(tr("按余量排列的起始接触检查"))
+        self.explanation.setText(tr("衣件互相碰撞，共用一组碰撞体。解算后到缓存页挂载两件，当前回放保持不变。"))
+        self.record_substeps.setText(tr("记录子步位置"))
+        self.start.setText(tr("联合解算"))
+        self.cancel.setText(tr("关闭"))
+        if self.report:
+            index = self.contacts.indexOfTopLevelItem(self.contacts.currentItem())
+            self.contacts.clear()
+            self.render_report()
+            if 0 <= index < len(self.rows):
+                self.contacts.setCurrentItem(self.contacts.topLevelItem(index))
+        self.fit_content()
+
+    def close_order(self, *_):
+        if self.order_dialog and shiboken.isValid(self.order_dialog):
+            self.order_dialog.close()
+        self.order_dialog = None
+
+    def open_order(self):
+        from .layer_order_dialog import OrderDialog, ERRORS
+        try:
+            self.close_order()
+            self.order_dialog = OrderDialog(self, self.checked())
+            self.order_dialog.show()
+        except ERRORS as exc:
+            sentence(self.status, str(exc), False)
 
     def open_probe(self):
         from .probe_dialog import Setup

@@ -17,7 +17,8 @@ param(
     [ValidateSet("en","ja","zh","zh-TW","hi","es","ar","fr","bn","pt","ru","id",
                  "ur","de","pcm","arz","mr","vi","te","ha","tr","pnb","sw","tl")][string]$Language,
     [switch]$SceneLights,
-    [ValidateSet("2022","2025")][string]$MayaVersion = "2022"
+    [ValidateSet("2022","2025")][string]$MayaVersion = "2022",
+    [string]$StageRoot = (Join-Path $PSScriptRoot "../build/stage")
 )
 $ErrorActionPreference = "Stop"
 $Maya = & "$PSScriptRoot/Resolve-Maya.ps1" -MayaVersion $MayaVersion -Maya $Maya
@@ -41,7 +42,7 @@ if ($PSBoundParameters.ContainsKey("Frame")) {
 }
 if (($Exposure -ne 0 -or $ViewTransform -or $SceneLights) -and -not $Scene) { throw "Viewport adjustments require a scene." }
 if ($GapWith -and -not $GapJob) { throw "Specify the failed job as well." }
-$stage = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "../build/stage/$MayaVersion")).Path
+$stage = (Resolve-Path -LiteralPath (Join-Path $StageRoot $MayaVersion)).Path
 if (-not (Test-Path -LiteralPath (Join-Path $stage "PyrrhaPhysics/plug-ins/PyrrhaMaya.mll"))) {
     throw "Install the Maya module in the staging directory first."
 }

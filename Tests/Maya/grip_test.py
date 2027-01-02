@@ -176,6 +176,39 @@ def check_symmetric_fade(grab):
         assert cmds.keyframe(out, q=True, timeChange=True) == before
 
 
+def check_recorded(grab, tip, stored):
+    import subprocess
+    from pyrrha_physics import grip_review, worker_path
+
+    def snapshot():
+        return (state(), cmds.file(q=True, modified=True), cmds.undoInfo(q=True, undoName=True),
+                cmds.undoInfo(q=True, redoName=True), sorted(cmds.ls(uuid=True)))
+
+    before = snapshot()
+    source = grip_review.Source(grab)
+    request = source.query(203, 29, 46, cmds.ls(tip, uuid=True)[0])
+    review = grip_review.Review(source, request)
+    command = [str(worker_path().with_name("PyrrhaReviewWorker.exe")), "grip", "--input", str(source.path)]
+    output = subprocess.check_output(command, input=review.payload(), timeout=30)
+    report = json.loads(output.splitlines()[-1])
+    review.validate(report)
+    assert report["jobId"] == stored["jobId"]
+    assert report["vertex"] == 203 and report["grabStiffness"] == 1.
+    assert report["surfaceSamples"] == 18 and report["fullSamples"] == 11
+    actual = [row for row in stored["rows"] if "observedMm" in row]
+    assert len(actual) == len(report["timeline"]) == 18
+    for a, b in zip(actual, report["timeline"]):
+        assert a["frame"] == report["start"] + b["step"]/report["substeps"]
+        assert a["strength"] == b["strength"]
+        if b["strength"]:
+            assert a["deltaMm"] == b["deltaMm"]
+        else:
+            assert "deltaMm" not in b
+    source.verify()
+    assert snapshot() == before
+    return source
+
+
 def test(project):
     from pyrrha_physics import grip
     nodes, grab, goal, tip = prepare()
@@ -266,8 +299,14 @@ def test(project):
     assert all(("observedMm" in r) == (r["frame"] == int(r["frame"])) for r in stored["rows"])
     assert state() == before
     cmds.setAttr(grab+".muteStrength", True)
+    recorded = check_recorded(grab, tip, stored)
     assert grip.inspect(grab, 203, 29, 46, cached=True)[1] == stored
     assert not any(row["strength"] for row in grip.inspect(grab, 203, 29, 46)[1]["rows"])
+    from pyrrha_physics import scene
+    cmds.setAttr(scene.cache_for(nodes[0])+".enabled", False)
+    rejected(recorded.verify)
+    cmds.undo()
+    recorded.verify()
 
 
 if __name__ == "__main__":

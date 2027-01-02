@@ -167,13 +167,13 @@ def control():
 
 
 def build(count=36, spacing=3.2, end=120, palm_collision=True, substeps=6, segments=1, minimum_mm=0,
-          selected_faces=None):
+          selected_faces=None, profile=JERSEY):
     cmds.file(new=True, force=True)
     cmds.currentUnit(linear="cm", time="ntsc")
     cmds.playbackOptions(minTime=0, maxTime=end, animationStartTime=0, animationEndTime=end)
     cmds.currentTime(0)
     body, body_pts, torso, _ = shell("Body", TORSO, 24, 6)
-    shirt, points, mesh, ids = shell("Jersey", JERSEY, count, spacing, True, segments,
+    shirt, points, mesh, ids = shell("Jersey", profile, count, spacing, True, segments,
                                     minimum_mm=minimum_mm, selected_faces=selected_faces)
     shade(body, "Mannequin", (0.51,0.34,0.24))
     shade(shirt, "Jersey_Surface", (0.023,0.27,0.32))

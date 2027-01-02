@@ -1,7 +1,7 @@
 """Walk open mesh chains and author paired, undoable cloth stitches."""
 from maya import cmds
 from maya.api import OpenMaya as om
-from ._qt import QtWidgets
+from ._qt import QtWidgets, shiboken
 
 from . import scene
 from .appearance import role, section
@@ -73,7 +73,7 @@ def selection():
     return handle(cloth), info["topologyHash"], chain(vertices, edges)
 
 
-def pair(first, second, by_length=False):
+def pair_options(first, second, by_length=False):
     a, b = node_name(first[0]), node_name(second[0])
     if not a or not b or first[1] != (second[1] if a == b else
                                       scene.validation_info(cmds.pyrValidate(cloth=a))["topologyHash"]):
@@ -85,8 +85,12 @@ def pair(first, second, by_length=False):
         raise ValueError(tr("A 侧 {} 点，B 侧 {} 点。请选相同点数或勾选按弧长匹配。").format(len(left), len(right)))
     if a == b and not set(left).isdisjoint(right):
         raise ValueError(tr("两侧不能包含同一个顶点。"))
-    return cmds.pyrCreateStitch(clothA=a, clothB=b, verticesA=",".join(map(str, left)),
-                                verticesB=",".join(map(str, right)), autoReverse=True, byLength=by_length)
+    return dict(clothA=a, clothB=b, verticesA=",".join(map(str, left)),
+                verticesB=",".join(map(str, right)), autoReverse=True, byLength=by_length)
+
+
+def pair(first, second, by_length=False):
+    return cmds.pyrCreateStitch(**pair_options(first, second, by_length))
 
 
 class Number(QtWidgets.QDoubleSpinBox):
@@ -108,8 +112,13 @@ class Stitches(QtWidgets.QWidget):
         layout.addWidget(self.by_length)
         self.remember = button("记录 A 侧", self.record)
         self.join = role(button("缝到 B 侧", self.create), "primary")
+        self.dialog = None
+        self.preview = button("预览配对…", lambda: self.inspect(False))
+        self.preview.setEnabled(False)
         self.join.setEnabled(False)
         layout.addLayout(ButtonRow(self.remember, self.join))
+        layout.addWidget(self.preview)
+        self.by_length.toggled.connect(self.close_preview)
         self.pending = description()
         self.pending.hide()
         layout.addWidget(self.pending)
@@ -126,6 +135,7 @@ class Stitches(QtWidgets.QWidget):
         form.setContentsMargins(0, 0, 0, 0)
         self.summary = description()
         form.addWidget(self.summary)
+        form.addWidget(button("查看对应…", lambda: self.inspect(True)))
         form.addLayout(ButtonRow(button("选中 A 侧", lambda: self.select("A")),
                            button("选中 B 侧", lambda: self.select("B"))))
         self.enabled = QtWidgets.QCheckBox("启用缝线")
@@ -169,11 +179,41 @@ class Stitches(QtWidgets.QWidget):
         if not name:
             self.first = None
         self.pending.setVisible(bool(name))
-        self.join.setEnabled(bool(name))
+        self.preview.setEnabled(bool(name))
+        self.join.setEnabled(bool(name) and not self.trial_open())
         if name:
             self.pending.setText(tr("A 侧 · {} · {} 点").format(name, len(self.first[2])))
 
+    def trial_open(self):
+        return bool(self.dialog and shiboken.isValid(self.dialog) and self.dialog.trial_open())
+
+    def close_preview(self, *_):
+        if self.dialog and shiboken.isValid(self.dialog):
+            self.dialog.close()
+        self.dialog = None
+        self.update_pending()
+
+    def inspect(self, saved):
+        from .seam_dialog import SeamDialog, ERRORS
+        try:
+            self.close_preview()
+            flags = dict(stitch=self.node) if saved else pair_options(
+                self.first, selection(), self.by_length.isChecked())
+            self.dialog = SeamDialog(self.window(), flags)
+            self.dialog.finished.connect(self._closed)
+            self.dialog.changed.connect(self.update_pending)
+            self.dialog.show()
+            self.message()
+        except ERRORS as exc:
+            self.message(scene.guidance(str(exc)))
+
+    def _closed(self, *_):
+        if self.sender() is self.dialog:
+            self.dialog = None
+            self.update_pending()
+
     def record(self):
+        self.close_preview()
         self.first = None
         self.update_pending()
         try:
@@ -184,7 +224,10 @@ class Stitches(QtWidgets.QWidget):
             self.message(scene.guidance(str(exc)))
 
     def create(self):
+        if self.trial_open():
+            return
         try:
+            self.close_preview()
             self.update_pending()
             if not self.first:
                 raise ValueError(tr("A 侧或其拓扑已改变，请重新记录。"))

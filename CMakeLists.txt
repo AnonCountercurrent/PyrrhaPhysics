@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(PyrrhaPhysics VERSION 1.0.0 LANGUAGES CXX)
+project(PyrrhaPhysics VERSION 1.1.0 LANGUAGES CXX)
 
 include(CTest)
 
@@ -31,6 +31,8 @@ add_library(PyrrhaCore STATIC Source/CPP/PyrrhaCore/version.cpp
     Source/CPP/PyrrhaCore/clearance.cpp
     Source/CPP/PyrrhaCore/reach.cpp
     Source/CPP/PyrrhaCore/grip_contact.cpp
+    Source/CPP/PyrrhaCore/grip_track.cpp
+    Source/CPP/PyrrhaCore/refinement.cpp
     Source/CPP/PyrrhaCore/display_check.cpp
     Source/CPP/PyrrhaCore/sag_support.cpp
     Source/CPP/PyrrhaCore/sweep.cpp
@@ -39,6 +41,7 @@ add_library(PyrrhaCore STATIC Source/CPP/PyrrhaCore/version.cpp
     Source/CPP/PyrrhaCore/wrap_check.cpp
     Source/CPP/PyrrhaCore/wrap_codec.cpp
     Source/CPP/PyrrhaCore/layers.cpp
+    Source/CPP/PyrrhaCore/layer_order.cpp
     Source/CPP/PyrrhaCore/layer_output.cpp
     Source/CPP/PyrrhaCore/layer_probe.cpp
     Source/CPP/PyrrhaCore/layer_request.cpp
@@ -52,6 +55,7 @@ add_library(PyrrhaCore STATIC Source/CPP/PyrrhaCore/version.cpp
     Source/CPP/PyrrhaCore/sequence.cpp
     Source/CPP/PyrrhaCore/stability.cpp
     Source/CPP/PyrrhaCore/stitch.cpp
+    Source/CPP/PyrrhaCore/stitch_preview.cpp
     Source/CPP/PyrrhaCore/input_change.cpp
     Source/CPP/PyrrhaCore/job.cpp)
 target_compile_options(PyrrhaCore PRIVATE /utf-8 /bigobj)
@@ -103,7 +107,10 @@ if(PYRRHA_COMPONENT STREQUAL "worker")
     install(TARGETS PyrrhaFitWorker RUNTIME DESTINATION PyrrhaPhysics/worker)
 
     add_executable(PyrrhaReviewWorker Source/CPP/PyrrhaReview/main.cpp
-        Source/CPP/PyrrhaReview/layer_review.cpp Source/CPP/PyrrhaReview/compare.cpp)
+        Source/CPP/PyrrhaReview/layer_review.cpp Source/CPP/PyrrhaReview/compare.cpp
+        Source/CPP/PyrrhaReview/grip.cpp Source/CPP/PyrrhaReview/preview.cpp
+        Source/CPP/PyrrhaReview/mesh.cpp Source/CPP/PyrrhaReview/seam.cpp
+        Source/CPP/PyrrhaReview/seam_gaps.cpp Source/CPP/PyrrhaReview/seam_locks.cpp)
     target_link_libraries(PyrrhaReviewWorker PRIVATE PyrrhaCore)
     target_include_directories(PyrrhaReviewWorker SYSTEM PRIVATE Source/CPP/ThirdParty Source/CPP/PyrrhaCore)
     target_compile_definitions(PyrrhaReviewWorker PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)

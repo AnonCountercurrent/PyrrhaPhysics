@@ -11,34 +11,42 @@ find_package(cpptrace CONFIG REQUIRED)
 find_package(magic_enum CONFIG REQUIRED)
 find_package(cppitertools CONFIG REQUIRED)
 
-add_library(PyrrhaUipc STATIC Source/CPP/PyrrhaUipc/simulate.cpp
-    Source/CPP/PyrrhaUipc/prestress.cpp Source/CPP/PyrrhaUipc/support.cpp
-    Source/CPP/PyrrhaUipc/equilibrium_factor.cpp Source/CPP/PyrrhaUipc/shell_order.cpp
-    Source/CPP/PyrrhaUipc/startup.cpp Source/CPP/PyrrhaUipc/contact_loads.cpp)
-target_include_directories(PyrrhaUipc PRIVATE Source/CPP/PyrrhaCore)
-target_include_directories(PyrrhaUipc PUBLIC Source/CPP/PyrrhaUipc)
-target_include_directories(PyrrhaUipc SYSTEM PRIVATE "${PYRRHA_UIPC_SOURCE}/include")
-target_compile_features(PyrrhaUipc PRIVATE cxx_std_20)
-target_compile_definitions(PyrrhaUipc PRIVATE NOMINMAX UIPC_RUNTIME_CHECK=1)
-target_compile_options(PyrrhaUipc PRIVATE /utf-8 /bigobj /Zc:preprocessor)
-target_link_libraries(PyrrhaUipc PUBLIC PyrrhaCore PRIVATE
-    Eigen3::Eigen fmt::fmt spdlog::spdlog nlohmann_json::nlohmann_json
-    cpptrace::cpptrace magic_enum::magic_enum cppitertools::cppitertools
-    "${PYRRHA_UIPC_BUILD}/Release/lib/uipc_core.lib"
-    "${PYRRHA_UIPC_BUILD}/Release/lib/uipc_geometry.lib"
-    "${PYRRHA_UIPC_BUILD}/Release/lib/uipc_constitution.lib"
-)
 load_cache("${PYRRHA_UIPC_BUILD}" READ_WITH_PREFIX _uipc_ CMAKE_PROJECT_VERSION)
 if(NOT _uipc_CMAKE_PROJECT_VERSION STREQUAL "1.0.1")
     message(FATAL_ERROR "Expected a configured libuipc v1.0.1 build.")
 endif()
 find_package(CUDAToolkit REQUIRED)
-add_library(PyrrhaPhysicalJob STATIC Source/CPP/PyrrhaWorker/solve.cpp
-    Source/CPP/PyrrhaWorker/contacts.cpp Source/CPP/PyrrhaWorker/drives.cpp)
-target_include_directories(PyrrhaPhysicalJob PUBLIC Source/CPP/PyrrhaWorker)
-target_compile_definitions(PyrrhaPhysicalJob PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
-target_compile_options(PyrrhaPhysicalJob PRIVATE /utf-8)
-target_link_libraries(PyrrhaPhysicalJob PUBLIC PyrrhaUipc)
+
+# Keep observations and parameter overrides out of the installed Worker, even
+# in a developer build. All consumers of Environment must agree on its layout.
+function(pyrrha_physical_libraries backend job)
+    add_library(${backend} STATIC Source/CPP/PyrrhaUipc/simulate.cpp
+        Source/CPP/PyrrhaUipc/prestress.cpp Source/CPP/PyrrhaUipc/support.cpp
+        Source/CPP/PyrrhaUipc/equilibrium_factor.cpp Source/CPP/PyrrhaUipc/shell_order.cpp
+        Source/CPP/PyrrhaUipc/startup.cpp Source/CPP/PyrrhaUipc/contact_loads.cpp)
+    target_include_directories(${backend} PRIVATE Source/CPP/PyrrhaCore)
+    target_include_directories(${backend} PUBLIC Source/CPP/PyrrhaUipc)
+    target_include_directories(${backend} SYSTEM PRIVATE "${PYRRHA_UIPC_SOURCE}/include")
+    target_compile_features(${backend} PRIVATE cxx_std_20)
+    target_compile_definitions(${backend} PRIVATE NOMINMAX UIPC_RUNTIME_CHECK=1)
+    target_compile_options(${backend} PRIVATE /utf-8 /bigobj /Zc:preprocessor)
+    target_link_libraries(${backend} PUBLIC PyrrhaCore PRIVATE
+        Eigen3::Eigen fmt::fmt spdlog::spdlog nlohmann_json::nlohmann_json
+        cpptrace::cpptrace magic_enum::magic_enum cppitertools::cppitertools
+        "${PYRRHA_UIPC_BUILD}/Release/lib/uipc_core.lib"
+        "${PYRRHA_UIPC_BUILD}/Release/lib/uipc_geometry.lib"
+        "${PYRRHA_UIPC_BUILD}/Release/lib/uipc_constitution.lib"
+    )
+
+    add_library(${job} STATIC Source/CPP/PyrrhaWorker/solve.cpp
+        Source/CPP/PyrrhaWorker/contacts.cpp Source/CPP/PyrrhaWorker/drives.cpp)
+    target_include_directories(${job} PUBLIC Source/CPP/PyrrhaWorker)
+    target_compile_definitions(${job} PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+    target_compile_options(${job} PRIVATE /utf-8)
+    target_link_libraries(${job} PUBLIC ${backend})
+endfunction()
+
+pyrrha_physical_libraries(PyrrhaUipc PyrrhaPhysicalJob)
 add_executable(PyrrhaCudaWorker Source/CPP/PyrrhaWorker/main.cpp Source/CPP/PyrrhaWorker/cuda.cpp
     Source/CPP/PyrrhaWorker/layer_worker.cpp Source/CPP/PyrrhaWorker/profile.cpp)
 target_include_directories(PyrrhaCudaWorker SYSTEM PRIVATE Source/CPP/ThirdParty Source/CPP/PyrrhaCore)
@@ -55,6 +63,9 @@ install(TARGETS PyrrhaCudaWorker RUNTIME DESTINATION PyrrhaPhysics/worker/cuda)
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/runtime.txt" DESTINATION PyrrhaPhysics/worker/cuda)
 
 if(BUILD_TESTING)
+    pyrrha_physical_libraries(PyrrhaStudyUipc PyrrhaStudyJob)
+    target_compile_definitions(PyrrhaStudyUipc PUBLIC PYRRHA_CLOTH_STUDY=1)
+
     add_executable(PyrrhaCudaProbe Tests/Physics/swatch.cpp)
     add_executable(PyrrhaSagFreeProbe Tests/Physics/sag_free.cpp)
     add_executable(PyrrhaEquilibriumTests Tests/Physics/equilibrium_factor.cpp)
@@ -67,7 +78,7 @@ if(BUILD_TESTING)
     target_link_libraries(PyrrhaDrapeAudit PRIVATE PyrrhaCore)
     target_include_directories(PyrrhaDrapeAudit PRIVATE Source/CPP/PyrrhaCore)
     target_compile_features(PyrrhaSagFreeProbe PRIVATE cxx_std_20)
-    target_link_libraries(PyrrhaSagFreeProbe PRIVATE PyrrhaUipc Eigen3::Eigen)
+    target_link_libraries(PyrrhaSagFreeProbe PRIVATE PyrrhaStudyUipc Eigen3::Eigen)
     target_link_libraries(PyrrhaCudaProbe PRIVATE PyrrhaUipc)
     find_package(Python3 3.7 REQUIRED COMPONENTS Interpreter)
     add_test(NAME physics.sag_free
@@ -100,6 +111,41 @@ if(BUILD_TESTING)
         COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/Tests/Physics/support.py"
                 "$<TARGET_FILE:PyrrhaSupportProbe>" "${PYRRHA_UIPC_BUILD}")
     set_tests_properties(physics.support PROPERTIES TIMEOUT 980 LABELS "cuda")
+    add_executable(PyrrhaStudyInputs Tests/Physics/cloth_study/study_inputs.cpp)
+    target_link_libraries(PyrrhaStudyInputs PRIVATE PyrrhaCore)
+    target_compile_features(PyrrhaStudyInputs PRIVATE cxx_std_20)
+    add_executable(PyrrhaLayerOrder Tests/Physics/cloth_study/layer_order.cpp)
+    target_link_libraries(PyrrhaLayerOrder PRIVATE PyrrhaCore nlohmann_json::nlohmann_json)
+    target_compile_features(PyrrhaLayerOrder PRIVATE cxx_std_20)
+    add_executable(PyrrhaSeamStudy Tests/Physics/cloth_study/seam_study.cpp)
+    target_link_libraries(PyrrhaSeamStudy PRIVATE PyrrhaStudyUipc nlohmann_json::nlohmann_json)
+    target_compile_features(PyrrhaSeamStudy PRIVATE cxx_std_20)
+    # Link the real job/verification/publication path against a test-only
+    # observer. Neither the probe nor its window files are part of the SDK.
+    add_library(PyrrhaWindowBackend STATIC Tests/Physics/cloth_study/window_probe.cpp)
+    target_compile_features(PyrrhaWindowBackend PRIVATE cxx_std_20)
+    target_include_directories(PyrrhaWindowBackend SYSTEM PRIVATE "${PYRRHA_UIPC_SOURCE}/include")
+    target_compile_definitions(PyrrhaWindowBackend PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN
+        PYRRHA_UIPC_VERSION="${_uipc_CMAKE_PROJECT_VERSION}" UIPC_RUNTIME_CHECK=1)
+    target_compile_options(PyrrhaWindowBackend PRIVATE /utf-8 /bigobj /Zc:preprocessor)
+    target_link_libraries(PyrrhaWindowBackend PUBLIC PyrrhaStudyJob PRIVATE
+        Eigen3::Eigen fmt::fmt spdlog::spdlog nlohmann_json::nlohmann_json
+        cpptrace::cpptrace magic_enum::magic_enum cppitertools::cppitertools)
+    add_executable(PyrrhaWindowProbe Source/CPP/PyrrhaWorker/main.cpp
+        Source/CPP/PyrrhaWorker/layer_worker.cpp Source/CPP/PyrrhaWorker/profile.cpp)
+    target_include_directories(PyrrhaWindowProbe SYSTEM PRIVATE Source/CPP/ThirdParty Source/CPP/PyrrhaCore)
+    target_link_libraries(PyrrhaWindowProbe PRIVATE PyrrhaWindowBackend)
+    target_compile_definitions(PyrrhaWindowProbe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN
+        PYRRHA_UIPC_VERSION="${_uipc_CMAKE_PROJECT_VERSION}")
+    target_compile_options(PyrrhaWindowProbe PRIVATE /utf-8)
+    add_executable(PyrrhaContactStudy Tests/Physics/cloth_study/replay.cpp)
+    target_link_libraries(PyrrhaContactStudy PRIVATE PyrrhaStudyJob nlohmann_json::nlohmann_json Eigen3::Eigen)
+    target_compile_features(PyrrhaContactStudy PRIVATE cxx_std_20)
+    add_test(NAME physics.cloth_study
+        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/Tests/Physics/cloth_study/smoke.py"
+                "${CMAKE_CURRENT_BINARY_DIR}"
+        CONFIGURATIONS Release)
+    set_tests_properties(physics.cloth_study PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 180 LABELS "study")
     add_executable(PyrrhaReplayProbe Tests/Physics/replay.cpp)
     target_link_libraries(PyrrhaReplayProbe PRIVATE PyrrhaPhysicalJob)
     add_executable(PyrrhaEnvironmentProbe Tests/Physics/environment.cpp)

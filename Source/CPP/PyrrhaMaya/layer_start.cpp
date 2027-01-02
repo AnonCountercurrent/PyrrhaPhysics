@@ -1,4 +1,7 @@
 #include "constraints.h"
+#include "layer_start.h"
+#include "mounted.h"
+#include <pyrrha/digest.h>
 #include "collider_start.h"
 #include "nodes.h"
 #include "scene.h"
@@ -30,68 +33,120 @@ void refreshInput(MObject node, MObject mesh, MObject matrix)
     MPlug(node, matrix).asMObject();
 }
 
-struct Garment
+template<class T>
+void add(Digest& d,const T& values)
 {
-    Job job;
-    Network nodes;
-    Positions points;
-    std::vector<MObject> colliders;
-    Json info;
+    const auto n=values.size();
+    d.update(&n,sizeof(n));
+    if(n) d.update(values.data(),n*sizeof(values[0]));
+}
+}
 
-    explicit Garment(const MString& name)
+StartGarment::StartGarment(const MString& name)
+{
+    if (!name.length()) throw std::invalid_argument("Choose two garments.");
+    nodes = network(name);
+    auto& s = job.spec;
+    s = settings(nodes);
+    s.jobId = s.clothId;
+    job.triangles = meshIndices(inputMesh(nodes), s.vertices);
+}
+
+void StartGarment::readSettings(std::uint32_t peerVertices)
+{
+    auto& s = job.spec;
+    readPhysics(s, nodes, job.triangles, peerVertices);
+    for (auto& c : readColliders(s, nodes))
     {
-        if (!name.length()) throw std::invalid_argument("Choose two garments.");
-        nodes = network(name);
-        auto& s = job.spec;
-        s = settings(nodes);
-        s.jobId = s.clothId;
-        job.triangles = meshIndices(inputMesh(nodes), s.vertices);
+        colliders.push_back(c.node);
+        job.colliderTriangles.push_back(std::move(c.topology));
     }
+    readDrives(s, nodes, job.triangles, job.driveMap);
+    s.validate();
+    const auto& p = *s.physics;
+    info = {{"clothId", s.clothId},
+            {"material", {{"arealDensity", p.arealDensity}, {"thickness", p.thickness},
+                          {"stretch", p.stretch}, {"shear", p.shear}, {"bending", p.bending}}},
+            {"cloth", MFnDependencyNode(nodes.cloth).name().asUTF8()},
+            {"vertices", s.vertices},
+            {"triangles", job.triangles.size() / 3},
+            {"topologyHash", topologyHash(s.vertices, job.triangles)},
+            {"source", MFnDagNode(nodes.input).fullPathName().asUTF8()},
+            {"result", MFnDagNode(nodes.result).fullPathName().asUTF8()},
+            {"start", s.start},
+            {"end", s.end},
+            {"fps", s.fps}};
+}
 
-    void readSettings(std::uint32_t peerVertices)
+void StartGarment::sample(bool validate)
+{
+    const auto& s = job.spec;
+    auto mesh = inputMesh(nodes);
+    std::uint32_t vertices = 0;
+    if (meshIndices(mesh, vertices) != job.triangles || vertices != s.vertices)
+        throw std::runtime_error("Triangle indices changed at start. Use a fixed topology.");
+    points = worldPoints(mesh, worldMatrix(MPlug(nodes.cloth, Cloth::matrix)));
+    if(validate) inspectResolution(points, job.triangles, s.physics->thickness).requireClear();
+}
+
+CheckedPair::CheckedPair(const MString& first, const MString& second, bool validate)
+    : a(first), b(second)
+{
+    a.readSettings(b.job.spec.vertices);
+    b.readSettings(a.job.spec.vertices);
+    const auto& spec = a.job.spec;
+    const MTime frame(spec.start, MTime::uiUnit());
+    const MTime now = MAnimControl::currentTime();
+    if (now != frame)
     {
-        auto& s = job.spec;
-        readPhysics(s, nodes, job.triangles, peerVertices);
-        for (auto& c : readColliders(s, nodes))
+        const auto other = spec.end > spec.start ? MTime(spec.start + 1, MTime::uiUnit()) : now;
+        MDGContextGuard guard{MDGContext(other)};
+        for (const auto& garment : {a.nodes.cloth, b.nodes.cloth})
+            refreshInput(garment, Cloth::input, Cloth::matrix);
+        for (const auto& node : a.colliders)
+            refreshInput(node, ColliderNode::input, ColliderNode::matrix);
+    }
+    {
+        MDGContextGuard guard{now == frame ? MDGContext::fsNormal : MDGContext(frame)};
+        a.sample(validate);
+        b.sample(validate);
+        for (std::size_t i = 0; i < a.colliders.size(); ++i)
+            targets.push_back(sampleCollider(a.colliders[i], a.job.spec.physics->colliders[i],
+                                             a.job.colliderTriangles[i]));
+    }
+}
+
+std::string CheckedPair::stamp() const
+{
+    Digest d;
+    for(const auto* garment:{&a,&b})
+    {
+        const auto& nodes=garment->nodes;
+        add(d,garment->info.dump());
+        for(auto node:{nodes.solver,nodes.input,nodes.result,nodes.cache}) add(d,identity(node));
+        add(d,garment->points);
+        const auto& p=*garment->job.spec.physics;
+        d.update(&p.substeps,sizeof(p.substeps));
+        for(const auto& c:p.colliders)
         {
-            colliders.push_back(c.node);
-            job.colliderTriangles.push_back(std::move(c.topology));
+            add(d,c.id);
+            add(d,c.topologyHash);
+            d.update(&c.radius,sizeof(c.radius));
+            d.update(&c.friction,sizeof(c.friction));
         }
-        readDrives(s, nodes, job.triangles, job.driveMap);
-        s.validate();
-        const auto& p = *s.physics;
-        info = {{"clothId", s.clothId},
-                {"material", {{"arealDensity", p.arealDensity}, {"thickness", p.thickness},
-                              {"stretch", p.stretch}, {"shear", p.shear}, {"bending", p.bending}}},
-                {"cloth", MFnDependencyNode(nodes.cloth).name().asUTF8()},
-                {"vertices", s.vertices},
-                {"triangles", job.triangles.size() / 3},
-                {"topologyHash", topologyHash(s.vertices, job.triangles)},
-                {"source", MFnDagNode(nodes.input).fullPathName().asUTF8()},
-                {"result", MFnDagNode(nodes.result).fullPathName().asUTF8()},
-                {"start", s.start},
-                {"end", s.end},
-                {"fps", s.fps}};
     }
+    for(const auto& xyz:targets) add(d,xyz);
+    return d.finish();
+}
 
-    void sample()
-    {
-        const auto& s = job.spec;
-        auto mesh = inputMesh(nodes);
-        std::uint32_t vertices = 0;
-        if (meshIndices(mesh, vertices) != job.triangles || vertices != s.vertices)
-            throw std::runtime_error("Triangle indices changed at start. Use a fixed topology.");
-        points = worldPoints(mesh, worldMatrix(MPlug(nodes.cloth, Cloth::matrix)));
-        inspectResolution(points, job.triangles, s.physics->thickness).requireClear();
-    }
-};
-
+namespace
+{
 Json corners(const Indices& triangles, std::size_t face)
 {
     return Json::array({triangles.at(3 * face), triangles.at(3 * face + 1), triangles.at(3 * face + 2)});
 }
 
-Json contacts(const LayerStart& start, const Garment& a, const Garment& b)
+Json contacts(const LayerStart& start, const StartGarment& a, const StartGarment& b)
 {
     Json rows = Json::array();
     for (std::size_t i = 0; i < start.contacts.size(); ++i)
@@ -136,30 +191,10 @@ class Inspect final : public MPxCommand
             MString first, second;
             check(flags.getCommandArgument(0, first), "Read first garment");
             check(flags.getCommandArgument(1, second), "Read second garment");
-            Garment a(first), b(second);
-            a.readSettings(b.job.spec.vertices);
-            b.readSettings(a.job.spec.vertices);
-            std::vector<Positions> targets;
-            const auto& spec = a.job.spec;
-            const MTime frame(spec.start, MTime::uiUnit());
-            const MTime now = MAnimControl::currentTime();
-            if (now != frame)
-            {
-                const auto other = spec.end > spec.start ? MTime(spec.start + 1, MTime::uiUnit()) : now;
-                MDGContextGuard guard{MDGContext(other)};
-                for (const auto& garment : {a.nodes.cloth, b.nodes.cloth})
-                    refreshInput(garment, Cloth::input, Cloth::matrix);
-                for (const auto& node : a.colliders)
-                    refreshInput(node, ColliderNode::input, ColliderNode::matrix);
-            }
-            {
-                MDGContextGuard guard{now == frame ? MDGContext::fsNormal : MDGContext(frame)};
-                a.sample();
-                b.sample();
-                for (std::size_t i = 0; i < a.colliders.size(); ++i)
-                    targets.push_back(sampleCollider(a.colliders[i], a.job.spec.physics->colliders[i],
-                                                     a.job.colliderTriangles[i]));
-            }
+            CheckedPair pair(first,second,true);
+            auto& a=pair.a;
+            auto& b=pair.b;
+            const auto& targets=pair.targets;
             const auto start = inspectLayerStart(a.job, a.points, b.job, b.points, targets);
             auto& p = *a.job.spec.physics;
             Json report = {
@@ -185,7 +220,9 @@ class Inspect final : public MPxCommand
                                                   a.job.colliderTriangles[i], start.colliderSelf.at(i)));
             report["colliderSelf"] = std::move(checks);
             if(p.velocityPrediction) report["velocityPrediction"] = true;
-            setResult(utf8(report.dump()));
+            if(flags.isFlagSet("-os"))
+                setResult(utf8(Json{{"report",report},{"stamp",pair.stamp()}}.dump()));
+            else setResult(utf8(report.dump()));
             return MS::kSuccess;
         }
         catch (const std::exception& e)
@@ -202,6 +239,7 @@ void* inspectLayersCommand()
 MSyntax inspectLayersSyntax()
 {
     MSyntax s;
+    s.addFlag("-os","-orderStamp");
     s.addArg(MSyntax::kString);
     s.addArg(MSyntax::kString);
     return s;

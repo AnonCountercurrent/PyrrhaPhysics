@@ -24,6 +24,10 @@ def checks(root, log, shot):
     item = next(v for v in data["versions"] if v.get("scene") == "Free03.mb") if active else drape["source"]
     path = project / "scenes" / name / item["scene"]
     assert path.parent == project / "scenes" / name and stamp(path) == item["sceneSha256"]
+    # Finish Maya's deferred tool and HumanIK startup callbacks before
+    # opening the sample. Keep the entire undo/modified baseline intact.
+    yield 4000
+    assert cmds.undoInfo(q=True, state=True)
     cmds.workspace(project.as_posix(), openWorkspace=True)
     cmds.file(path.as_posix(), open=True, force=True)
     assert cmds.currentTime(q=True) != 0
@@ -79,6 +83,37 @@ def checks(root, log, shot):
         assert body["colliderId"] in old["message"] and "step 0 " in old["message"]
         assert sum(not r["clear"] for r in rows) == 1
     shot(dialog, "initial")
+    # A readable local cross section must not grant submission permission.
+    assert dialog.order_button.isVisible()
+    dialog.order_button.click()
+    yield 200
+    local = dialog.order_dialog
+    assert local and local.isVisible(), dialog.status.text()
+    local.inner.setCurrentIndex(2)
+    for edit, value in zip(local.center, (17., 1010., 138.)):
+        edit.setValue(value)
+    local.length.setValue(160.)
+    local.offset.setValue(6.)
+    for expected in ("ordered", "reversed"):
+        local.run.click()
+        for _ in range(100):
+            if local.source.token is None:
+                break
+            yield 40
+        yield 150
+        assert local.report, local.notice.toolTip()
+        log("Local order {}. {}".format(expected, local.overview.text()))
+        assert local.report["state"] == expected and local.report["valid"] == 5
+        assert dialog.report is report and dialog.start.isEnabled() == clear
+        assert state() == before and mounted() == mounted_before
+        shot(local, "local-"+expected)
+        local.locate.click()
+        assert len(cmds.ls(sl=True, long=True)) == 2
+        local.reverse.click()
+        assert not local.report and state() == before
+    local.close()
+    yield 150
+    assert dialog.report is report and dialog.start.isEnabled() == clear and state() == before
     reverse = layer_capture.inspect(b, a)
     assert state() == before, (before, state())
     yield 340

@@ -19,6 +19,10 @@ class ContactLoads
 public:
     ContactLoads(const fs::path& directory, std::vector<VertexRange> ranges, double dt, int lastStep);
     void sample(uipc::core::World&, int step, std::span<const Prestress::Point> points,
+#ifdef PYRRHA_CLOTH_STUDY
+                const Prestress::Point& center, ContactObserver* observer);
+#else
                 const Prestress::Point& center);
+#endif
 };
 }

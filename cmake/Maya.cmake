@@ -45,6 +45,7 @@ add_library(PyrrhaMaya MODULE Source/CPP/PyrrhaMaya/plugin.cpp
     Source/CPP/PyrrhaMaya/rebind_constraint.cpp
     Source/CPP/PyrrhaMaya/weights.cpp
     Source/CPP/PyrrhaMaya/grip.cpp
+    Source/CPP/PyrrhaMaya/preview_mesh.cpp
     Source/CPP/PyrrhaMaya/display_mesh.cpp
     Source/CPP/PyrrhaMaya/display_scan.cpp
     Source/CPP/PyrrhaMaya/display_playback.cpp
@@ -68,6 +69,7 @@ add_library(PyrrhaMaya MODULE Source/CPP/PyrrhaMaya/plugin.cpp
     Source/CPP/PyrrhaMaya/held_output.cpp
     Source/CPP/PyrrhaMaya/capture.cpp
     Source/CPP/PyrrhaMaya/layer_start.cpp
+    Source/CPP/PyrrhaMaya/layer_order.cpp
     Source/CPP/PyrrhaMaya/probe_commands.cpp
     Source/CPP/PyrrhaMaya/sag_support.cpp
     Source/CPP/PyrrhaMaya/cache_layers.cpp

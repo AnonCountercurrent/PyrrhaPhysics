@@ -1,0 +1,18 @@
+cmake_minimum_required(VERSION 3.22)
+project(ResearchRecovery LANGUAGES CXX)
+foreach(v IN ITEMS src physical sdk)
+    if(NOT IS_ABSOLUTE "${${v}}")
+        message(FATAL_ERROR "Pass an absolute path for ${v}")
+    endif()
+endforeach()
+set(deps "${sdk}/vcpkg_installed/x64-windows")
+find_package(Threads REQUIRED)
+add_executable(RestoreProbe replay.cpp simulated.cpp)
+target_compile_features(RestoreProbe PRIVATE cxx_std_20)
+target_compile_definitions(RestoreProbe PRIVATE NOMINMAX UIPC_RUNTIME_CHECK=1 PYRRHA_CLOTH_STUDY=1 FMT_SHARED SPDLOG_SHARED_LIB SPDLOG_COMPILED_LIB SPDLOG_FMT_EXTERNAL)
+target_compile_options(RestoreProbe PRIVATE /utf-8 /bigobj /Zc:preprocessor)
+target_include_directories(RestoreProbe PRIVATE "${src}/PyrrhaCore" "${src}/PyrrhaCore/include" "${src}/PyrrhaWorker" "${src}/PyrrhaUipc")
+target_include_directories(RestoreProbe SYSTEM PRIVATE "${src}/ThirdParty/libuipc/include" "${deps}/include" "${deps}/include/eigen3")
+target_link_libraries(RestoreProbe PRIVATE "${physical}/PyrrhaStudyJob.lib" "${physical}/PyrrhaStudyUipc.lib" "${physical}/PyrrhaCore.lib"
+    bcrypt "${deps}/lib/fmt.lib" "${deps}/lib/spdlog.lib" "${deps}/lib/cpptrace.lib"
+    "${sdk}/Release/lib/uipc_core.lib" "${sdk}/Release/lib/uipc_geometry.lib" "${sdk}/Release/lib/uipc_constitution.lib")

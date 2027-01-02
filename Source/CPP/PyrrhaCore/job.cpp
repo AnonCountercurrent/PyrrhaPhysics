@@ -1111,6 +1111,27 @@ Result layer_io::decode(const fs::path& manifest, const Json& doc, bool verifyAl
     return r;
 }
 
+// One retained read handle for a verified, immutable sequence. Authenticate
+// each requested frame as in outputFrame, including non-consecutive reads.
+RecordedReader recordedFrames(const Result& result)
+{
+    const auto path = result.directory / outputFile;
+    checkFile(path, result.spec.bytes());
+    auto stream = std::make_shared<std::ifstream>(path, std::ios::binary);
+    return [&result, stream, next = std::int64_t(-1)](int frame, int offset) mutable {
+        const auto& s = result.spec;
+        require(frame >= s.start && frame <= s.end && offset == 0, "Frame outside cache range");
+        const auto index = std::int64_t(frame) - s.start;
+        if(index != next) stream->seekg(static_cast<std::streamoff>(index * s.frameBytes()));
+        Positions points(3ull * s.vertices);
+        readBytes(*stream, points.data(), s.frameBytes());
+        next = index+1;
+        validatePoints(points, s);
+        require(frameHash(points) == result.frameHashes.at(index), "Frame checksum mismatch");
+        return points;
+    };
+}
+
 Positions outputFrame(const Result& result, int frame)
 {
     auto points = readFrame(result.directory / outputFile, result.spec, frame);

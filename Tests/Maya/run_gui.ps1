@@ -9,13 +9,14 @@ param(
     [ValidatePattern('^[0-9a-f]{64}$')][string]$Receipt,
     [int]$Frame = 60,
     [string]$Maya,
-    [ValidateSet("2022","2025")][string]$MayaVersion = "2022"
+    [ValidateSet("2022","2025")][string]$MayaVersion = "2022",
+    [string]$StageRoot = (Join-Path $PSScriptRoot "../../build/stage")
 )
 $ErrorActionPreference = "Stop"
 $Maya = & "$PSScriptRoot/../../Tools/Resolve-Maya.ps1" -MayaVersion $MayaVersion -Maya $Maya
 $Project = (Resolve-Path -LiteralPath $Project).Path
 if (-not (Test-Path -LiteralPath (Join-Path $Project "workspace.mel"))) { throw "Expected a Maya project" }
-$stage = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "../../build/stage/$MayaVersion")).Path
+$stage = (Resolve-Path -LiteralPath (Join-Path $StageRoot $MayaVersion)).Path
 if (-not (Test-Path -LiteralPath (Join-Path $stage "PyrrhaPhysics/plug-ins/PyrrhaMaya.mll"))) {
     throw "Install the Maya $MayaVersion module before running GUI tests."
 }

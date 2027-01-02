@@ -44,7 +44,7 @@ class ReadOnlyReview(QtCore.QObject):
         self.cancelled = False
         self.error = ""
         self.final = None
-        self.buffer = b""
+        self.buffer = bytearray()
         self.process = QtCore.QProcess(self)
         self.process.readyReadStandardOutput.connect(self._read)
         self.process.finished.connect(self._end)
@@ -91,10 +91,18 @@ class ReadOnlyReview(QtCore.QObject):
             self._end(-1,QtCore.QProcess.CrashExit)
 
     def _read(self):
-        self.buffer += bytes(self.process.readAllStandardOutput())
+        # Large previews arrive in many pipe fragments. Search only the new
+        # bytes, without copying an accumulated JSON line on every signal.
+        start = len(self.buffer)
+        self.buffer.extend(bytes(self.process.readAllStandardOutput()))
         try:
-            while b"\n" in self.buffer:
-                line,self.buffer = self.buffer.split(b"\n",1)
+            while True:
+                end = self.buffer.find(b"\n", start)
+                if end < 0:
+                    break
+                line = self.buffer[:end]
+                del self.buffer[:end+1]
+                start = 0
                 if self.final is not None or len(line)>self.limit:
                     raise ValueError()
                 item = json.loads(line)

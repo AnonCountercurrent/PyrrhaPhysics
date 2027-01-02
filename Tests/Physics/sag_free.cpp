@@ -135,7 +135,7 @@ void check(const physics::Sheet& sheet, const physics::Prestress& state)
 
 int wmain(int argc, wchar_t** argv)
 {
-    if(argc < 7) return 1;
+    if(argc < 7 || argc > 11) return 1;
     try
     {
         const auto dest = fs::absolute(argv[2]), source = fs::absolute(argv[3]);
@@ -159,6 +159,20 @@ int wmain(int argc, wchar_t** argv)
         settings.preconditioner = Preconditioner::mas;
         settings.linearTolerance = linearTolerance;
         if(argc > 8) settings.velocityTolerance = std::stod(argv[8]);
+        auto positive = [](const std::wstring& text, const char* message) {
+            std::size_t end = 0;
+            double value = std::stod(text, &end);
+            if(end != text.size() || value <= 0 || !std::isfinite(value))
+                throw std::invalid_argument(message);
+            return value;
+        };
+        if(argc > 9)
+            settings.frictionVelocity = positive(argv[9], "Expected a finite positive friction velocity in m/s");
+        if(argc > 10)
+            settings.contactResistance = positive(argv[10], "Expected a finite positive contact resistance");
+        std::cout << "friction_m_s " << settings.frictionVelocity
+                  << " velocity_tol_m_s " << settings.velocityTolerance
+                  << " requested_kappa " << settings.contactResistance << "\n";
         std::vector<physics::Body> bodies;
         for(int b = 0;; ++b)
         {

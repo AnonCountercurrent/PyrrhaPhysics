@@ -10,11 +10,12 @@ from .locate import handle, node_name
 from .i18n import tr
 
 
-def inspect(first, second):
+def inspect(first, second, order_stamp=False):
     if not first or not second or first == second:
         raise ValueError(tr("请选择两件不同的布料。"))
     try:
-        report = json.loads(cmds.pyrInspectLayers(first, second))
+        options = {"orderStamp": True} if order_stamp else {}
+        report = json.loads(cmds.pyrInspectLayers(first, second, **options))
     except RuntimeError as exc:
         reason = str(exc)
         for key, hint in (("enable self contact", tr("两件布料都要启用自接触。")),
@@ -22,6 +23,10 @@ def inspect(first, second):
             if key in reason:
                 raise ValueError(hint) from exc
         raise ValueError(scene.guidance(reason)) from exc
+    if order_stamp:
+        if not layer_result.digest(report["stamp"]):
+            raise ValueError(tr("输入已更改，请重新检查两件。"))
+        return layer_start.validate(report["report"]), report["stamp"]
     return layer_start.validate(report)
 
 

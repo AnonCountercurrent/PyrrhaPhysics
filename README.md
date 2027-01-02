@@ -43,6 +43,12 @@ The combined ZIP supports Maya 2022 and 2025 with one installation. Close Maya a
   limit at the same tolerance. **Tighter convergence** already allows 320.
   A simulation edit needs a full solve. A display-only edit needs a new
   display check and updated downstream output.
+- Use [the inspection tools](Docs/Inspections.md) to check a shot before editing
+  it. **Grip diagnostics…** shows each point's error in the mounted version.
+  **Local refinement preview…** compares added vertices. Use **Preview pairs…**
+  before sewing and **Inspect pairs…** for a saved seam. **Local layer order…**
+  checks a patch against your outward direction. Previews leave the mesh and
+  seams intact. The original start check still controls submission.
 
 ## Build on Windows x64
 

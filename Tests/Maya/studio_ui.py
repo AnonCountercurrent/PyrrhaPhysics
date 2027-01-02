@@ -662,6 +662,54 @@ def grip_checks(panel, log, shot):
         log(code+" grip reach, patch, stiffness, cubic and step release undone")
         yield 180
 
+    # Exercise the real manager and its nested window with an actual Grab
+    # in the mounted result. The clearance fixture above predates the Grab.
+    from grip_test import solve, mount
+    from section_ui import state as scene_state
+    from layer_failure_ui import mounted
+    panel.constraints.choose(grab)
+    panel.constraints.pull.click()
+    yield 180
+    view = panel.constraints.pull_dialog
+    view.radius.setValue(14)
+    view.live.click()
+    view.apply_patch.click()
+    yield 180
+    assert len([w for w in cmds.getAttr(grab+".weights") if w]) == 31
+    view.close()
+    mount(solve(nodes),nodes)
+    scene.choose(nodes[0])
+    panel.refresh(force=True)
+    panel.constraints.choose(grab)
+    yield 300
+    panel.constraints.pull.click()
+    yield 210
+    view = panel.constraints.pull_dialog
+    view.vertex.setValue(203)
+    view.first.setValue(29)
+    view.last.setValue(46)
+    before = scene_state(), mounted()
+    view.diagnostics.click()
+    yield 170
+    dialog = view.diagnostic_dialog
+    assert dialog and dialog.isVisible(), (view.status.text(),view.status.toolTip())
+    dialog.collider.setCurrentIndex(dialog.collider.findData(cmds.ls(tip,uuid=True)[0]))
+    while dialog.job:
+        yield 45
+    r = dialog.report
+    assert r and r["surfaceSamples"] == 18 and len(r["points"]) == 31, dialog.notice.toolTip()
+    assert r["vertex"] == 203 and dialog.sample.value() == 14
+    assert before == (scene_state(), mounted())
+    shot(dialog, "grip-diagnostics")
+    dialog.locate.click()
+    yield 130
+    assert cmds.ls(sl=True)[0].endswith(".vtx[203]")
+    dialog.close()
+    yield 220
+    assert before == (scene_state(), mounted())
+    view.close()
+    log("Grab diagnostics checked 31 points and 18 poses without changing the scene")
+
 
 def obstacle_checks(panel, log, shot):
     from display_test import clearance_scene

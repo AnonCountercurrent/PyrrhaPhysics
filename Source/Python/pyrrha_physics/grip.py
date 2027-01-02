@@ -209,6 +209,12 @@ class GripDialog(QtWidgets.QDialog):
             self.live = button(tr("检查目标并预览权重"), lambda: self.check(False))
             self.stored = button(tr("核对挂载缓存"), lambda: self.check(True))
             layout.addLayout(row(self.live, self.stored))
+            if kind == "Grab":
+                from .i18n import watch_language
+                self.diagnostics = button(tr("抓取诊断…"), self.open_diagnostics)
+                self.diagnostic_dialog = None
+                layout.addWidget(self.diagnostics)
+                watch_language(self)
             self.details = description()
             layout.addWidget(self.details)
             self.apply_patch = button(tr("用预览替换本通道全部权重"), self.patch)
@@ -258,6 +264,22 @@ class GripDialog(QtWidgets.QDialog):
         for btn in self.findChildren(QtWidgets.QPushButton):
             btn.setAutoDefault(False)
         self.resize(max(550, self.fontMetrics().height()*35), self.sizeHint().height())
+
+    def apply_language(self):
+        self.diagnostics.setText(tr("抓取诊断…"))
+
+    def open_diagnostics(self):
+        from .grip_diagnostics import GripDiagnostics, ERRORS
+        self.status.clear()
+        self.status.setToolTip("")
+        try:
+            if self.diagnostic_dialog and shiboken.isValid(self.diagnostic_dialog):
+                self.diagnostic_dialog.close()
+            self.diagnostic_dialog = GripDiagnostics(self)
+            self.diagnostic_dialog.show()
+        except ERRORS as exc:
+            self.status.setText(tr("请先挂载并显示要检查的缓存。"))
+            self.status.setToolTip(str(exc))
 
     def open_contact(self):
         from .grip_contact import ContactDialog, ERRORS

@@ -49,6 +49,7 @@ MSyntax bindRestSyntax();
 void* bindRestCommand();
 MSyntax setFixedVerticesSyntax();
 void* setFixedVerticesCommand();
+void* previewMeshCommand();
 void* validateCommand();
 MSyntax validateSyntax();
 void* inspectLayersCommand();

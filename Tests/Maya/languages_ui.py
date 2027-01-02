@@ -191,6 +191,7 @@ def checks(root, log, shot):
             "en": "Goal · Shape", "ja": "Goal · 目標形状", "zh": "Goal · 目标形状"}.get(code, i18n.tr("Goal · 目标形状"))
         create, simulation, role = expected.get(code, (i18n.tr("创建布料"), i18n.tr("运行"), i18n.tr("解算器")))
         assert panel.create.text() == create, panel.create.text()
+        assert panel.mesh_preview.text().replace("\n", " ") == i18n.tr("局部加密预览…")
         assert panel.tree_items["Solver"].text(0) == role, (code, panel.tree_items["Solver"].text(0), role)
         assert panel.tree_items["Solver"].text(1) == solver
         # A 900 px dock may use the page picker at 200% Maya scaling.

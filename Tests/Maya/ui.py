@@ -994,6 +994,31 @@ def constraint_steps(project):
     cmds.select(shapes[-1] + ".vtx[0:3]")
     yield 450
     stitches.by_length.setChecked(True)
+    from section_ui import state as inspection_state
+    before_pairs = inspection_state()
+    stitches.preview.click()
+    yield 160
+    preview = stitches.dialog
+    assert preview and preview.isVisible(), stitches.notice.text()
+    while preview.task:
+        yield 40
+    pairs = preview.report
+    assert pairs and len(pairs["lines"]) == 7 and before_pairs == inspection_state(), preview.notice.toolTip()
+    preview.landmark.setChecked(True)
+    preview.points["a"].setValue(1)
+    preview.points["b"].setValue(2)
+    preview.run.click()
+    while preview.task:
+        yield 40
+    assert preview.report and preview.report["trial"] and not stitches.join.isEnabled(), preview.notice.toolTip()
+    assert not cmds.ls(type="pyrStitch") and before_pairs == inspection_state()
+    screenshot(preview, "23-trial")
+    preview.restore.click()
+    assert preview.report is pairs and stitches.join.isEnabled()
+    preview.close()
+    yield 160
+    assert before_pairs == inspection_state()
+    log("Previewed a landmark and restored the original pairing before creation")
     stitches.join.click()
     yield 400
     seam = only("pyrStitch")

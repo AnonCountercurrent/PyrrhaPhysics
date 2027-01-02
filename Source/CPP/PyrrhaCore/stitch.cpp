@@ -65,12 +65,14 @@ int Stitch::release() const
     return holdFrames ? delayFrames + closeFrames + (a.size() > 1 ? std::abs(zipFrames) : 0) + holdFrames : 0;
 }
 
-std::vector<StitchLink> Stitch::links() const
+std::vector<StitchLink> Stitch::links(std::vector<double>* progress) const
 {
     checkLayout(*this);
     std::vector<StitchLink> result;
     result.reserve(arcA.empty() ? a.size() : a.size() + b.size() - 2);
+    if(progress) progress->clear();
     auto start = [&](double u) {
+        if(progress) progress->push_back(u);
         if(a.size() < 2) return double(delayFrames);
         return delayFrames + (zipFrames < 0 ? u - 1 : u) * zipFrames;
     };

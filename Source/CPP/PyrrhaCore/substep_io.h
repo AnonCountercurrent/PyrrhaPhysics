@@ -14,6 +14,7 @@ void verifySubsteps(const Result& result, const Checkpoint& check);
 // The caller keeps the verified result and its files alive and unchanged.
 // Offset is zero based within a frame at the requested divisor of the recording.
 using RecordedReader = std::function<Positions(int frame, int offset)>;
+RecordedReader recordedFrames(const Result& result);
 RecordedReader recordedReader(const Result& result, int rate);
 
 class SubstepWriter

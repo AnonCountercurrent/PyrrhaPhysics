@@ -130,6 +130,11 @@ def scene_role(key):
     return tr(role + " {}").format(number)
 
 
+def apply_direction(window):
+    from ._qt import QtCore
+    window.setLayoutDirection(QtCore.Qt.RightToLeft if _language in RIGHT_TO_LEFT else QtCore.Qt.LeftToRight)
+
+
 class PanelText:
     """Bind fixed designer text once, before scene values populate the controls.
 
@@ -158,8 +163,7 @@ class PanelText:
 
     def apply(self, window=None):
         if window is not None:
-            from ._qt import QtCore
-            window.setLayoutDirection(QtCore.Qt.RightToLeft if _language in RIGHT_TO_LEFT else QtCore.Qt.LeftToRight)
+            apply_direction(window)
         for setter, source in self.captions:
             setter(tr(source))
         for widget, index, source in self.options:

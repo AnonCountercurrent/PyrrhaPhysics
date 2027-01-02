@@ -12,7 +12,7 @@ from .materials import Materials
 from .constraints import Constraints
 from .debug import DebugPanel
 from .environment import Forces, Colliders, identity
-from .widgets import ButtonRow, align_labels, button, combo, description, fields, row
+from .widgets import ButtonRow, align_labels, button, combo, description, fields, fit_caption, row
 from .versions import Versions
 from .output import Output
 from .watch import InputWatch
@@ -313,6 +313,7 @@ class Manager(QtWidgets.QWidget):
                 layout.setContentsMargins(inset, 2 * self.gap, inset, 2 * self.gap)
         available = width - 2 * inset - bar
         self.output.fit_layout(available)
+        fit_caption(self.mesh_preview, available)
         for actions in self.findChildren(ButtonRow):
             actions.fit(available)
         full = [tr(name) for name in self.PAGE_NAMES]
@@ -386,6 +387,9 @@ class Manager(QtWidgets.QWidget):
         self.bind.setToolTip("记录起始帧的网格和点序，保留固定顶点与其他约束。起步方式在运行页选择。")
         page.addWidget(self.rest_help)
         page.addWidget(self.bind)
+        self.mesh_preview = button("局部加密预览…", self.open_mesh_preview)
+        self.mesh_dialog = None
+        page.addWidget(self.mesh_preview)
         page.addStretch()
 
     def _simulation_page(self):
@@ -516,6 +520,17 @@ class Manager(QtWidgets.QWidget):
             if solve else tr("诊断按帧增加高度，用于检查数据传递，不模拟布料。"))
         self.run_button.setText(tr("解算") if solve else tr("运行诊断"))
         self.joint.setVisible(solve and self.cloth_box.count() > 1 and bool(self.nodes.get("Cloth")))
+
+    def open_mesh_preview(self):
+        from .mesh_dialog import MeshDialog, ERRORS
+        try:
+            if self.mesh_dialog and shiboken.isValid(self.mesh_dialog):
+                self.mesh_dialog.close()
+            self.mesh_dialog = MeshDialog(self, scene.current())
+            self.mesh_dialog.show()
+        except ERRORS as exc:
+            self.status.setText(tr("请检查当前帧和输入。"))
+            self.status.setToolTip(str(exc))
 
     def bind_rest(self):
         try:
@@ -885,6 +900,7 @@ class Manager(QtWidgets.QWidget):
         for widget in (self.start, self.end, self.substeps, self.range_button, self.check_button):
             widget.setEnabled(editable)
         self.create.setEnabled(not task.active)
+        self.mesh_preview.setEnabled(bool(self.nodes.get("Cloth")) and not task.active)
         self.cloth_box.setEnabled(task.phase != "capture")
         self.run_button.setEnabled(editable and not task.active)
         self.record_substeps.setEnabled(editable and not task.active)

@@ -190,16 +190,16 @@ void verifySubsteps(const Result& result, const Checkpoint& check)
 
 RecordedReader recordedReader(const Result& result, int rate)
 {
-    if(rate == 1)
-        return [&result](int frame, int) { return outputFrame(result, frame); };
+    auto frames = recordedFrames(result);
+    if(rate == 1) return frames;
     const auto& s = result.spec;
     require(rate > 1 && !result.substepIndexHash.empty() && s.physics && s.physics->substeps % rate == 0,
             "The requested samples are not on the recorded grid.");
     // Read and authenticate the interval table once for the entire comparison.
     auto reader = std::make_shared<Reader>(result, substepFile);
     const int stride = s.physics->substeps / rate;
-    return [&result, reader, stride, rate](int frame, int offset) {
-        if(offset == 0) return outputFrame(result, frame);
+    return [&result, frames, reader, stride, rate](int frame, int offset) {
+        if(offset == 0) return frames(frame,0);
         require(frame >= result.spec.start && frame < result.spec.end && offset > 0 && offset < rate,
                 "Outside recorded sample range.");
         return reader->read(static_cast<Count>(frame - result.spec.start), offset * stride - 1);

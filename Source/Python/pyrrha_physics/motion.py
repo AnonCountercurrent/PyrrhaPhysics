@@ -25,8 +25,11 @@ def _selected(shape, count):
     return selected_vertices(shape, count, tr(PICK))
 
 
-class Source:
-    def __init__(self):
+class MountedSource:
+    """Identity and displayed topology shared by read-only cache queries."""
+    stale = STALE
+
+    def __init__(self, allow_single=False):
         cloth = scene.current()
         cache = scene.cache_for(cloth)
         if not cache or not cmds.getAttr(cache+".enabled"):
@@ -46,9 +49,11 @@ class Source:
         self.stamps = self._stamps()
         doc = scene.result_summary(self.path,info["clothId"])
         if (type(doc["startFrame"]) is not int or type(doc["endFrame"]) is not int
-                or not -(2**31)<=doc["startFrame"]<doc["endFrame"]<2**31
+                or not -(2**31)<=doc["startFrame"]<=doc["endFrame"]<2**31
+                or (not allow_single and doc["startFrame"]==doc["endFrame"])
                 or doc["endFrame"]-doc["startFrame"]>=1000000):
             raise ValueError(tr("此缓存没有可测量的帧间隔。"))
+        self.document = doc
         self.start,self.end = doc["startFrame"],doc["endFrame"]
         self.fps = doc["fps"]
         self.count = doc["vertexCount"]
@@ -87,16 +92,18 @@ class Source:
 
     def verify(self, info=None):
         if not self.current():
-            raise ValueError(tr(STALE))
+            raise ValueError(tr(self.stale))
         info = info or scene.validate()
         if (info["result"]!=node_name(self.output) or info["source"]!=node_name(self.source)
                 or info["vertices"]!=self.count or info["topologyHash"]!=self.topology
                 or self.digest!=sha256(self.path.read_bytes()).hexdigest()):
-            raise ValueError(tr(STALE))
+            raise ValueError(tr(self.stale))
         if cmds.getAttr(node_name(self.cache)+".outStatus")!="cache":
             raise ValueError(tr("请在此缓存的有效帧内显示已挂载结果，并确认拓扑与帧率。"))
         return info["result"]
 
+
+class Source(MountedSource):
     def selected_vertices(self):
         """Snapshot simulation vertex IDs independently of subsequent navigation."""
         return tuple(_selected(self.verify(), self.count))

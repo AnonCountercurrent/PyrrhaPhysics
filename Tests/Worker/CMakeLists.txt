@@ -12,6 +12,23 @@ add_test(NAME review.motion
             "$<TARGET_FILE:PyrrhaReviewWorker>" "${PYRRHA_TEST_PROJECT}")
 set_tests_properties(review.motion PROPERTIES TIMEOUT 90)
 
+add_executable(RefinementProbe ../Core/refinement.cpp)
+target_link_libraries(RefinementProbe PRIVATE PyrrhaCore)
+add_test(NAME core.refinement COMMAND RefinementProbe)
+add_executable(GripTrackProbe ../Core/grip_track.cpp)
+target_link_libraries(GripTrackProbe PRIVATE PyrrhaCore)
+add_test(NAME review.grip_track COMMAND GripTrackProbe)
+add_executable(GripFixture ../Core/grip_fixture.cpp)
+target_link_libraries(GripFixture PRIVATE PyrrhaCore)
+add_test(NAME review.grip
+    COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/grip_contract.py"
+            "$<TARGET_FILE:PyrrhaReviewWorker>" "$<TARGET_FILE:GripFixture>" "${PYRRHA_TEST_PROJECT}")
+set_tests_properties(review.grip PROPERTIES TIMEOUT 90)
+add_test(NAME review.seam
+    COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/seam_contract.py"
+            "$<TARGET_FILE:PyrrhaReviewWorker>")
+set_tests_properties(review.seam PROPERTIES TIMEOUT 60)
+
 add_executable(ContactFailureProbe ../Core/contact_failure.cpp
     "${PROJECT_SOURCE_DIR}/Source/CPP/PyrrhaWorker/solve.cpp"
     "${PROJECT_SOURCE_DIR}/Source/CPP/PyrrhaWorker/drives.cpp"

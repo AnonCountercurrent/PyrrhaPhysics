@@ -38,10 +38,10 @@ def check_axis(values, edges, tolerance):
     assert max(abs(x-y) for x,y in zip(axis,expected)) < tolerance
 
 
-def check_mesh(rig, base):
+def check_mesh(rig, base, boundary_count=120):
     mesh = rig["refinement"]
     points = rig["points"]
-    assert check_map(mesh) == 120
+    assert check_map(mesh) == boundary_count
     assert points[:len(base["points"])] == base["points"]
     assert len(points) == len(base["points"])+len(mesh.midpoints)
     assert rig["hem"] == base["hem"] and rig["opposite"] == base["opposite"]

@@ -100,7 +100,7 @@ struct Stitch
     // ASCII/Binary scenes and mirrored captures preserve the same knots.
     static constexpr std::uint32_t arcScale = 1000000000;
     Indices arcA, arcB;
-    std::vector<StitchLink> links() const;
+    std::vector<StitchLink> links(std::vector<double>* progress = nullptr) const;
     int release() const; // last active frame since rest, zero holds indefinitely
 };
 

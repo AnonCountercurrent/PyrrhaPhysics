@@ -3,8 +3,14 @@
 #include <pyrrha/sag_support.h>
 #include "startup.h"
 #include "contact_loads.h"
+#ifdef PYRRHA_CLOTH_STUDY
+#include "contact_observer.h"
+#endif
 
 #include <uipc/core.h>
+#ifdef PYRRHA_CLOTH_STUDY
+#include <uipc/core/contact_system_feature.h>
+#endif
 #include <uipc/geometry.h>
 #include <uipc/geometry/utils/mesh_partition.h>
 #include <uipc/geometry/utils/compute_vertex_volume.h>
@@ -194,7 +200,11 @@ Json configuration(double dt, const Environment& environment)
     cfg["gravity"] = Vector3{0, environment.gravityY, 0};
     cfg["contact"]["enable"] = true;
     cfg["contact"]["d_hat"] = activationDistance;
+#ifdef PYRRHA_CLOTH_STUDY
+    cfg["contact"]["eps_velocity"] = environment.frictionVelocity;
+#else
     cfg["contact"]["eps_velocity"] = 0.005;
+#endif
     cfg["contact"]["constitution"] = "ipc";
     cfg["newton"]["max_iter"] = environment.maximumIterations;
     cfg["newton"]["semi_implicit"]["enable"] = 0;
@@ -243,6 +253,12 @@ Runtime simulate(const fs::path& modules, const fs::path& workspace,
     for(double parameter : {sheet.stretch, sheet.shear, sheet.bending, sheet.density, sheet.radius})
         if(!std::isfinite(parameter) || parameter <= 0)
             throw std::invalid_argument("Invalid sheet material parameter");
+#ifdef PYRRHA_CLOTH_STUDY
+    if(!(environment.contactResistance > 0) || !std::isfinite(environment.contactResistance))
+        throw std::invalid_argument("Expected finite positive contact resistance");
+    if(!(environment.frictionVelocity > 0) || !std::isfinite(environment.frictionVelocity))
+        throw std::invalid_argument("Expected a finite positive friction velocity in m/s");
+#endif
     if(!(environment.velocityTolerance > 0) || !std::isfinite(environment.velocityTolerance)
        || !(environment.linearTolerance > 0 && environment.linearTolerance < 1)
        || environment.minimumIterations < 0 || environment.maximumIterations <= 0
@@ -313,7 +329,11 @@ Runtime simulate(const fs::path& modules, const fs::path& workspace,
     Logger::current_logger().set_level(spdlog::level::warn);
     core::World world(engine);
     core::Scene scene(configuration(dt, environment));
+#ifdef PYRRHA_CLOTH_STUDY
+    const double resistance = environment.contactResistance;
+#else
     constexpr double resistance = 1e8;
+#endif
     auto& contacts = scene.contact_tabular();
     contacts.default_model(defaultFriction, resistance);
     // Keep the all-default table for legacy settings. When a fabric pair
@@ -516,6 +536,28 @@ Runtime simulate(const fs::path& modules, const fs::path& workspace,
         }
     }
     timing.setup = std::chrono::duration<double>(Clock::now()-setup).count();
+#ifdef PYRRHA_CLOTH_STUDY
+    // The window includes state zero and is separate from both startup
+    // diagnostics and the asynchronous verification of an earlier state.
+    auto observe = [&](int step) {
+        auto& window = *environment.contactWindow;
+        if(step < window.first || step > window.last) return;
+        const auto feature = world.features().find<core::ContactSystemFeature>();
+        if(!feature) throw std::runtime_error("Missing IPC contact diagnostics");
+        std::vector<ContactWindow::Block> blocks;
+        auto gather = [&](const auto& s) {
+            const auto& g = s->geometry();
+            const auto id = g.meta().template find<IndexT>(builtin::global_vertex_offset);
+            if(!id) throw std::runtime_error("Missing global vertex offset for IPC");
+            const auto x = g.positions().view();
+            blocks.push_back({id->view()[0], {x.data(), x.size()}});
+        };
+        gather(slot);
+        for(const auto& b : bodySlots) gather(b);
+        window.sample(step, *feature, blocks, states);
+    };
+    if(environment.contactWindow) observe(0);
+#endif
     Positions xyz(sheet.rest.size());
     for(int i = 1; i <= steps; ++i)
     {
@@ -591,7 +633,20 @@ Runtime simulate(const fs::path& modules, const fs::path& workspace,
         {
             const auto p = slot->geometry().positions().view();
             const auto center = startup->sample(i, {p.data(),p.size()});
+#ifdef PYRRHA_CLOTH_STUDY
+            if(auto* observer = environment.contactObserver)
+            {
+                observer->accepted(i,0,{p.data(),p.size()});
+                for(std::size_t b=0; b<bodySlots.size(); ++b)
+                {
+                    const auto points = bodySlots[b]->geometry().positions().view();
+                    observer->accepted(i,static_cast<int>(b)+1,{points.data(),points.size()});
+                }
+            }
+            if(reactions) reactions->sample(world,i,{p.data(),p.size()},center,environment.contactObserver);
+#else
             if(reactions) reactions->sample(world,i,{p.data(),p.size()},center);
+#endif
             if(i == environment.recordStartSteps)
             {
                 reactions.reset();
@@ -604,6 +659,9 @@ Runtime simulate(const fs::path& modules, const fs::path& workspace,
                 throw std::runtime_error("Animated contact target was not applied on this step.");
             readPoints(bodySlots[j], states[j].observed);
         }
+#ifdef PYRRHA_CLOTH_STUDY
+        if(environment.contactWindow) observe(i);
+#endif
         work.readback = std::chrono::duration<double>(Clock::now()-reading).count();
         onStep(Step{i, stats.at("newton_iterations").get<int>(), elapsed, states, goals, work}, xyz);
     }

@@ -6,6 +6,8 @@ namespace pyrrha::maya
 {
 MSyntax createStitchSyntax();
 void* createStitchCommand();
+MSyntax previewStitchSyntax();
+void* previewStitchCommand();
 
 // Binding order is stable for viewport and capture. Only a peer's own
 // job swaps a and b, preserving the order in which the zipper closes.

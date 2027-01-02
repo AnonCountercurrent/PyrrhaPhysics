@@ -1,5 +1,6 @@
 #include "nodes.h"
 #include "input.h"
+#include "layer_start.h"
 #include "constraints.h"
 #include "brush.h"
 #include "sequence_mesh.h"
@@ -94,11 +95,14 @@ const Command commands[] = {
     {"pyrRebindConstraint", rebindConstraintCommand, rebindConstraintSyntax},
     {"pyrSetWeights", setWeightsCommand, setWeightsSyntax},
     {"pyrGripStudy", gripCommand, nullptr},
+    {"pyrPreviewMesh", previewMeshCommand, nullptr},
+    {"pyrPreviewStitch", previewStitchCommand, previewStitchSyntax},
     {"pyrGoalPoseSource", goalPoseSourceCommand, nullptr},
     {"pyrClothForSelection", selectionCommand, nullptr},
     {"pyrValidate", validateCommand, validateSyntax},
     {"pyrCapture", captureCommand, captureSyntax},
     {"pyrInspectLayers", inspectLayersCommand, inspectLayersSyntax},
+    {"pyrLayerOrder", layerOrderCommand, nullptr},
     {"pyrProbeLayerFrames", probeFramesCommand, nullptr},
     {"pyrProbeTargets", probeTargetsCommand, nullptr},
     {"pyrInspectSupport", inspectSupportCommand, inspectSupportSyntax},
@@ -158,6 +162,7 @@ MStatus initializePlugin(MObject object)
 MStatus uninitializePlugin(MObject object)
 {
     if(!pyrrha::maya::stopConstraintDisplay()) return MS::kFailure;
+    pyrrha::maya::closeLayerOrder();
     pyrrha::maya::closeCapture();
     pyrrha::maya::closeSequence();
     pyrrha::maya::closePose();

@@ -9,6 +9,8 @@
 #include <maya/MIntArray.h>
 #include <maya/MPointArray.h>
 
+#include <algorithm>
+
 namespace pyrrha::maya
 {
 namespace
@@ -92,6 +94,29 @@ void matchOutput(const MObject& data, const SequenceMesh& layout,
             throw std::runtime_error("Result vertex "+std::to_string(i)+
                 " differs from the verified output. Check downstream edits.");
 }
+}
+
+SequenceMesh previewLayout(const MObject& data, Indices& offsets, bool includeUv)
+{
+    MStatus status;
+    MFnMesh mesh(data,&status);
+    check(status,"Read preview input");
+    SequenceMesh result;
+    result.vertices=mesh.numVertices();
+    MIntArray counts,corners;
+    check(mesh.getVertices(counts,corners),"Read preview faces");
+    result.counts=indices(counts);
+    result.corners=indices(corners);
+    if(includeUv) readUv(mesh,MString(),result);
+    // Simulation triangles use the stored corner order, even if a display
+    // renderer would cyclically shift the three vertices.
+    if(std::all_of(result.counts.begin(),result.counts.end(),[](auto n){return n==3;}))
+    {
+        offsets.resize(result.corners.size());
+        for(std::size_t i=0;i<offsets.size();++i) offsets[i]=static_cast<std::uint32_t>(i);
+    }
+    else offsets=tessellation(mesh,result);
+    return result;
 }
 
 SequenceMesh sampleSequenceMesh(const Network& target, const MObject& wrap, const MString& uvSet,

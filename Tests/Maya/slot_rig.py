@@ -9,13 +9,30 @@ from maya import cmds as c
 from maya.api import OpenMaya as om
 
 
+class BandProfile:
+    """Symmetric height profile in millimetres, flat on the central brush."""
+
+    def __init__(self, height_mm=4., waves=3):
+        if not math.isfinite(height_mm) or height_mm < 0 or not isinstance(waves, int) or waves < 1:
+            raise ValueError("Invalid band profile")
+        self.height_mm = height_mm
+        self.waves = waves
+
+    def rise(self, x):
+        return self.height_mm*math.sin(self.waves*math.pi*max(0, abs(x)-16)/64)**2
+
+    def length(self):
+        return sum(math.hypot(4., self.rise(x+4)-self.rise(x)) for x in range(-80, 80, 4))
+
+
 def surface(name, rows, origin_mm, opening_mm=0, slack=False):
+    profile = BandProfile() if slack is True else slack
     pts, indices = [], []
     for col in range(41):
         for j in range(rows):
             x, y = 4*col-80, 4*j
             weight = max(0,1-(x/28)**2)**2 * max(0,1-max(0,y-12)/30)**2
-            extra = 4*math.sin(3*math.pi*max(0, abs(x)-16)/64)**2 if slack else 0.
+            extra = profile.rise(x) if profile else 0.
             pts.append((x/10,(y+origin_mm[0])/10,(origin_mm[1]+opening_mm*weight+extra)/10))
             if col and j:
                 d = len(pts)-1
@@ -103,12 +120,15 @@ def settings(nodes, tip, first=0, last=52):
                 originMm=[0, 7.5, 8], normal=[0, 0, 1], entry=[0, 1, 0], halfSpanMm=50, edgeVertex=620)
 
 
-def execute(path):
+def execute(path, record_substeps=False):
     from pyrrha_physics import runtime
     worker, qt = runtime.environment()
     env = {k:qt.value(k) for k in qt.keys()}
+    args = [str(worker), "layers", "--job", str(path)]
+    if record_substeps:
+        args.append("--record-substeps")
     with (path.parent/"engine.log").open("xb") as stream:
-        code = subprocess.call([str(worker), "layers", "--job", str(path)], cwd=str(worker.parent), env=env,
+        code = subprocess.call(args, cwd=str(worker.parent), env=env,
                                stdout=stream, stderr=subprocess.STDOUT, timeout=360,
                                creationflags=subprocess.CREATE_NO_WINDOW)
     status = path.parent / "status.json"
@@ -117,7 +137,7 @@ def execute(path):
     return code, json.loads(status.read_bytes())
 
 
-def solve(nodes, probe=None, failed=False):
+def solve(nodes, probe=None, failed=False, record_substeps=False):
     from pyrrha_physics import layer_capture
     start = perf_counter()
     capture = layer_capture.Capture(*nodes, compare=False, probe=probe)
@@ -130,7 +150,7 @@ def solve(nodes, probe=None, failed=False):
         capture.abort()
         raise
     launch = perf_counter()
-    code, status = execute(path)
+    code, status = execute(path, record_substeps)
     seconds = perf_counter()-launch
     capture.stats = dict(group=capture.directory.name, jobs=capture.jobs, code=code,
                          captureSeconds=launch-start, workerSeconds=seconds, status=status)

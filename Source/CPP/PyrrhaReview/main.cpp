@@ -4,6 +4,8 @@
 #include <pyrrha/version.h>
 #include "layer_review.h"
 #include "compare.h"
+#include "grip.h"
+#include "preview.h"
 
 #include <nlohmann/json.hpp>
 #include <windows.h>
@@ -333,14 +335,48 @@ int wmain(int argc,wchar_t** argv)
             std::cout << "PyrrhaReviewWorker " << pyrrha::version() << std::endl;
             return 0;
         }
-        if((argc==4 || argc==6) && std::wstring_view(argv[1])==L"compare"
+        if((argc==4 || argc==6) && (std::wstring_view(argv[1])==L"compare" ||
+                                   std::wstring_view(argv[1])==L"grip" ||
+                                   std::wstring_view(argv[1])==L"mesh" ||
+                                   std::wstring_view(argv[1])==L"seam")
            && std::wstring_view(argv[2])==L"--input"
            && (argc==4 || (std::wstring_view(argv[4])==L"--cancel-file" && *argv[5])))
         {
             const fs::path stop = argc==4 ? L"" : argv[5];
-            review::compare(argv[3], [&] {
+            auto check = [&] {
                 if(!stop.empty() && fs::exists(stop)) throw Cancelled{};
-            }, emit);
+            };
+            if(std::wstring_view(argv[1])!=L"compare")
+            {
+                check();
+                emit({{"phase","verifying"}});
+                // Many points and streams share the same cancellation marker.
+                // Avoid a filesystem lookup at every sample and every block.
+                auto next=Clock::now();
+                auto poll=[&] {
+                    const auto now=Clock::now();
+                    if(now>=next)
+                    {
+                        check();
+                        next=now+std::chrono::milliseconds(5);
+                    }
+                };
+                Json report;
+                if(std::wstring_view(argv[1])==L"grip") report=review::grip(argv[3],poll);
+                else
+                {
+                    const auto doc=review::previewInput(poll);
+                    if(std::wstring_view(argv[1])==L"seam") report=review::previewStitch(argv[3],doc,poll);
+                    else
+                    {
+                        require(std::wstring_view(argv[3])==L"-","Expected scene snapshot on stdin");
+                        report=review::previewMesh(doc,poll);
+                    }
+                }
+                check();
+                emit(report);
+            }
+            else review::compare(argv[3],check,emit);
             return 0;
         }
         if((argc==4 || argc==6) && (std::wstring_view(argv[1])==L"contact-failure"

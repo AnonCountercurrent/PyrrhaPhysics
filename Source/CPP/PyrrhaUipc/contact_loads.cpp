@@ -1,4 +1,7 @@
 #include "contact_loads.h"
+#ifdef PYRRHA_CLOTH_STUDY
+#include "contact_observer.h"
+#endif
 
 #include <uipc/core/contact_system_feature.h>
 #include <uipc/geometry.h>
@@ -43,7 +46,11 @@ ContactLoads::ContactLoads(const fs::path& directory, std::vector<VertexRange> b
 }
 
 void ContactLoads::sample(uipc::core::World& world, int step,
+#ifdef PYRRHA_CLOTH_STUDY
+                          std::span<const Point> x, const Point& center, ContactObserver* observer)
+#else
                           std::span<const Point> x, const Point& center)
+#endif
 {
     using namespace uipc;
     const auto feature = world.features().find<core::ContactSystemFeature>();
@@ -87,6 +94,25 @@ void ContactLoads::sample(uipc::core::World& world, int step,
                     active |= gradient[i+j].squaredNorm() != 0;
                     if(b) body = b;
                 }
+#ifdef PYRRHA_CLOTH_STUDY
+                if(observer && cloth && body)
+                {
+                    Point force = Point::Zero(), reaction = Point::Zero();
+                    std::array<int,4> ids{-1,-1,-1,-1};
+                    for(int j=0; j<n; ++j)
+                    {
+                        const auto b = owner(id[i+j]);
+                        int local = id[i+j] - ranges[b].start;
+                        for(std::size_t s=0; s<b; ++s) local += ranges[s].count;
+                        ids[j] = local;
+                        if(!b) force += scale*gradient[i+j];
+                        else reaction += scale*gradient[i+j];
+                    }
+                    if(!force.allFinite() || !reaction.allFinite())
+                        throw std::runtime_error("Non-finite contact observation");
+                    observer->assembled(step, kind[1], static_cast<int>(k), ids, force, reaction);
+                }
+#endif
                 if(!cloth || !active) continue;
                 auto& row = result[body];
                 ++row.pairs[k];
